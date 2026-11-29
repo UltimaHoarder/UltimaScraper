@@ -45,6 +45,11 @@ export interface OverviewInput {
   databaseUnreachable: boolean;
   databaseLoaded: boolean;
   serverVersion?: string | null;
+  /**
+   * The local drive inventory. It can take half a minute on slow network
+   * mounts; until it arrives every configured local mount looks unavailable.
+   */
+  localDrives: 'loading' | 'loaded' | 'failed';
 }
 
 /**
@@ -104,9 +109,20 @@ export function buildAttentionItems(input: OverviewInput): AttentionItem[] {
     });
   }
 
+  if (input.localDrives === 'failed') {
+    items.push({
+      id: 'drives',
+      state: 'offline',
+      title: 'Drive inventory unavailable',
+      detail: 'The local backend could not list its drives, so mount capacity is unknown.',
+      tab: 'mounts',
+    });
+  }
   for (const backend of input.backends) {
     // An offline backend is already listed; its mounts would only repeat it.
     if (backend.health === 'offline') continue;
+    // Not read yet, or already reported as a failed inventory.
+    if (backend.isLocal && input.localDrives !== 'loaded') continue;
     const unavailable = backend.mounts.filter((mount) => !mount.isAvailable);
     if (unavailable.length === 0) continue;
     const shown = unavailable.slice(0, 3).map((mount) => mount.path).join(', ');

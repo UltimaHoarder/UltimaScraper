@@ -343,6 +343,7 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     const tabs = screen.getByRole('group', { name: /resource type/i });
     expect(within(tabs).getByRole('button', { name: /^Overview/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }));
 
     const item = (await screen.findByText('/mnt/drive-primary is 100% full')).closest('li');
     expect(item).not.toBeNull();
@@ -352,27 +353,28 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     expect(screen.getByRole('combobox', { name: 'Filter register by state' })).toHaveValue('attention');
   });
 
-  it('collapses the attention list and keeps it collapsed on return', async () => {
+  it('starts with the attention list collapsed and remembers an expand', async () => {
     const { unmount } = renderWithProviders(<SystemFleetRegisterPage />);
 
     const toggle = screen.getByRole('button', { name: /Needs attention/ });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await screen.findByText('/mnt/drive-primary is 100% full');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByText('/mnt/drive-primary is 100% full')).not.toBeVisible();
+    expect(within(screen.getByRole('region', { name: /Needs attention/ })).getByText(/^\d+ issues?$/)).toBeVisible();
 
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('/mnt/drive-primary is 100% full')).not.toBeVisible();
-    expect(within(screen.getByRole('region', { name: /Needs attention/ })).getByText(/^\d+ issues?$/)).toBeVisible();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('/mnt/drive-primary is 100% full')).toBeVisible();
 
     unmount();
     renderWithProviders(<SystemFleetRegisterPage />);
-    expect(screen.getByRole('button', { name: /Needs attention/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Needs attention/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('puts a disconnected Redis first and links it to the Clusters tab', async () => {
     vi.mocked(getBackendStatus).mockResolvedValue({ ...mockBackendStatus, redis_connected: false });
     renderWithProviders(<SystemFleetRegisterPage />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }));
     const redis = await screen.findByText('Redis disconnected');
     const items = within(screen.getByRole('list', { name: 'Issues needing attention' })).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Redis disconnected');

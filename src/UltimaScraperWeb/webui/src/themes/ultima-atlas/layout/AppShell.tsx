@@ -8,6 +8,7 @@ import { NavIcon } from '../../../components/layout/NavIcon';
 import { AtlasMark } from './AtlasMark';
 import { PluginNavigation } from '../../../features/plugins/components/PluginNavigation';
 import { FailoverNotice } from '../../../features/connections/FailoverNotice';
+import { RuntimePowerButton } from '../../../features/system/components/RuntimePowerButton';
 import { useDevMode } from '../../../features/settings/hooks/useWebUIPreferences';
 
 const sectionNames: Record<string, string> = {
@@ -96,6 +97,7 @@ export function AppShell() {
           </button>
           <span>ULTIMASCRAPER <small>/ DISTRIBUTED ACQUISITION NETWORK</small></span>
           <FailoverNotice />
+          <RuntimePowerButton />
           {/* Matches the Settings appearance section: a single theme offers no choice. */}
           {themes.length > 1 && (
             <label className="atlas-theme"><span className="sr-only">Active theme</span>

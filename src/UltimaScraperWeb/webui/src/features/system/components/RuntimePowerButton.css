@@ -1,0 +1,50 @@
+.runtime-power-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 12px;
+  background: #171b1c;
+  border: 1px solid #343a3b;
+  border-radius: var(--radius-sm, 3px);
+  color: #dbe4e4;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.runtime-power-btn:hover:not(:disabled) {
+  border-color: var(--color-accent-primary, #6ec6c9);
+  color: #fff;
+  background: #202728;
+}
+
+.runtime-power-btn:focus-visible {
+  outline: 2px solid var(--color-accent-primary, #6ec6c9);
+  outline-offset: 1px;
+}
+
+.runtime-power-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.runtime-power-btn svg { flex-shrink: 0; }
+.runtime-power-btn .is-spinning { animation: runtime-power-spin 1s linear infinite; }
+
+@keyframes runtime-power-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 700px) {
+  .runtime-power-btn { padding: 4px 8px; font-size: 9px; min-height: 28px; }
+  /* The icon alone says it on a phone; the label stays for screen readers. */
+  .runtime-power-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

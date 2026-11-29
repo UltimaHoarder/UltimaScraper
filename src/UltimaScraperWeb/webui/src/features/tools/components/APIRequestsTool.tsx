@@ -86,14 +86,12 @@ export function APIRequestsTool() {
 
   const siteMethods = useMemo(() => methodsForSite(methods, site), [methods, site]);
 
-  // Keep the chosen method when the new site has it, else take its first.
-  useEffect(() => {
-    if (methodKey in siteMethods) return;
-    setMethodKey(Object.keys(siteMethods)[0] ?? '');
-  }, [siteMethods, methodKey]);
+  // The chosen method when this site has it, else its first. Derived while
+  // rendering: an effect that corrected it could land after a newer choice.
+  const shownMethodKey = methodKey in siteMethods ? methodKey : (Object.keys(siteMethods)[0] ?? '');
 
   // Reset arg values when method changes
-  const selectedMethod = siteMethods[methodKey] ?? null;
+  const selectedMethod = siteMethods[shownMethodKey] ?? null;
   useEffect(() => {
     if (!selectedMethod) return;
     const defaults: Record<string, string> = {};
@@ -141,14 +139,14 @@ export function APIRequestsTool() {
       const res = await executeApiMethod({
         site,
         auth_id: authId!,
-        method: methodKey,
+        method: shownMethodKey,
         args,
       });
       setResult(res);
     } catch (err: unknown) {
       setResult({
         success: false,
-        method: methodKey,
+        method: shownMethodKey,
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -172,7 +170,14 @@ export function APIRequestsTool() {
         {/* Site */}
         <div className="tools-field">
           <span>Site</span>
-          <select value={site} onChange={(e) => setSite(e.target.value)}>
+          <select
+            value={site}
+            onChange={(e) => {
+              // A site without the chosen method falls back to its first one, and stays there.
+              setMethodKey(shownMethodKey in methodsForSite(methods, e.target.value) ? shownMethodKey : '');
+              setSite(e.target.value);
+            }}
+          >
             {sites.map((s) => (
               <option key={s.key} value={s.key}>
                 {s.label}
@@ -200,7 +205,7 @@ export function APIRequestsTool() {
         {/* Method */}
         <div className="tools-field tools-field-full">
           <span>Method</span>
-          <select value={methodKey} onChange={(e) => setMethodKey(e.target.value)}>
+          <select value={shownMethodKey} onChange={(e) => setMethodKey(e.target.value)}>
             {Object.keys(siteMethods).length === 0 && (
               <option value="">No methods available for this site</option>
             )}

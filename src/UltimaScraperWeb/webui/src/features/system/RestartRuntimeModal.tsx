@@ -54,13 +54,18 @@ export interface RestartRuntimeModalProps {
   isPending?: boolean;
   onClose: () => void;
   onConfirm: (targets: RuntimeServiceTarget[]) => void;
+  /** Given, the dialog also offers to shut everything down instead. */
+  onShutdown?: () => void;
 }
+
+type PowerChoice = 'restart' | 'shutdown';
 
 export function RestartRuntimeModal({
   isOpen,
   isPending = false,
   onClose,
   onConfirm,
+  onShutdown,
 }: RestartRuntimeModalProps) {
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -68,11 +73,17 @@ export function RestartRuntimeModal({
     () => new Set(RUNTIME_SERVICES.map((s) => s.id)),
   );
 
-  // Reset to all selected each time it opens (adjusted while rendering, not in an effect).
+  const [choice, setChoice] = useState<PowerChoice>('restart');
+  const shuttingDown = choice === 'shutdown' && onShutdown !== undefined;
+
+  // Reset to a full restart each time it opens (adjusted while rendering, not in an effect).
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
-    if (isOpen) setSelected(new Set(RUNTIME_SERVICES.map((s) => s.id)));
+    if (isOpen) {
+      setSelected(new Set(RUNTIME_SERVICES.map((s) => s.id)));
+      setChoice('restart');
+    }
   }
 
   // Trap focus and handle escape
@@ -153,11 +164,12 @@ export function RestartRuntimeModal({
   };
 
   const confirmLabel = useMemo(() => {
+    if (shuttingDown) return isPending ? 'Shutting down…' : 'Shut down';
     if (isPending) return 'Restarting…';
     if (allSelected) return 'Restart runtime';
     if (selected.size === 0) return 'Select services';
     return `Restart selected (${selected.size})`;
-  }, [allSelected, isPending, selected.size]);
+  }, [allSelected, isPending, selected.size, shuttingDown]);
 
   if (!isOpen) return null;
 
@@ -184,13 +196,34 @@ export function RestartRuntimeModal({
         </div>
 
         <h2 id={`${id}-title`} className="confirm-dialog__title">
-          Restart UltimaScraper?
+          {shuttingDown ? 'Shut down UltimaScraper?' : 'Restart UltimaScraper?'}
         </h2>
 
+        {onShutdown ? (
+          <div className="restart-power-choice" role="radiogroup" aria-label="Action">
+            {(['restart', 'shutdown'] as const).map((option) => (
+              <label key={option} className={`restart-power-option${choice === option ? ' is-active' : ''}`}>
+                <input
+                  type="radio"
+                  name={`${id}-action`}
+                  value={option}
+                  checked={choice === option}
+                  onChange={() => setChoice(option)}
+                  disabled={isPending}
+                />
+                {option === 'restart' ? 'Restart' : 'Shut down'}
+              </label>
+            ))}
+          </div>
+        ) : null}
+
         <p id={`${id}-desc`} className="confirm-dialog__description">
-          Stop the API, database writer, worker pool, plugins and this web UI, then start them again. Running tasks are interrupted and resume from their last checkpoint.
+          {shuttingDown
+            ? 'Stop the API, database writer, worker pool, plugins and this web UI. Nothing restarts it from here; start it again on the machine that runs it.'
+            : 'Stop the API, database writer, worker pool, plugins and this web UI, then start them again. Running tasks are interrupted and resume from their last checkpoint.'}
         </p>
 
+        {shuttingDown ? null : (<>
         <div className="restart-runtime-presets" role="toolbar" aria-label="Restart presets">
           <span className="restart-preset-label">Presets:</span>
           <button
@@ -278,6 +311,7 @@ export function RestartRuntimeModal({
             </span>
           )}
         </div>
+        </>)}
 
         <div className="confirm-dialog__actions">
           <button
@@ -292,11 +326,11 @@ export function RestartRuntimeModal({
             type="button"
             className="confirm-dialog__button confirm-dialog__button--danger"
             onClick={() => {
-              if (selected.size > 0 && !isPending) {
-                onConfirm(Array.from(selected));
-              }
+              if (isPending) return;
+              if (shuttingDown) onShutdown?.();
+              else if (selected.size > 0) onConfirm(Array.from(selected));
             }}
-            disabled={selected.size === 0 || isPending}
+            disabled={(!shuttingDown && selected.size === 0) || isPending}
           >
             {confirmLabel}
           </button>

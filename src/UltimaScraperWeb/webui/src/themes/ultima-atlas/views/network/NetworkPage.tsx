@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { BulkProxyModal } from '../../../../features/network/components/BulkProxyModal';
 import { BulkEditConnectionsModal } from '../../../../features/network/components/BulkEditConnectionsModal';
 import { DirectConnectionCard } from '../../../../features/network/components/DirectConnectionCard';
-import { DownloadLimitsCard } from '../../../../features/network/components/DownloadLimitsCard';
+import { DownloadLimitsModal } from '../../../../features/network/components/DownloadLimitsModal';
 import { ErrorDetailModal } from '../../../../features/network/components/ErrorDetailModal';
 import { ProxyAnalyzerModal } from '../../../../features/network/components/ProxyAnalyzerModal';
 import { ProxyFormModal } from '../../../../features/network/components/ProxyFormModal';
@@ -26,6 +26,7 @@ import './NetworkPage.css';
 
 const NetworkPage = () => {
   const [deleteTarget, setDeleteTarget] = useState<NetworkProxy | null>(null);
+  const [showDownloadLimits, setShowDownloadLimits] = useState(false);
   const {
     activeAnalyzerData,
     activeAnalyzerError,
@@ -173,6 +174,14 @@ const NetworkPage = () => {
               <span className="ultimur-topbar__dot" />
               {enabledCount}/{proxies.length} proxies enabled
             </span>
+            <button
+              type="button"
+              className="ultimur-topbar__btn ultimur-topbar__btn--secondary"
+              aria-haspopup="dialog"
+              onClick={() => setShowDownloadLimits(true)}
+            >
+              Download Limits
+            </button>
             <button type="button" className="ultimur-topbar__btn ultimur-topbar__btn--secondary" onClick={openBulkEditProxiesModal}>
               Bulk Edit
             </button>
@@ -242,23 +251,17 @@ const NetworkPage = () => {
         </div>
       </section>
 
-      <section className="network-command" aria-labelledby="download-limits-title">
-        <div className="network-section-head">
-          <div>
-            <span className="network-kicker">Transfers</span>
-            <h2 id="download-limits-title">Download limits</h2>
-            <p>Connections each download task opens, through every proxy and the direct route.</p>
-          </div>
-        </div>
-        <DownloadLimitsCard
+      {showDownloadLimits ? (
+        <DownloadLimitsModal
           limits={downloadLimits.limits}
           isLoading={downloadLimits.isLoading}
           loadError={downloadLimits.loadError}
           isSaving={downloadLimits.isSaving}
           saveError={downloadLimits.saveError}
           onSave={downloadLimits.save}
+          onClose={() => setShowDownloadLimits(false)}
         />
-      </section>
+      ) : null}
 
       <div className="network-section network-section--inventory">
         <ProxyListSection

@@ -7,6 +7,7 @@ test('marks an alternate site folder as find-only from the mounts tab', async ({
   await installApiMocks(page);
 
   await page.goto('/system');
+  await page.getByRole('button', { name: /Open resource register/ }).click();
   await page.getByRole('button', { name: /^mounts/i }).click();
   await expect(page.getByRole('heading', { name: 'Find-only site folders' })).toBeVisible();
 

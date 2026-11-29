@@ -5,7 +5,6 @@ import { getSettings } from '../../src/api/settings';
 import {
   analyzeDatabase,
   cancelDatabaseOperation,
-  controlRuntimePower,
   getAllBackends,
   getBackendStatus,
   getDatabaseOverview,
@@ -35,6 +34,7 @@ import {
   type WebUIUpdateStatus,
 } from '../../src/api/webui';
 import { SystemFleetRegisterPage } from '../../src/features/system/SystemFleetRegisterPage';
+import { setRuntimeRestarting } from '../../src/features/system/lib/runtimeRestart';
 import { renderWithProviders } from './testUtils';
 
 vi.mock('../../src/api/system', () => ({
@@ -103,6 +103,25 @@ vi.mock('../../src/api/webui', () => ({
     ticket: 'usr://ticket/mockticket',
   }),
 }));
+
+/** The resource tabs live in a modal opened from the overview. */
+function openResourceRegister() {
+  const tabs = screen.queryByRole('group', { name: /resource type/i });
+  if (tabs) return tabs;
+  fireEvent.click(screen.getByRole('button', { name: /Open resource register/ }));
+  return screen.getByRole('group', { name: /resource type/i });
+}
+
+/** The register modal, to tell its rows from the overview's. */
+function registerDialog() {
+  return within(screen.getByRole('dialog', { name: 'Resource register' }));
+}
+
+/** The dialog opened on top of the register. */
+async function findTopDialog() {
+  const dialogs = await screen.findAllByRole('dialog');
+  return dialogs[dialogs.length - 1];
+}
 
 const mockBackendStatus: BackendStatusResponse = {
   backend_id: 'cluster-node',
@@ -337,11 +356,10 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     vi.mocked(revokeWebUIClient).mockResolvedValue(undefined);
   });
 
-  it('opens on the overview and links a full mount to the mounts tab', async () => {
+  it('opens on the overview and links a full mount to the register\'s mounts tab', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const tabs = screen.getByRole('group', { name: /resource type/i });
-    expect(within(tabs).getByRole('button', { name: /^Overview/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }));
 
@@ -349,6 +367,7 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     expect(item).not.toBeNull();
     fireEvent.click(within(item as HTMLElement).getByRole('button', { name: /Open Mounts/ }));
 
+    const tabs = within(screen.getByRole('dialog', { name: 'Resource register' })).getByRole('group', { name: /resource type/i });
     expect(within(tabs).getByRole('button', { name: /^mounts/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('combobox', { name: 'Filter register by state' })).toHaveValue('attention');
   });
@@ -381,17 +400,16 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     expect(within(screen.getByRole('region', { name: 'Services' })).getByRole('button', { name: /^Redis: Disconnected/ })).toBeInTheDocument();
 
     fireEvent.click(within(redis.closest('li') as HTMLElement).getByRole('button', { name: /Open Clusters/ }));
-    const tabs = screen.getByRole('group', { name: /resource type/i });
+    const tabs = openResourceRegister();
     expect(within(tabs).getByRole('button', { name: /^Clusters/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows the global staging directories on the mounts tab only', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    await screen.findByRole('button', { name: /mounts/i });
     expect(screen.queryByRole('heading', { name: 'Staging directories' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /mounts/i }));
+    fireEvent.click(within(openResourceRegister()).getByRole('button', { name: /^mounts/ }));
 
     expect(await screen.findByRole('heading', { name: 'Staging directories' })).toBeInTheDocument();
   });
@@ -400,7 +418,7 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
     // Switch to mounts tab
-    const mountsTabBtn = await screen.findByRole('button', { name: /mounts/i });
+    const mountsTabBtn = within(openResourceRegister()).getByRole('button', { name: /^mounts/ });
     fireEvent.click(mountsTabBtn);
 
     // Verify Assigned section divider is rendered with count
@@ -416,121 +434,34 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     expect(unassignedDivider).toHaveTextContent(/1 mount/i);
 
     // Verify the rows exist
-    expect(screen.getByText('/mnt/drive-primary')).toBeInTheDocument();
-    expect(screen.getByText('/mnt/drive-secondary')).toBeInTheDocument();
+    expect(registerDialog().getByText('/mnt/drive-primary')).toBeInTheDocument();
+    expect(registerDialog().getByText('/mnt/drive-secondary')).toBeInTheDocument();
   });
 
   it('toggles collapse and expand when clicking section dividers', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const mountsTabBtn = await screen.findByRole('button', { name: /mounts/i });
+    const mountsTabBtn = within(openResourceRegister()).getByRole('button', { name: /^mounts/ });
     fireEvent.click(mountsTabBtn);
 
     const unassignedDivider = await screen.findByRole('button', { name: /collapse unassigned mounts/i });
-    expect(screen.getByText('/mnt/drive-secondary')).toBeInTheDocument();
+    expect(registerDialog().getByText('/mnt/drive-secondary')).toBeInTheDocument();
 
     // Click to collapse unassigned section
     fireEvent.click(unassignedDivider);
 
     // /mnt/drive-secondary should now be hidden
-    expect(screen.queryByText('/mnt/drive-secondary')).not.toBeInTheDocument();
+    expect(registerDialog().queryByText('/mnt/drive-secondary')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /expand unassigned mounts/i })).toBeInTheDocument();
 
     // /mnt/drive-primary should still be visible
-    expect(screen.getByText('/mnt/drive-primary')).toBeInTheDocument();
+    expect(registerDialog().getByText('/mnt/drive-primary')).toBeInTheDocument();
 
     // Click to expand unassigned section again
     const expandBtn = screen.getByRole('button', { name: /expand unassigned mounts/i });
     fireEvent.click(expandBtn);
 
-    expect(screen.getByText('/mnt/drive-secondary')).toBeInTheDocument();
-  });
-});
-
-describe('SystemFleetRegisterPage runtime power controls', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(getBackendStatus).mockResolvedValue(mockBackendStatus);
-    vi.mocked(getAllBackends).mockResolvedValue(mockAllBackends);
-    vi.mocked(getDrives).mockResolvedValue(mockDrives);
-    vi.mocked(getSettings).mockResolvedValue(mockSettings);
-    vi.mocked(getDatabaseOverview).mockResolvedValue(mockDatabaseOverview);
-    vi.mocked(listClusters).mockResolvedValue({ members: [], clusters: [] });
-    vi.mocked(listDeployments).mockResolvedValue([]);
-    vi.mocked(listWebUIClients).mockResolvedValue([]);
-    vi.mocked(revokeWebUIClient).mockResolvedValue(undefined);
-  });
-
-  it('restarts only after confirmation and reports that services are restarting', async () => {
-    vi.mocked(controlRuntimePower).mockResolvedValue({ action: 'restart', status: 'accepted', supervisor_pid: 42 });
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restart runtime' }));
-    expect(controlRuntimePower).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restart runtime' }));
-
-    await waitFor(() =>
-      expect(controlRuntimePower).toHaveBeenCalledWith(
-        'restart',
-        expect.arrayContaining(['api', 'database_writer', 'worker_pool', 'plugins', 'webui']),
-      ),
-    );
-    expect(await screen.findByText('Restarting UltimaScraper')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Shut down' })).toBeDisabled();
-  });
-
-  it('allows choosing specific services to restart and updates button label', async () => {
-    vi.mocked(controlRuntimePower).mockResolvedValue({
-      action: 'restart',
-      status: 'accepted',
-      supervisor_pid: 42,
-      targets: ['worker_pool', 'plugins'],
-    });
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restart runtime' }));
-    const dialog = screen.getByRole('dialog');
-
-    // Click preset "Workers & Plugins"
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Workers & Plugins' }));
-    expect(within(dialog).getByRole('button', { name: 'Restart selected (2)' })).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Restart selected (2)' }));
-    await waitFor(() =>
-      expect(controlRuntimePower).toHaveBeenCalledWith('restart', ['worker_pool', 'plugins']),
-    );
-  });
-
-  it('disables restart confirmation when all services are deselected', async () => {
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restart runtime' }));
-    const dialog = screen.getByRole('dialog');
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
-    const restartBtn = within(dialog).getByRole('button', { name: 'Select services' });
-    expect(restartBtn).toBeDisabled();
-  });
-
-  it('cancelling the shutdown dialog sends nothing', async () => {
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Shut down' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /cancel/i }));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(controlRuntimePower).not.toHaveBeenCalled();
-  });
-
-  it('shows why the launcher refused the request', async () => {
-    vi.mocked(controlRuntimePower).mockRejectedValue(new Error('This backend was not started by the UltimaScraper launcher'));
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Shut down' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Shut down' }));
-
-    expect(await screen.findByText(/not started by the UltimaScraper launcher/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Shut down' })).toBeEnabled();
+    expect(registerDialog().getByText('/mnt/drive-secondary')).toBeInTheDocument();
   });
 });
 
@@ -576,7 +507,7 @@ describe('SystemFleetRegisterPage database operations', () => {
   it('renders database tab with correct badge count', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     expect(dbTabBtn).toBeInTheDocument();
     await waitFor(() => expect(dbTabBtn).toHaveTextContent('3'));
   });
@@ -584,22 +515,22 @@ describe('SystemFleetRegisterPage database operations', () => {
   it('switches to database tab and displays site rows', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
-    expect(await screen.findByText('management')).toBeInTheDocument();
-    expect(screen.getByText('onlyfans')).toBeInTheDocument();
-    expect(screen.getByText('fansly')).toBeInTheDocument();
-    expect(screen.getByText('260.0 GB')).toBeInTheDocument();
-    expect(screen.getByText('3.2 GB')).toBeInTheDocument();
-    expect(screen.getByText('2.2 GB')).toBeInTheDocument();
-    expect(screen.getByText('Needs vacuum')).toBeInTheDocument();
+    expect(await registerDialog().findByText('management')).toBeInTheDocument();
+    expect(registerDialog().getByText('onlyfans')).toBeInTheDocument();
+    expect(registerDialog().getByText('fansly')).toBeInTheDocument();
+    expect(registerDialog().getByText('260.0 GB')).toBeInTheDocument();
+    expect(registerDialog().getByText('3.2 GB')).toBeInTheDocument();
+    expect(registerDialog().getByText('2.2 GB')).toBeInTheDocument();
+    expect(registerDialog().getByText('Needs vacuum')).toBeInTheDocument();
   });
 
   it('labels PostgreSQL row counts as estimates and keeps exact counts plain', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^database/i }));
+    fireEvent.click(within(openResourceRegister()).getByRole('button', { name: /^database/i }));
 
     const estimated = await screen.findByText(/~50,000,000 rows \(estimate\)/);
     expect(estimated).toHaveAttribute('title', expect.stringMatching(/not an exact COUNT/));
@@ -610,14 +541,14 @@ describe('SystemFleetRegisterPage database operations', () => {
   it('opens vacuum modal for specific site and executes vacuum', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const vacuumBtns = await screen.findAllByRole('button', { name: /^vacuum$/i });
     fireEvent.click(vacuumBtns[0]);
 
     // Modal dialog is opened
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await findTopDialog()).toBeInTheDocument();
     expect(screen.getByText(/Vacuum Database · management/i)).toBeInTheDocument();
 
     // Confirm vacuum execution
@@ -640,7 +571,7 @@ describe('SystemFleetRegisterPage database operations', () => {
   it('executes analyze and reindex actions from table rows', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const analyzeBtns = await screen.findAllByRole('button', { name: /^analyze$/i });
@@ -661,13 +592,13 @@ describe('SystemFleetRegisterPage database operations', () => {
   it('opens inspection modal and lists table details', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const inspectBtn = await screen.findByRole('button', { name: /inspect onlyfans database/i });
     fireEvent.click(inspectBtn);
 
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await findTopDialog();
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByText(/ultimascraper_site_onlyfans/i)).toBeInTheDocument();
     expect(within(dialog).getByText('users')).toBeInTheDocument();
@@ -685,7 +616,7 @@ describe('SystemFleetRegisterPage database operations', () => {
 
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const analyzeBtns = await screen.findAllByRole('button', { name: /^analyze$/i });
@@ -720,13 +651,13 @@ describe('SystemFleetRegisterPage database operations', () => {
 
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const inspectBtn = await screen.findByRole('button', { name: /inspect onlyfans database/i });
     fireEvent.click(inspectBtn);
 
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await findTopDialog();
     const tableAnalyzeBtns = within(dialog).getAllByRole('button', { name: /^analyze$/i });
     fireEvent.click(tableAnalyzeBtns[0]);
 
@@ -775,7 +706,7 @@ describe('SystemFleetRegisterPage database operations', () => {
 
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     // After refresh/load, active progress banner is rendered from server active_operations
@@ -819,7 +750,7 @@ describe('SystemFleetRegisterPage database operations', () => {
 
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const vacuumBtns = await screen.findAllByRole('button', { name: /^vacuum$/i });
@@ -866,7 +797,7 @@ describe('SystemFleetRegisterPage database operations', () => {
 
     renderWithProviders(<SystemFleetRegisterPage />);
 
-    const dbTabBtn = await screen.findByRole('button', { name: /^database/i });
+    const dbTabBtn = within(openResourceRegister()).getByRole('button', { name: /^database/i });
     fireEvent.click(dbTabBtn);
 
     const cancelBtn = await screen.findByRole('button', { name: /cancel operation/i });
@@ -921,7 +852,7 @@ describe('SystemFleetRegisterPage database operations', () => {
     expect(clusterPill).toHaveTextContent(/test-clu/i);
 
     // Check cluster tab button
-    const tabs = screen.getByRole('group', { name: /resource type/i });
+    const tabs = openResourceRegister();
     const clusterTabBtn = within(tabs).getByRole('button', { name: /^clusters/i });
     expect(clusterTabBtn).toBeInTheDocument();
 
@@ -1013,7 +944,7 @@ describe('SystemFleetRegisterPage database operations', () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
     // Check cluster tab button reports 2
-    const tabs = screen.getByRole('group', { name: /resource type/i });
+    const tabs = openResourceRegister();
     const clusterTabBtn = await within(tabs).findByRole('button', { name: /clusters/i });
     expect(clusterTabBtn).toBeInTheDocument();
     await waitFor(() => {
@@ -1046,7 +977,7 @@ describe('SystemFleetRegisterPage database operations', () => {
 /** The page opens on Overview; cluster node actions live on the Clusters tab. */
 function renderOnClusterTab() {
   renderWithProviders(<SystemFleetRegisterPage />);
-  const tabs = screen.getByRole('group', { name: /resource type/i });
+  const tabs = openResourceRegister();
   fireEvent.click(within(tabs).getByRole('button', { name: /^Clusters/ }));
 }
 
@@ -1116,7 +1047,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
 
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await findTopDialog()).toBeInTheDocument();
     expect(screen.getByText('Remote Operations')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Repair' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upgrade' })).toBeInTheDocument();
@@ -1225,7 +1156,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
 
-    const dialog = screen.getByRole('dialog');
+    const dialog = (await findTopDialog());
     const upgradeBtn = within(dialog).getByRole('button', { name: 'Upgrade' });
     fireEvent.click(upgradeBtn);
 
@@ -1312,7 +1243,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
 
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await findTopDialog()).toBeInTheDocument();
     expect(screen.getByText('Connection Ticket')).toBeInTheDocument();
 
     const copyTicketBtn = screen.getByRole('button', { name: 'Copy Ticket' });
@@ -1338,7 +1269,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
     // Wait for backends query to load
     await screen.findByRole('button', { name: 'Inspect alpha' });
 
-    const tabs = screen.getByRole('group', { name: /resource type/i });
+    const tabs = openResourceRegister();
     const clusterTabBtn = within(tabs).getByRole('button', { name: /clusters/i });
     fireEvent.click(clusterTabBtn);
 
@@ -1381,22 +1312,17 @@ describe('SystemFleetRegisterPage notification system', () => {
     expect(toastContainer).not.toBeNull();
   });
 
-  it('suppresses telemetry error toasts while runtime restart is in progress', async () => {
-    vi.mocked(controlRuntimePower).mockResolvedValue({ action: 'restart', status: 'accepted', supervisor_pid: 42 });
-
-    renderWithProviders(<SystemFleetRegisterPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restart runtime' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restart runtime' }));
-
-    expect(await screen.findByText('Restarting UltimaScraper')).toBeInTheDocument();
-    expect(
-      screen.getByText('Every service is stopping and will start again. This page reconnects when the web UI is back.'),
-    ).toBeInTheDocument();
-
-    // Telemetry errors should not spawn error toasts while restarting
-    expect(screen.queryByText('Database telemetry unavailable')).not.toBeInTheDocument();
-    expect(screen.queryByText('Local runtime telemetry unavailable')).not.toBeInTheDocument();
+  it('keeps telemetry error toasts quiet while a runtime restart is under way', async () => {
+    vi.mocked(getDatabaseOverview).mockRejectedValue(new Error('down'));
+    setRuntimeRestarting(true);
+    try {
+      renderWithProviders(<SystemFleetRegisterPage />);
+      await waitFor(() => expect(getDatabaseOverview).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByText('Database telemetry unavailable')).not.toBeInTheDocument();
+    } finally {
+      setRuntimeRestarting(false);
+    }
   });
 });
 

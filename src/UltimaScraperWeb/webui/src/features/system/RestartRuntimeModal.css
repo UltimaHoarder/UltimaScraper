@@ -9,6 +9,33 @@
   padding: 24px 28px !important;
 }
 
+.restart-power-choice {
+  display: inline-flex;
+  align-self: flex-start;
+  margin: 12px 0 4px;
+  border: 1px solid var(--atlas-line, #343a3b);
+}
+
+.restart-power-option {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  color: var(--color-text-secondary, #bec8c9);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.restart-power-option + .restart-power-option { border-left: 1px solid var(--atlas-line, #343a3b); }
+.restart-power-option input { position: absolute; opacity: 0; pointer-events: none; }
+.restart-power-option.is-active {
+  background: var(--color-bg-active, rgba(36, 170, 195, 0.15));
+  color: var(--color-accent-primary, #24aac3);
+}
+.restart-power-option:has(input:focus-visible) { outline: 2px solid var(--color-accent-primary, #24aac3); outline-offset: -2px; }
+
 .restart-runtime-presets {
   display: flex;
   align-items: center;

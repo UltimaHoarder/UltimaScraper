@@ -108,6 +108,7 @@ test('Atlas keeps identity, content, account, and fleet dialogs usable', async (
   await capture(page, info, 'account-management');
   await page.locator('.manage-auth-modal .modal-close').click();
   await page.goto('/system');
+  await page.getByRole('button', { name: /Open resource register/ }).click();
   await page.getByRole('button', { name: 'Inspect smoke-host', exact: true }).click();
   await checkSurface(page, '.fleet-register-inspect-modal');
   await capture(page, info, 'backend-inspection');

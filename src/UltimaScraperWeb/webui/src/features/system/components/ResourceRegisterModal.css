@@ -1,0 +1,198 @@
+/* The register holds wide tables; it takes most of the screen and scrolls inside. */
+:root body .modal-content.modal-content--wide.fleet-register-modal {
+  --atlas-dialog-width: 1500px;
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 1500px);
+  max-width: min(96vw, 1500px);
+  height: min(92dvh, 1100px);
+  max-height: min(92dvh, 1100px);
+  overflow: hidden;
+}
+
+:root body .modal-content.modal-content--wide.fleet-register-modal .fleet-register-modal-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+
+.fleet-register-modal .fleet-register-toolbar { padding-top: 0; }
+.fleet-register-modal .fleet-register-table { min-width: 0; }
+.fleet-register-modal .clusters-list { grid-template-columns: minmax(0, 1fr); }
+.fleet-register-modal .cluster-item { min-width: 0; }
+
+@media (max-width: 700px) {
+  :root body .modal-content.modal-content--wide.fleet-register-modal {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+}
+
+/* Tables turn into cards by the modal's own width, so it never scrolls sideways. */
+.fleet-register-modal-body { container: register / inline-size; }
+
+@container register (max-width: 900px) {
+  .fleet-register-table-scroll { overflow-x: visible; }
+  .fleet-register-table-frame { border: 0; overflow: visible; }
+  .fleet-register-table-frame .fleet-register-table { display: block; min-width: 0; }
+  .fleet-register-table-frame .fleet-register-table thead { display: none; }
+  .fleet-register-table-frame .fleet-register-table tbody { display: grid; gap: 10px; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) {
+    display: grid;
+    gap: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border-primary);
+    background: var(--color-bg-secondary);
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > td,
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--color-border-secondary, var(--color-border-primary));
+    text-align: right;
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > :last-child { border-bottom: 0; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) [data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--color-text-tertiary);
+    font: 10px var(--font-mono);
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th[scope='row'] { align-items: flex-start; text-align: left; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th[scope='row']::before { display: none; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-expansion,
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-expansion > td { display: block; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row { display: block; padding: 0; border: 0; background: transparent; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row td {
+    display: block;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border-primary);
+    background: var(--color-bg-primary);
+    text-align: left;
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row td::before { display: none; }
+  .fleet-register-divider-btn { flex-wrap: wrap; gap: 6px 12px; }
+  .fleet-register-divider-start { flex-wrap: wrap; min-width: 0; }
+  .fleet-register-divider-desc, .fleet-register-divider-count { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* The hosts table and each host's nodes table have more columns; they turn into cards sooner. */
+@container register (max-width: 1100px) {
+  .fleet-register-table.cluster-nodes-table,
+  .cluster-host-nodes { display: block; min-width: 0; }
+  .cluster-nodes-table thead,
+  .cluster-host-nodes thead { display: none; }
+  .cluster-nodes-table > tbody,
+  .cluster-host-nodes > tbody { display: grid; gap: 10px; }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion),
+  .cluster-host-nodes > tbody > tr {
+    display: grid;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border-primary, #333);
+    background: var(--color-bg-secondary, transparent);
+  }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > td,
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > th,
+  .cluster-host-nodes > tbody > tr > td,
+  .cluster-host-nodes > tbody > tr > th {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-border-secondary, var(--color-border-primary, #333));
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > :last-child,
+  .cluster-host-nodes > tbody > tr > :last-child { border-bottom: 0; }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > [data-label]::before,
+  .cluster-host-nodes > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--color-text-tertiary, #9caeaf);
+    font: 10px var(--font-mono, monospace);
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > th[data-label='Host'],
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > th[data-label='Node / Hostname'] { justify-content: flex-start; text-align: left; }
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > th[data-label='Host']::before,
+  .cluster-nodes-table > tbody > tr:not(.fleet-register-expansion) > th[data-label='Node / Hostname']::before { display: none; }
+  .cluster-host-roles { justify-content: flex-end; }
+  .cluster-nodes-table > tbody > tr.fleet-register-expansion { display: block; }
+  .cluster-nodes-table > tbody > tr.fleet-register-expansion > td { display: block; padding: 8px 0 0; border: 0; }
+  .cluster-host-rename { flex-wrap: wrap; justify-content: flex-end; }
+  .cluster-host-rename input { min-width: 0; flex: 1 1 100%; }
+}
+
+@container register (max-width: 760px) {
+  .cluster-telemetry-bar { grid-template-columns: 1fr; }
+}
+
+/* Laid out by the register's own width, so nothing in it scrolls sideways. */
+.fleet-register-modal-body { container: register / inline-size; overflow-x: hidden; }
+.fleet-register-modal .fleet-register-tabs { flex-wrap: wrap; }
+/* Tables shrink to the register instead of scrolling; long values wrap. */
+.fleet-register-modal .fleet-register-table { min-width: 0; }
+.fleet-register-modal .fleet-register-table td,
+.fleet-register-modal .fleet-register-table tbody th { overflow-wrap: anywhere; }
+.fleet-register-modal .fleet-register-table tbody small { white-space: normal; }
+
+@container register (max-width: 900px) {
+  .fleet-register-expanded-grid { grid-template-columns: 1fr; }
+  .fleet-register-toolbar { align-items: stretch; flex-direction: column; }
+  .fleet-register-search { align-items: stretch; flex-wrap: wrap; }
+  .fleet-register-search input { min-width: calc(100% - 32px); }
+  .fleet-register-search select, .fleet-register-record-count { width: 100%; min-width: 0; }
+
+  .fleet-register-table-scroll { overflow-x: visible; }
+  .fleet-register-table-frame { border: 0; overflow: visible; }
+  .fleet-register-table-frame .fleet-register-table { display: block; min-width: 0; }
+  .fleet-register-table-frame .fleet-register-table thead { display: none; }
+  .fleet-register-table-frame .fleet-register-table tbody { display: grid; gap: 10px; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) {
+    display: grid;
+    gap: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border-primary);
+    background: var(--color-bg-secondary);
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > td,
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--color-border-secondary, var(--color-border-primary));
+    text-align: right;
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > :last-child { border-bottom: 0; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) [data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--color-text-tertiary);
+    font: 10px var(--font-mono);
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th[scope='row'] { align-items: flex-start; text-align: left; }
+  .fleet-register-table-frame .fleet-register-table tbody tr:not(.fleet-register-expansion):not(.fleet-register-divider-row) > th[scope='row']::before { display: none; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-expansion,
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-expansion > td { display: block; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row { display: block; padding: 0; border: 0; background: transparent; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row td { display: block; padding: 8px 12px; border: 1px solid var(--color-border-primary); background: var(--color-bg-primary); text-align: left; }
+  .fleet-register-table-frame .fleet-register-table tbody tr.fleet-register-divider-row td::before { display: none; }
+}

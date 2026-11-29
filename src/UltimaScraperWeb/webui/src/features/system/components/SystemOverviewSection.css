@@ -1,5 +1,19 @@
 .system-overview { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
 
+.system-overview-fleet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 0 0;
+}
+
+.system-overview-fleet-counts { color: var(--color-text-secondary); font: 11px var(--font-mono); }
+.system-overview-open-register { margin-left: auto; }
+
+.fleet-register-panel-header.system-overview-panel-header--slim { padding-block: 8px; }
+.system-overview-panel-header--slim h2 { margin-top: 0; font-size: 14px; }
+
 .system-overview-panel-header--toggle { position: relative; }
 .system-overview-panel.is-collapsed .fleet-register-panel-header { border-bottom: 0; }
 .system-overview-panel-header--toggle:hover { background: var(--color-bg-tertiary, var(--color-bg-hover)); }
@@ -134,5 +148,6 @@
   .system-overview-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .system-overview-attention-item { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px; }
   .system-overview-attention-item .fleet-register-link { justify-self: start; }
+  .system-overview-open-register { width: 100%; margin-left: 0; }
   .system-overview-service, .system-overview-metric, .system-overview-fullest { padding-inline: 12px; }
 }

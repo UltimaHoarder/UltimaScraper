@@ -10,7 +10,6 @@ import { addConnectionHref, nodeLink } from '../connections/lib/clusterView';
 import {
   addDirectory,
   analyzeDatabase,
-  controlRuntimePower,
   getAllBackends,
   getBackendStatus,
   getDatabaseOverview,
@@ -29,8 +28,6 @@ import type {
   DirectoryConfigResponse,
   DriveInfo,
   RemoveDirectoryResponse,
-  RuntimePowerAction,
-  RuntimeServiceTarget,
 } from '../../api/types/system';
 import type { SettingsResponse, SettingsUpdate } from '../../api/types/settings';
 import {
@@ -40,7 +37,6 @@ import {
 import { formatBytes } from '../../shared/lib/format';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { WorkspacePageHeader } from '../../shared/ui/WorkspacePageHeader';
-import { RestartRuntimeModal } from './RestartRuntimeModal';
 import {
   DatabaseInspectionModal,
   type PendingDatabaseOp,
@@ -62,7 +58,9 @@ import { formatRowCount, ROW_ESTIMATE_TITLE } from './lib/rowCounts';
 import { ClusterSection } from './components/ClusterSection';
 import { LoadMeter, StateBadge } from './components/RegisterStatus';
 import { SystemOverviewSection } from './components/SystemOverviewSection';
-import { buildAttentionItems, mountHealth, stateLabel, type OverviewInput, type RegisterFilter, type RegisterTab } from './lib/systemOverview';
+import './components/ResourceRegisterModal.css';
+import { useRuntimeRestarting } from './lib/runtimeRestart';
+import { mountHealth, stateLabel, type OverviewInput, type RegisterFilter, type RegisterTab } from './lib/systemOverview';
 import { FindOnlyFoldersSection } from './components/FindOnlyFoldersSection';
 import { StagingDirectoriesSection } from './components/StagingDirectoriesSection';
 import '../connections/connections.css';
@@ -80,22 +78,6 @@ import {
 } from '../../api/webui';
 import { copyText } from '../../utils/clipboard';
 
-const POWER_COPY: Record<RuntimePowerAction, { button: string; title: string; description: string; pending: string; done: string }> = {
-  restart: {
-    button: 'Restart runtime',
-    title: 'Restart UltimaScraper?',
-    description: 'Stop the API, database writer, worker pool, plugins and this web UI, then start them again. Running tasks are interrupted and resume from their last checkpoint.',
-    pending: 'Restarting UltimaScraper',
-    done: 'Every service is stopping and will start again. This page reconnects when the web UI is back.',
-  },
-  shutdown: {
-    button: 'Shut down',
-    title: 'Shut down UltimaScraper?',
-    description: 'Stop the API, database writer, worker pool, plugins and this web UI. Nothing restarts it from here; start it again on the machine that runs it.',
-    pending: 'UltimaScraper is shutting down',
-    done: 'Every service, including this web UI, is stopping. Start it again on the machine that runs it.',
-  },
-};
 
 type RegisterInspectTarget =
   | { kind: 'backend'; backendId: string }
@@ -107,24 +89,6 @@ function formatAge(age: number | null): string {
   if (age < 5) return 'Just now';
   if (age < 60) return `${age}s ago`;
   return `${Math.floor(age / 60)}m ago`;
-}
-
-function BackendComparison({ selected }: { selected: RegisterBackend[] }) {
-  const properties: Array<[string, (backend: RegisterBackend) => string | number]> = [
-    ['Identity', (backend) => backend.backendId],
-    ['State', (backend) => stateLabel(backend.health)],
-    ['Runtime version', (backend) => backend.version],
-    ['Workers busy / capacity', (backend) => `${backend.activeWorkers} / ${backend.maxWorkers || '—'}`],
-    ['Observed worker records', (backend) => backend.workers.length],
-    ['Pending jobs', (backend) => backend.pendingJobs],
-    ['Heartbeat age', (backend) => formatAge(backend.heartbeatAge)],
-    ['Mounts', (backend) => backend.mounts.length],
-  ];
-
-  return <section className="fleet-register-panel fleet-register-comparison" aria-labelledby="fleet-register-comparison-title">
-    <header className="fleet-register-panel-header"><div><span className="fleet-register-kicker">Observed state</span><h2 id="fleet-register-comparison-title">Backend comparison</h2></div><span className="fleet-register-panel-meta">Side-by-side resource view</span></header>
-    <div className="fleet-register-table-scroll"><table className="fleet-register-table fleet-register-comparison-table"><thead><tr><th scope="col">Property</th>{selected.map((backend) => <th scope="col" key={backend.backendId}>{backend.label}</th>)}</tr></thead><tbody>{properties.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{selected.map((backend) => <td key={backend.backendId}>{label === 'State' ? <StateBadge state={backend.health} /> : value(backend)}</td>)}</tr>)}</tbody></table></div>
-  </section>;
 }
 
 function WorkerCells({ workers, label }: { workers: RegisterWorker[]; label: string }) {
@@ -145,7 +109,7 @@ function NodeConnectionLink({ backendId, clusters }: { backendId: string; cluste
 
 function BackendExpansion({ backend, onConfigure, clusters }: { backend: RegisterBackend; onConfigure: (backendId: string) => void; clusters: BackendClusters | undefined }) {
   const completed = backend.workers.reduce((total, worker) => total + worker.jobsCompleted, 0);
-  return <tr className="fleet-register-expansion"><td colSpan={8}><div className="fleet-register-expanded-grid">
+  return <tr className="fleet-register-expansion"><td colSpan={7}><div className="fleet-register-expanded-grid">
     <div><div className="fleet-register-row fleet-register-row--start"><h3>Workers on {backend.backendId}</h3><StateBadge state={backend.health} label={backend.isLocal ? 'Local backend' : backend.status} /></div><WorkerCells workers={backend.workers} label={backend.label} /><div className="fleet-register-row fleet-register-muted"><span>{backend.activeWorkers} active of {backend.maxWorkers || 'unknown'} capacity</span><span>{completed.toLocaleString()} tasks completed</span></div><div className="fleet-register-mini-ledger">{backend.workers.slice(0, 5).map((worker) => <div className="fleet-register-row" key={worker.workerId}><code>{worker.workerId}</code><StateBadge state={worker.status} /><code>{worker.currentJob ?? 'No active task'}</code></div>)}</div><button type="button" className="fleet-register-link" onClick={() => onConfigure(backend.backendId)}>Open backend configuration ↗</button><NodeConnectionLink backendId={backend.backendId} clusters={clusters} /></div>
     <div><div className="fleet-register-row fleet-register-row--start"><h3>Owned mounts</h3><span className="fleet-register-panel-meta">{backend.mounts.length} assigned</span></div><div className="fleet-register-mount-stack">{backend.mounts.length === 0 ? <p className="fleet-register-muted">No mount records returned.</p> : backend.mounts.map((mount) => <div className="fleet-register-mount-summary" key={mount.id}><div className="fleet-register-row"><strong>{mount.path}</strong><StateBadge state={mountHealth(mount, backend.health)} /></div><small>{mount.device} · {mount.configuredDirectories.length} {mount.configuredDirectories.length === 1 ? 'configured directory' : 'configured directories'}</small></div>)}</div></div>
   </div></td></tr>;
@@ -721,7 +685,8 @@ export function SystemFleetRegisterPage() {
   const queryClient = useQueryClient();
   const [selectedDrive, setSelectedDrive] = useState<DriveInfo | null>(null);
   const [editingBackendId, setEditingBackendId] = useState<string | null>(null);
-  const [tab, setTab] = useState<RegisterTab>('overview');
+  const [tab, setTab] = useState<RegisterTab>('cluster');
+  const [registerOpen, setRegisterOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<RegisterFilter>('all');
   const [sort, setSort] = useState<'name' | 'load'>('name');
@@ -735,8 +700,6 @@ export function SystemFleetRegisterPage() {
   } | null>(null);
   const [databaseResultNotice, setDatabaseResultNotice] =
     useState<DatabaseStatusNotice | null>(null);
-  const [compare, setCompare] = useState<string[]>([]);
-  const [comparing, setComparing] = useState(false);
   const [inspectTarget, setInspectTarget] = useState<RegisterInspectTarget>(null);
   const [now, setNow] = useState(() => Date.now());
   const [collapsedSections, setCollapsedSections] = useState<{ assigned: boolean; unassigned: boolean }>({ assigned: false, unassigned: false });
@@ -745,6 +708,18 @@ export function SystemFleetRegisterPage() {
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(interval);
   }, []);
+
+  // Escape closes the register, unless a dialog opened from it is on top.
+  useEffect(() => {
+    if (!registerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelectorAll('[role="dialog"][aria-modal="true"]').length > 1) return;
+      setRegisterOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [registerOpen]);
 
   const drivesQuery = useQuery({ queryKey: ['system', 'drives'], queryFn: getDrives, refetchInterval: 30000 });
   const backendQuery = useQuery({ queryKey: ['system', 'backend'], queryFn: getBackendStatus, refetchInterval: 5000 });
@@ -782,20 +757,6 @@ export function SystemFleetRegisterPage() {
   const removeDirectoryMutation = useMutation({ mutationFn: removeDirectory });
   const updateDirectoryConfigMutation = useMutation({ mutationFn: updateDirectoryConfig });
   const updateSettingsMutation = useMutation({ mutationFn: updateSettings });
-  const [confirmPower, setConfirmPower] = useState<RuntimePowerAction | null>(null);
-  const [restartStartedAt, setRestartStartedAt] = useState<number | null>(null);
-  const powerMutation = useMutation({
-    mutationFn: ({
-      action,
-      targets,
-    }: {
-      action: RuntimePowerAction;
-      targets?: RuntimeServiceTarget[];
-    }) => controlRuntimePower(action, targets),
-    onSuccess: (result) => {
-      if (result.action === 'restart') setRestartStartedAt(Date.now());
-    },
-  });
 
   const vacuumMutation = useMutation({
     mutationFn: (req: DatabaseVacuumRequest) => vacuumDatabase(req),
@@ -954,28 +915,8 @@ export function SystemFleetRegisterPage() {
   // Notices follow the queries' own state rather than being copied into state.
   // A closed notice stays closed until its message changes.
   const [dismissedNotices, setDismissedNotices] = useState<string[]>([]);
-  const reconnected =
-    restartStartedAt !== null &&
-    backendQuery.dataUpdatedAt > restartStartedAt &&
-    !backendQuery.isError &&
-    !!backendQuery.data;
-  const isRestarting = restartStartedAt !== null && !reconnected;
+  const runtimeRestarting = useRuntimeRestarting();
 
-  const resetPower = powerMutation.reset;
-  const refetchDatabase = databaseQuery.refetch;
-  const refetchAllBackends = allBackendsQuery.refetch;
-  const refetchDrives = drivesQuery.refetch;
-  const refetchClusters = clustersQuery.refetch;
-  useEffect(() => {
-    if (!reconnected) return;
-    resetPower();
-    void refetchDatabase();
-    void refetchAllBackends();
-    void refetchDrives();
-    void refetchClusters();
-    const timer = window.setTimeout(() => setRestartStartedAt(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [reconnected, resetPower, refetchDatabase, refetchAllBackends, refetchDrives, refetchClusters]);
 
   useEffect(() => {
     if (!databaseResultNotice) return;
@@ -985,24 +926,8 @@ export function SystemFleetRegisterPage() {
 
   const toasts = useMemo(() => {
     const list: ToastPortalState[] = [];
-    if (isRestarting) {
-      list.push({ id: 'runtime-power-status', title: POWER_COPY.restart.pending, message: POWER_COPY.restart.done, type: 'info' });
-    } else if (reconnected) {
-      list.push({ id: 'runtime-reconnected', title: 'UltimaScraper reconnected', message: 'Local runtime is online and responsive.', type: 'success' });
-    }
-    if (powerMutation.isSuccess && powerMutation.data?.action === 'shutdown') {
-      list.push({ id: 'runtime-power-status', title: POWER_COPY.shutdown.pending, message: POWER_COPY.shutdown.done, type: 'warning' });
-    }
-    if (powerMutation.error) {
-      list.push({
-        id: 'runtime-power-error',
-        title: 'UltimaScraper could not be restarted or stopped',
-        message: powerMutation.error instanceof Error ? powerMutation.error.message : 'The launcher did not accept the request.',
-        type: 'error',
-      });
-    }
-    // While restarting, every service is expected to be unreachable.
-    if (!isRestarting) {
+    // While a restart is under way, every service is expected to be unreachable.
+    if (!runtimeRestarting) {
       const telemetry: Array<[unknown, string, string, string, ToastPortalState['type']]> = [
         [databaseQuery.error, 'telemetry-database-error', 'Database telemetry unavailable', 'Database metrics could not be loaded.', 'warning'],
         [backendQuery.error, 'telemetry-backend-error', 'Local runtime telemetry unavailable', 'The local backend status could not be loaded.', 'error'],
@@ -1023,8 +948,7 @@ export function SystemFleetRegisterPage() {
     }
     return list.filter((toast) => !dismissedNotices.includes(`${toast.id}|${toast.message}`));
   }, [
-    isRestarting, reconnected, powerMutation.isSuccess, powerMutation.data, powerMutation.error,
-    databaseQuery.error, backendQuery.error, allBackendsQuery.error, drivesQuery.error,
+    runtimeRestarting, databaseQuery.error, backendQuery.error, allBackendsQuery.error, drivesQuery.error,
     databaseResultNotice, dismissedNotices,
   ]);
 
@@ -1125,7 +1049,6 @@ export function SystemFleetRegisterPage() {
   const assignedMounts = useMemo(() => filteredMounts.filter((mount) => mount.configuredDirectories.length > 0), [filteredMounts]);
   const unassignedMounts = useMemo(() => filteredMounts.filter((mount) => mount.configuredDirectories.length === 0), [filteredMounts]);
   const totalAssignedDirectories = useMemo(() => assignedMounts.reduce((acc, mount) => acc + mount.configuredDirectories.length, 0), [assignedMounts]);
-  const selectedBackends = backends.filter((backend) => compare.includes(backend.backendId));
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
 
   const defaultClusterId = useMemo(() => {
@@ -1218,9 +1141,6 @@ export function SystemFleetRegisterPage() {
               ? filteredMounts.length
               : filteredDatabases.length;
   const pendingJobs = backendQuery.data?.pending_jobs ?? backends.find((backend) => backend.isLocal)?.pendingJobs ?? 0;
-  const healthyCount = backends.filter((backend) => backend.health === 'healthy').length;
-  const attentionCount = backends.filter((backend) => backend.health === 'warning').length;
-  const offlineCount = backends.filter((backend) => backend.health === 'offline').length;
   const overviewInput: OverviewInput = {
     backends,
     databases,
@@ -1231,7 +1151,11 @@ export function SystemFleetRegisterPage() {
     serverVersion: databaseQuery.data?.server_version,
     localDrives: drivesQuery.data ? 'loaded' : drivesQuery.isError ? 'failed' : 'loading',
   };
-  const attentionItemCount = buildAttentionItems(overviewInput).length;
+  const openRegister = (targetTab: RegisterTab, targetFilter: RegisterFilter = 'all') => {
+    setTab(targetTab === 'overview' ? 'cluster' : targetTab);
+    setFilter(targetFilter);
+    setRegisterOpen(true);
+  };
   const registerLoading =
     tab === 'database'
       ? databaseQuery.isLoading && !databaseQuery.data
@@ -1360,484 +1284,437 @@ export function SystemFleetRegisterPage() {
     <section className="fleet-register" aria-labelledby="fleet-register-heading">
       <WorkspacePageHeader
         eyebrow={`System / Live inventory · ${new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
-        title="Resource register"
-        subtitle="Find, inspect, and compare any runtime resource without losing its owner or observed state."
+        title="System overview"
+        subtitle="What needs attention, how each service is doing, and how full the fleet is. Every backend, worker, client, mount and database is in the resource register."
         icon="⌘"
         headingLevel={2}
         headingId="fleet-register-heading"
         meta={<div className="fleet-register-stamp"><strong>{String(backends.length).padStart(2, '0')}</strong><span>BACKENDS<br />{workers.length} OBSERVED WORKERS</span></div>}
       />
-      <div className="fleet-register-summary" aria-label="Fleet summary">
-        <span><StateBadge state="healthy" label={`${healthyCount} healthy`} /></span>
-        <span><StateBadge state="warning" label={`${attentionCount} needs attention`} /></span>
-        <span><StateBadge state="offline" label={`${offlineCount} offline`} /></span>
-        <span>{pendingJobs} pending jobs <small>shared queue</small></span>
-        {activeClusterId && (
-          <button
-            type="button"
-            className={`fleet-register-cluster-pill${tab === 'cluster' ? ' is-active' : ''}`}
-            aria-label="Inspect cluster topology"
-            onClick={() => {
-              setTab('cluster');
-              setFilter('all');
-            }}
-            title="Inspect cluster topology & infrastructure"
-          >
-            <span className="cluster-icon" aria-hidden="true">⬡</span>
-            <strong>Clusters</strong>
-            <code>{activeClusterId.slice(0, 8)}…</code>
-            <span className="fleet-cluster-count">
-              {clusterBackends.length} {clusterBackends.length === 1 ? 'node' : 'nodes'}
-            </span>
-          </button>
-        )}
-        <span className="fleet-register-summary-note">Snapshot refreshes automatically</span>
-      </div>
-      <div className="fleet-register-toolbar">
-        <div className="fleet-register-tabs" role="group" aria-label="Resource type">
-          {(['overview', 'cluster', 'backends', 'workers', 'clients', 'mounts', 'database'] as const).map((resourceTab) => (
-            <button
-              type="button"
-              key={resourceTab}
-              aria-pressed={tab === resourceTab}
-              onClick={() => {
-                setTab(resourceTab);
-                setFilter('all');
-              }}
-            >
-              {resourceTab === 'overview' ? 'Overview' : resourceTab === 'cluster' ? 'Clusters' : resourceTab === 'clients' ? 'Clients' : resourceTab}
-              <span>
-                {resourceTab === 'overview'
-                  ? attentionItemCount
-                  : resourceTab === 'backends'
-                  ? backends.length
-                  : resourceTab === 'cluster'
-                    ? clusterCount
-                    : resourceTab === 'workers'
-                      ? workers.length
-                      : resourceTab === 'clients'
-                        ? clients.length
-                        : resourceTab === 'mounts'
-                          ? mounts.length
-                          : databases.length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="fleet-register-toolbar-actions">
-          {tab !== 'overview' && tab !== 'database' && tab !== 'cluster' && tab !== 'clients' && (
-            <button
-              type="button"
-              className="fleet-register-button"
-              disabled={compare.length < 2}
-              onClick={() => setComparing((value) => !value)}
-            >
-              {comparing ? 'Close comparison' : `Compare selected (${compare.length})`}
-            </button>
-          )}
-          {(['restart', 'shutdown'] as const).map((action) => (
-            <button
-              type="button"
-              key={action}
-              className="fleet-register-button"
-              data-power={action}
-              disabled={powerMutation.isPending || powerMutation.isSuccess}
-              onClick={() => setConfirmPower(action)}
-            >
-              {POWER_COPY[action].button}
-            </button>
-          ))}
-        </div>
-      </div>
-      {tab !== 'cluster' && tab !== 'overview' && (
-        <div className="fleet-register-search">
-          <span aria-hidden="true">⌕</span>
-          <input
-            aria-label="Search fleet register"
-            placeholder="Search hostname, worker, client, job, or mount…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <select
-            aria-label="Filter register by state"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as RegisterFilter)}
-          >
-            <option value="all">All states</option>
-            <option value="attention">Needs attention</option>
-            <option value="healthy">Healthy</option>
-            <option value="running">Running</option>
-            <option value="idle">Idle</option>
-            <option value="warning">Warning</option>
-            <option value="offline">Offline</option>
-          </select>
-          <span className="fleet-register-record-count">{count} records</span>
-        </div>
-      )}
-      {comparing && <BackendComparison selected={selectedBackends} />}
-      {tab === 'database' && effectiveDatabaseOp && (
-        <OperationsNotice
-          tone="info"
-          title={`${effectiveDatabaseOp.type.charAt(0).toUpperCase() + effectiveDatabaseOp.type.slice(1)} in progress`}
+      <SystemOverviewSection
+        {...overviewInput}
+        pendingJobs={pendingJobs}
+        totalDatabaseBytes={databaseQuery.data?.total_size_bytes ?? 0}
+        activeOperations={databaseQuery.data?.active_operations ?? []}
+        localStats={backendQuery.data?.system_stats}
+        now={now}
+        onNavigate={openRegister}
+        onOpenRegister={() => openRegister(tab)}
+        fleet={{
+          clusterId: activeClusterId,
+          clusterNodes: clusterBackends.length,
+          clusters: clusterCount,
+          backends: backends.length,
+          workers: workers.length,
+          clients: clients.length,
+          mounts: mounts.length,
+          databases: databases.length,
+        }}
+      />
+    </section>
+    {registerOpen && (
+      <div className="modal-overlay fleet-register-modal-overlay" onClick={() => setRegisterOpen(false)}>
+        <section
+          className="modal-content modal-content--wide fleet-register-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fleet-register-modal-title"
+          onClick={(event) => event.stopPropagation()}
         >
-          <div className="database-progress-banner">
-            <span className="database-op-spinner" aria-hidden="true" />
-            <span>
-              {effectiveDatabaseOp.message ||
-                (effectiveDatabaseOp.table
-                  ? `Running ${effectiveDatabaseOp.type} on table "${effectiveDatabaseOp.table}" (${effectiveDatabaseOp.site ?? 'all sites'})… Large operations may take a few minutes.`
-                  : `Running ${effectiveDatabaseOp.type} on database (${effectiveDatabaseOp.site ?? 'all sites'})… Large operations may take a few minutes.`)}
-            </span>
-            {typeof effectiveDatabaseOp.progressPercent === 'number' &&
-              effectiveDatabaseOp.progressPercent > 0 && (
-                <span className="database-progress-pct">
-                  {effectiveDatabaseOp.progressPercent.toFixed(1)}%
-                </span>
-              )}
-            <button
-              type="button"
-              className="fleet-register-button fleet-register-button--compact"
-              style={{ marginLeft: 'auto' }}
-              disabled={cancelOpMutation.isPending}
-              onClick={() =>
-                cancelOpMutation.mutate({
-                  site: effectiveDatabaseOp.site,
-                  table: effectiveDatabaseOp.table,
-                })
-              }
-            >
-              {cancelOpMutation.isPending ? 'Cancelling…' : 'Cancel Operation'}
+          <div className="modal-header">
+            <div>
+              <span className="fleet-register-kicker">System</span>
+              <h3 id="fleet-register-modal-title">Resource register</h3>
+            </div>
+            <button type="button" className="modal-close" aria-label="Close resource register" onClick={() => setRegisterOpen(false)}>
+              ×
             </button>
           </div>
-        </OperationsNotice>
-      )}
-      {tab === 'cluster' ? (
-        <ClusterSection
-          backends={clusterBackends}
-          clusterId={activeClusterId}
-          availableClusters={availableClusters}
-          onSelectCluster={handleSelectCluster}
-          clustersData={clustersQuery.data}
-          databases={databases}
-          settingsData={settingsQuery.data}
-          serverVersion={databaseQuery.data?.server_version}
-          isRedisConnected={backendQuery.data?.redis_connected ?? true}
-          onConfigureBackend={setEditingBackendId}
-          onInspectBackend={handleInspectBackend}
-          onInspectWorker={handleInspectWorker}
-          onNavigateToTab={(targetTab) => {
-            setTab(targetTab);
-            setFilter('all');
-          }}
-          onNodeAdded={() => {
-            void clustersQuery.refetch();
-            void allBackendsQuery.refetch();
-            void backendQuery.refetch();
-          }}
-        />
-      ) : tab === 'overview' ? (
-        <SystemOverviewSection
-          {...overviewInput}
-          pendingJobs={pendingJobs}
-          totalDatabaseBytes={databaseQuery.data?.total_size_bytes ?? 0}
-          activeOperations={databaseQuery.data?.active_operations ?? []}
-          localStats={backendQuery.data?.system_stats}
-          now={now}
-          onNavigate={(targetTab, targetFilter) => {
-            setTab(targetTab);
-            setFilter(targetFilter ?? 'all');
-          }}
-        />
-      ) : registerLoading ? (
-        <OperationsState
-          variant="loading"
-          title="Loading fleet register"
-          description="Reading local runtime, remote backend, worker, and storage records."
-          compact
-        />
-      ) : (
-        <div className="fleet-register-table-scroll fleet-register-table-frame">
-          <table className="fleet-register-table">
-            <caption className="fleet-register-sr-only">System {tab} inventory</caption>
-        {tab === 'backends' && <><thead><tr><th scope="col"><span className="fleet-register-sr-only">Compare</span></th><th scope="col" aria-sort={sort === 'name' ? 'ascending' : 'none'}><button type="button" onClick={() => setSort('name')}>Backend / host {sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">State</th><th scope="col" aria-sort={sort === 'load' ? 'descending' : 'none'}><button type="button" onClick={() => setSort('load')}>Worker load {sort === 'load' ? '↓' : '↕'}</button></th><th scope="col">Version</th><th scope="col">Heartbeat</th><th scope="col">Config</th><th scope="col">Inspect</th></tr></thead><tbody>{filteredBackends.map((backend) => <Fragment key={backend.backendId}><tr id={`fleet-backend-${encodeURIComponent(backend.backendId)}`} className={expandedBackendId === backend.backendId ? 'is-selected' : ''}><td data-label="Compare"><input type="checkbox" aria-label={`Compare ${backend.label}`} checked={compare.includes(backend.backendId)} onChange={(event) => setCompare((current) => event.target.checked ? [...current, backend.backendId] : current.filter((id) => id !== backend.backendId))} /></td><th scope="row" data-label="Backend / host"><button type="button" className="fleet-register-name" aria-expanded={expandedBackendId === backend.backendId} onClick={() => setExpandedBackendId((current) => current === backend.backendId ? null : backend.backendId)}><span aria-hidden="true">{expandedBackendId === backend.backendId ? '−' : '+'}</span><span><strong>{backend.label}</strong><small>{backend.backendId} · {backend.isLocal ? 'LOCAL' : backend.hostname}</small></span></button></th><td data-label="State"><StateBadge state={backend.health} /></td><td data-label="Worker load"><div className="fleet-register-load"><strong>{backend.activeWorkers}<small> / {backend.maxWorkers || '—'}</small></strong><LoadMeter value={backend.activeWorkers / Math.max(backend.maxWorkers, 1) * 100} label={`${backend.label} worker load`} /></div></td><td data-label="Version"><code>{backend.version}</code></td><td data-label="Heartbeat" className={backend.health === 'offline' ? 'fleet-register-text-offline' : ''}>{formatAge(backend.heartbeatAge)}</td><td data-label="Config"><button type="button" className="fleet-register-link" onClick={() => setEditingBackendId(backend.backendId)}>Open ↗</button></td><td data-label="Inspect"><button type="button" className="fleet-register-icon-button" aria-label={`Inspect ${backend.label}`} aria-haspopup="dialog" title={`Inspect ${backend.label}`} onClick={() => handleInspectBackend(backend.backendId)}>↗</button></td></tr>{expandedBackendId === backend.backendId && <BackendExpansion backend={backend} onConfigure={setEditingBackendId} clusters={clustersQuery.data} />}</Fragment>)}</tbody></>}
-        {tab === 'workers' && <><thead><tr><th scope="col">Worker ID</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Current job / task</th><th scope="col">Tasks completed</th><th scope="col">Inspect</th></tr></thead><tbody>{filteredWorkers.map(({ worker, owner }) => <tr key={worker.workerId}><th scope="row" data-label="Worker ID"><code>{worker.workerId}</code></th><td data-label="Owner">{owner.label}</td><td data-label="State"><StateBadge state={worker.status} /></td><td data-label="Current job / task"><code>{worker.currentJob ?? '—'}</code></td><td data-label="Tasks completed">{worker.jobsCompleted.toLocaleString()}</td><td data-label="Inspect"><button type="button" className="fleet-register-icon-button" aria-label={`Inspect ${worker.workerId}`} aria-haspopup="dialog" title={`Inspect ${worker.workerId}`} onClick={() => handleInspectWorker(owner.backendId, worker.workerId)}>↗</button></td></tr>)}</tbody></>}
-        {tab === 'clients' && (
-          <>
-            <thead>
-              <tr>
-                <th scope="col">Client / Device</th>
-                <th scope="col">IP Address</th>
-                <th scope="col">State</th>
-                <th scope="col">Connected</th>
-                <th scope="col">Last Active</th>
-                <th scope="col">Session</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredClients.map((client) => {
-                const ageSeconds = Math.max(0, Math.round((now - client.last_seen * 1000) / 1000));
-                const connectedSeconds = Math.max(0, Math.round((now - client.created_at * 1000) / 1000));
-                const isActive = ageSeconds < 300;
-                return (
-                  <tr key={client.id} className={client.is_current ? 'is-selected' : ''}>
-                    <th scope="row" data-label="Client / Device">
-                      <span className="fleet-client-name">
-                        <strong>{client.device_info}</strong>
-                        <small title={client.user_agent}>{client.user_agent || 'Unknown browser'}</small>
+          <div className="modal-body fleet-register-modal-body">
+              <div className="fleet-register-toolbar">
+                <div className="fleet-register-tabs" role="group" aria-label="Resource type">
+                  {(['cluster', 'backends', 'workers', 'clients', 'mounts', 'database'] as const).map((resourceTab) => (
+                    <button
+                      type="button"
+                      key={resourceTab}
+                      aria-pressed={tab === resourceTab}
+                      onClick={() => {
+                        setTab(resourceTab);
+                        setFilter('all');
+                      }}
+                    >
+                      {resourceTab === 'cluster' ? 'Clusters' : resourceTab === 'clients' ? 'Clients' : resourceTab}
+                      <span>
+                        {resourceTab === 'backends'
+                          ? backends.length
+                          : resourceTab === 'cluster'
+                            ? clusterCount
+                            : resourceTab === 'workers'
+                              ? workers.length
+                              : resourceTab === 'clients'
+                                ? clients.length
+                                : resourceTab === 'mounts'
+                                  ? mounts.length
+                                  : databases.length}
                       </span>
-                    </th>
-                    <td data-label="IP Address">
-                      <code>{client.ip_address || '—'}</code>
-                      {client.is_local && (
-                        <span className="fleet-register-inline-badge" title="Local network or loopback address">
-                          LOCAL
-                        </span>
-                      )}
-                    </td>
-                    <td data-label="State">
-                      <StateBadge
-                        state={isActive ? 'healthy' : 'idle'}
-                        label={isActive ? 'Active' : 'Idle'}
-                      />
-                    </td>
-                    <td data-label="Connected">{formatAge(connectedSeconds)}</td>
-                    <td data-label="Last Active">{formatAge(ageSeconds)}</td>
-                    <td data-label="Session">
-                      <code>{client.id}</code>
-                      {client.is_current && (
-                        <span className="fleet-current-pill" title="This browser session">
-                          This device
-                        </span>
-                      )}
-                    </td>
-                    <td data-label="Actions">
-                      <button
-                        type="button"
-                        className="fleet-register-button fleet-register-button--compact"
-                        title={client.is_current ? 'Sign out this device' : `Disconnect ${client.device_info}`}
-                        onClick={() =>
-                          setConfirmDisconnectSession({
-                            id: client.id,
-                            isCurrent: client.is_current,
-                            device: client.device_info,
-                          })
-                        }
-                      >
-                        {client.is_current ? 'Sign out' : 'Disconnect'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </>
-        )}
-        {tab === 'mounts' && <><thead><tr><th scope="col">Mount / device</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Capacity used</th><th scope="col">Free / total</th><th scope="col">Directories</th><th scope="col">Policy</th></tr></thead><tbody>
-          {assignedMounts.length > 0 && <>
-            {renderDividerRow('assigned', assignedMounts.length, collapsedSections.assigned)}
-            {!collapsedSections.assigned && assignedMounts.map(renderMountRow)}
-          </>}
-          {unassignedMounts.length > 0 && <>
-            {renderDividerRow('unassigned', unassignedMounts.length, collapsedSections.unassigned)}
-            {!collapsedSections.unassigned && unassignedMounts.map(renderMountRow)}
-          </>}
-          {assignedMounts.length === 0 && unassignedMounts.length > 0 && <tr className="fleet-register-divider-row fleet-register-divider-row--empty"><td colSpan={7} className="fleet-register-divider-empty-cell"><span className="fleet-register-divider-badge fleet-register-divider-badge--assigned">Assigned</span><span className="fleet-register-divider-desc">No assigned mounts configured.</span></td></tr>}
-          {unassignedMounts.length === 0 && assignedMounts.length > 0 && query.trim() === '' && filter === 'all' && <tr className="fleet-register-divider-row fleet-register-divider-row--empty"><td colSpan={7} className="fleet-register-divider-empty-cell"><span className="fleet-register-divider-badge fleet-register-divider-badge--unassigned">Unassigned</span><span className="fleet-register-divider-desc">All discovered mounts have assigned directories.</span></td></tr>}
-        </tbody></>}
-        {tab === 'database' && <>
-          <thead>
-            <tr>
-              <th scope="col">Site / Schema</th>
-              <th scope="col">Server & Host</th>
-              <th scope="col">State</th>
-              <th scope="col">Size</th>
-              <th scope="col">Tables / Rows</th>
-              <th scope="col">Dead Tuples / Bloat</th>
-              <th scope="col">Operations</th>
-              <th scope="col">Inspect</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredDatabases.map((db) => {
-              const isExpanded = expandedDatabaseSite === db.site;
-              const totalRows = db.tables.reduce((acc, t) => acc + t.live_tuples, 0);
-              const hasWarning = db.bloat_percent > 10 || db.total_dead_tuples > 10000;
-              const isRowPending =
-                (effectiveDatabaseOp?.site === 'all' ||
-                  effectiveDatabaseOp?.site === db.site) &&
-                !effectiveDatabaseOp.table;
-              const isRowVacuuming = isRowPending && effectiveDatabaseOp?.type === 'vacuum';
-              const isRowAnalyzing = isRowPending && effectiveDatabaseOp?.type === 'analyze';
-              const isRowReindexing = isRowPending && effectiveDatabaseOp?.type === 'reindex';
-              const isAnyOpPending = Boolean(effectiveDatabaseOp);
-
-              return (
-                <Fragment key={db.site}>
-                  <tr
-                    id={`fleet-database-${encodeURIComponent(db.site)}`}
-                    className={isExpanded ? 'is-selected' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {tab !== 'cluster' && (
+                <div className="fleet-register-search">
+                  <span aria-hidden="true">⌕</span>
+                  <input
+                    aria-label="Search fleet register"
+                    placeholder="Search hostname, worker, client, job, or mount…"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                  <select
+                    aria-label="Filter register by state"
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value as RegisterFilter)}
                   >
-                    <th scope="row" data-label="Site / Schema">
-                      <button
-                        type="button"
-                        className="fleet-register-name"
-                        aria-expanded={isExpanded}
-                        onClick={() =>
-                          setExpandedDatabaseSite((curr) =>
-                            curr === db.site ? null : db.site,
-                          )
-                        }
-                      >
-                        <span aria-hidden="true">{isExpanded ? '−' : '+'}</span>
-                        <span>
-                          <strong>{db.site}</strong>
-                          <small>
-                            {db.database_name} · {db.schema_name}
-                          </small>
+                    <option value="all">All states</option>
+                    <option value="attention">Needs attention</option>
+                    <option value="healthy">Healthy</option>
+                    <option value="running">Running</option>
+                    <option value="idle">Idle</option>
+                    <option value="warning">Warning</option>
+                    <option value="offline">Offline</option>
+                  </select>
+                  <span className="fleet-register-record-count">{count} records</span>
+                </div>
+              )}
+              {tab === 'database' && effectiveDatabaseOp && (
+                <OperationsNotice
+                  tone="info"
+                  title={`${effectiveDatabaseOp.type.charAt(0).toUpperCase() + effectiveDatabaseOp.type.slice(1)} in progress`}
+                >
+                  <div className="database-progress-banner">
+                    <span className="database-op-spinner" aria-hidden="true" />
+                    <span>
+                      {effectiveDatabaseOp.message ||
+                        (effectiveDatabaseOp.table
+                          ? `Running ${effectiveDatabaseOp.type} on table "${effectiveDatabaseOp.table}" (${effectiveDatabaseOp.site ?? 'all sites'})… Large operations may take a few minutes.`
+                          : `Running ${effectiveDatabaseOp.type} on database (${effectiveDatabaseOp.site ?? 'all sites'})… Large operations may take a few minutes.`)}
+                    </span>
+                    {typeof effectiveDatabaseOp.progressPercent === 'number' &&
+                      effectiveDatabaseOp.progressPercent > 0 && (
+                        <span className="database-progress-pct">
+                          {effectiveDatabaseOp.progressPercent.toFixed(1)}%
                         </span>
-                      </button>
-                    </th>
-                    <td data-label="Server & Host">
-                      <code>
-                        {databaseQuery.data?.server_version
-                          ? `PostgreSQL ${databaseQuery.data.server_version.split(' ')[1] || ''}`.trim()
-                          : 'PostgreSQL'}
-                      </code>
-                      <small style={{ display: 'block', color: 'var(--color-muted)' }}>
-                        {db.host}
-                        {db.port ? `:${db.port}` : ''}
-                      </small>
-                    </td>
-                    <td data-label="State">
-                      <StateBadge
-                        state={db.status}
-                        label={
-                          db.status === 'healthy'
-                            ? 'Healthy'
-                            : db.status === 'warning'
-                              ? 'Needs vacuum'
-                              : 'Offline'
-                        }
-                      />
-                    </td>
-                    <td data-label="Size">
-                      <strong>{db.total_size_pretty || formatBytes(db.total_size_bytes)}</strong>
-                    </td>
-                    <td data-label="Tables / Rows">
-                      <strong>{db.tables.length} tables</strong>
-                      <small
-                        style={{ display: 'block', color: 'var(--color-muted)' }}
-                        title={db.row_counts_estimated ? ROW_ESTIMATE_TITLE : undefined}
-                      >
-                        {formatRowCount(totalRows, db.row_counts_estimated)}{' '}
-                        {db.row_counts_estimated ? 'rows (estimate)' : 'live rows'}
-                      </small>
-                    </td>
-                    <td data-label="Dead Tuples / Bloat">
-                      <span className={hasWarning ? 'database-dead-warning' : ''}>
-                        <strong>{db.total_dead_tuples.toLocaleString()} dead</strong>
-                        <small style={{ display: 'block' }}>
-                          {db.bloat_percent}% bloat
-                        </small>
-                      </span>
-                    </td>
-                    <td data-label="Operations">
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className={`fleet-register-button fleet-register-button--compact${isRowVacuuming ? ' is-busy' : ''}`}
-                          disabled={isAnyOpPending}
-                          onClick={() =>
-                            setVacuumModalState({ isOpen: true, site: db.site })
-                          }
-                        >
-                          {isRowVacuuming && (
-                            <span className="database-op-spinner" aria-hidden="true" />
+                      )}
+                    <button
+                      type="button"
+                      className="fleet-register-button fleet-register-button--compact"
+                      style={{ marginLeft: 'auto' }}
+                      disabled={cancelOpMutation.isPending}
+                      onClick={() =>
+                        cancelOpMutation.mutate({
+                          site: effectiveDatabaseOp.site,
+                          table: effectiveDatabaseOp.table,
+                        })
+                      }
+                    >
+                      {cancelOpMutation.isPending ? 'Cancelling…' : 'Cancel Operation'}
+                    </button>
+                  </div>
+                </OperationsNotice>
+              )}
+              {tab === 'cluster' ? (
+                <ClusterSection
+                  backends={clusterBackends}
+                  clusterId={activeClusterId}
+                  availableClusters={availableClusters}
+                  onSelectCluster={handleSelectCluster}
+                  clustersData={clustersQuery.data}
+                  databases={databases}
+                  settingsData={settingsQuery.data}
+                  serverVersion={databaseQuery.data?.server_version}
+                  isRedisConnected={backendQuery.data?.redis_connected ?? true}
+                  onConfigureBackend={setEditingBackendId}
+                  onInspectBackend={handleInspectBackend}
+                  onInspectWorker={handleInspectWorker}
+                  onNavigateToTab={(targetTab) => {
+                    setTab(targetTab);
+                    setFilter('all');
+                  }}
+                  onNodeAdded={() => {
+                    void clustersQuery.refetch();
+                    void allBackendsQuery.refetch();
+                    void backendQuery.refetch();
+                  }}
+                />
+              ) : registerLoading ? (
+                <OperationsState
+                  variant="loading"
+                  title="Loading fleet register"
+                  description="Reading local runtime, remote backend, worker, and storage records."
+                  compact
+                />
+              ) : (
+                <div className="fleet-register-table-scroll fleet-register-table-frame">
+                  <table className="fleet-register-table">
+                    <caption className="fleet-register-sr-only">System {tab} inventory</caption>
+                {tab === 'backends' && <><thead><tr><th scope="col" aria-sort={sort === 'name' ? 'ascending' : 'none'}><button type="button" onClick={() => setSort('name')}>Backend / host {sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">State</th><th scope="col" aria-sort={sort === 'load' ? 'descending' : 'none'}><button type="button" onClick={() => setSort('load')}>Worker load {sort === 'load' ? '↓' : '↕'}</button></th><th scope="col">Version</th><th scope="col">Heartbeat</th><th scope="col">Config</th><th scope="col">Inspect</th></tr></thead><tbody>{filteredBackends.map((backend) => <Fragment key={backend.backendId}><tr id={`fleet-backend-${encodeURIComponent(backend.backendId)}`} className={expandedBackendId === backend.backendId ? 'is-selected' : ''}><th scope="row" data-label="Backend / host"><button type="button" className="fleet-register-name" aria-expanded={expandedBackendId === backend.backendId} onClick={() => setExpandedBackendId((current) => current === backend.backendId ? null : backend.backendId)}><span aria-hidden="true">{expandedBackendId === backend.backendId ? '−' : '+'}</span><span><strong>{backend.label}</strong><small>{backend.backendId} · {backend.isLocal ? 'LOCAL' : backend.hostname}</small></span></button></th><td data-label="State"><StateBadge state={backend.health} /></td><td data-label="Worker load"><div className="fleet-register-load"><strong>{backend.activeWorkers}<small> / {backend.maxWorkers || '—'}</small></strong><LoadMeter value={backend.activeWorkers / Math.max(backend.maxWorkers, 1) * 100} label={`${backend.label} worker load`} /></div></td><td data-label="Version"><code>{backend.version}</code></td><td data-label="Heartbeat" className={backend.health === 'offline' ? 'fleet-register-text-offline' : ''}>{formatAge(backend.heartbeatAge)}</td><td data-label="Config"><button type="button" className="fleet-register-link" onClick={() => setEditingBackendId(backend.backendId)}>Open ↗</button></td><td data-label="Inspect"><button type="button" className="fleet-register-icon-button" aria-label={`Inspect ${backend.label}`} aria-haspopup="dialog" title={`Inspect ${backend.label}`} onClick={() => handleInspectBackend(backend.backendId)}>↗</button></td></tr>{expandedBackendId === backend.backendId && <BackendExpansion backend={backend} onConfigure={setEditingBackendId} clusters={clustersQuery.data} />}</Fragment>)}</tbody></>}
+                {tab === 'workers' && <><thead><tr><th scope="col">Worker ID</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Current job / task</th><th scope="col">Tasks completed</th><th scope="col">Inspect</th></tr></thead><tbody>{filteredWorkers.map(({ worker, owner }) => <tr key={worker.workerId}><th scope="row" data-label="Worker ID"><code>{worker.workerId}</code></th><td data-label="Owner">{owner.label}</td><td data-label="State"><StateBadge state={worker.status} /></td><td data-label="Current job / task"><code>{worker.currentJob ?? '—'}</code></td><td data-label="Tasks completed">{worker.jobsCompleted.toLocaleString()}</td><td data-label="Inspect"><button type="button" className="fleet-register-icon-button" aria-label={`Inspect ${worker.workerId}`} aria-haspopup="dialog" title={`Inspect ${worker.workerId}`} onClick={() => handleInspectWorker(owner.backendId, worker.workerId)}>↗</button></td></tr>)}</tbody></>}
+                {tab === 'clients' && (
+                  <>
+                    <thead>
+                      <tr>
+                        <th scope="col">Client / Device</th>
+                        <th scope="col">IP Address</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Connected</th>
+                        <th scope="col">Last Active</th>
+                        <th scope="col">Session</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredClients.map((client) => {
+                        const ageSeconds = Math.max(0, Math.round((now - client.last_seen * 1000) / 1000));
+                        const connectedSeconds = Math.max(0, Math.round((now - client.created_at * 1000) / 1000));
+                        const isActive = ageSeconds < 300;
+                        return (
+                          <tr key={client.id} className={client.is_current ? 'is-selected' : ''}>
+                            <th scope="row" data-label="Client / Device">
+                              <span className="fleet-client-name">
+                                <strong>{client.device_info}</strong>
+                                <small title={client.user_agent}>{client.user_agent || 'Unknown browser'}</small>
+                              </span>
+                            </th>
+                            <td data-label="IP Address">
+                              <code>{client.ip_address || '—'}</code>
+                              {client.is_local && (
+                                <span className="fleet-register-inline-badge" title="Local network or loopback address">
+                                  LOCAL
+                                </span>
+                              )}
+                            </td>
+                            <td data-label="State">
+                              <StateBadge
+                                state={isActive ? 'healthy' : 'idle'}
+                                label={isActive ? 'Active' : 'Idle'}
+                              />
+                            </td>
+                            <td data-label="Connected">{formatAge(connectedSeconds)}</td>
+                            <td data-label="Last Active">{formatAge(ageSeconds)}</td>
+                            <td data-label="Session">
+                              <code>{client.id}</code>
+                              {client.is_current && (
+                                <span className="fleet-current-pill" title="This browser session">
+                                  This device
+                                </span>
+                              )}
+                            </td>
+                            <td data-label="Actions">
+                              <button
+                                type="button"
+                                className="fleet-register-button fleet-register-button--compact"
+                                title={client.is_current ? 'Sign out this device' : `Disconnect ${client.device_info}`}
+                                onClick={() =>
+                                  setConfirmDisconnectSession({
+                                    id: client.id,
+                                    isCurrent: client.is_current,
+                                    device: client.device_info,
+                                  })
+                                }
+                              >
+                                {client.is_current ? 'Sign out' : 'Disconnect'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </>
+                )}
+                {tab === 'mounts' && <><thead><tr><th scope="col">Mount / device</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Capacity used</th><th scope="col">Free / total</th><th scope="col">Directories</th><th scope="col">Policy</th></tr></thead><tbody>
+                  {assignedMounts.length > 0 && <>
+                    {renderDividerRow('assigned', assignedMounts.length, collapsedSections.assigned)}
+                    {!collapsedSections.assigned && assignedMounts.map(renderMountRow)}
+                  </>}
+                  {unassignedMounts.length > 0 && <>
+                    {renderDividerRow('unassigned', unassignedMounts.length, collapsedSections.unassigned)}
+                    {!collapsedSections.unassigned && unassignedMounts.map(renderMountRow)}
+                  </>}
+                  {assignedMounts.length === 0 && unassignedMounts.length > 0 && <tr className="fleet-register-divider-row fleet-register-divider-row--empty"><td colSpan={7} className="fleet-register-divider-empty-cell"><span className="fleet-register-divider-badge fleet-register-divider-badge--assigned">Assigned</span><span className="fleet-register-divider-desc">No assigned mounts configured.</span></td></tr>}
+                  {unassignedMounts.length === 0 && assignedMounts.length > 0 && query.trim() === '' && filter === 'all' && <tr className="fleet-register-divider-row fleet-register-divider-row--empty"><td colSpan={7} className="fleet-register-divider-empty-cell"><span className="fleet-register-divider-badge fleet-register-divider-badge--unassigned">Unassigned</span><span className="fleet-register-divider-desc">All discovered mounts have assigned directories.</span></td></tr>}
+                </tbody></>}
+                {tab === 'database' && <>
+                  <thead>
+                    <tr>
+                      <th scope="col">Site / Schema</th>
+                      <th scope="col">Server & Host</th>
+                      <th scope="col">State</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Tables / Rows</th>
+                      <th scope="col">Dead Tuples / Bloat</th>
+                      <th scope="col">Operations</th>
+                      <th scope="col">Inspect</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredDatabases.map((db) => {
+                      const isExpanded = expandedDatabaseSite === db.site;
+                      const totalRows = db.tables.reduce((acc, t) => acc + t.live_tuples, 0);
+                      const hasWarning = db.bloat_percent > 10 || db.total_dead_tuples > 10000;
+                      const isRowPending =
+                        (effectiveDatabaseOp?.site === 'all' ||
+                          effectiveDatabaseOp?.site === db.site) &&
+                        !effectiveDatabaseOp.table;
+                      const isRowVacuuming = isRowPending && effectiveDatabaseOp?.type === 'vacuum';
+                      const isRowAnalyzing = isRowPending && effectiveDatabaseOp?.type === 'analyze';
+                      const isRowReindexing = isRowPending && effectiveDatabaseOp?.type === 'reindex';
+                      const isAnyOpPending = Boolean(effectiveDatabaseOp);
+
+                      return (
+                        <Fragment key={db.site}>
+                          <tr
+                            id={`fleet-database-${encodeURIComponent(db.site)}`}
+                            className={isExpanded ? 'is-selected' : ''}
+                          >
+                            <th scope="row" data-label="Site / Schema">
+                              <button
+                                type="button"
+                                className="fleet-register-name"
+                                aria-expanded={isExpanded}
+                                onClick={() =>
+                                  setExpandedDatabaseSite((curr) =>
+                                    curr === db.site ? null : db.site,
+                                  )
+                                }
+                              >
+                                <span aria-hidden="true">{isExpanded ? '−' : '+'}</span>
+                                <span>
+                                  <strong>{db.site}</strong>
+                                  <small>
+                                    {db.database_name} · {db.schema_name}
+                                  </small>
+                                </span>
+                              </button>
+                            </th>
+                            <td data-label="Server & Host">
+                              <code>
+                                {databaseQuery.data?.server_version
+                                  ? `PostgreSQL ${databaseQuery.data.server_version.split(' ')[1] || ''}`.trim()
+                                  : 'PostgreSQL'}
+                              </code>
+                              <small style={{ display: 'block', color: 'var(--color-muted)' }}>
+                                {db.host}
+                                {db.port ? `:${db.port}` : ''}
+                              </small>
+                            </td>
+                            <td data-label="State">
+                              <StateBadge
+                                state={db.status}
+                                label={
+                                  db.status === 'healthy'
+                                    ? 'Healthy'
+                                    : db.status === 'warning'
+                                      ? 'Needs vacuum'
+                                      : 'Offline'
+                                }
+                              />
+                            </td>
+                            <td data-label="Size">
+                              <strong>{db.total_size_pretty || formatBytes(db.total_size_bytes)}</strong>
+                            </td>
+                            <td data-label="Tables / Rows">
+                              <strong>{db.tables.length} tables</strong>
+                              <small
+                                style={{ display: 'block', color: 'var(--color-muted)' }}
+                                title={db.row_counts_estimated ? ROW_ESTIMATE_TITLE : undefined}
+                              >
+                                {formatRowCount(totalRows, db.row_counts_estimated)}{' '}
+                                {db.row_counts_estimated ? 'rows (estimate)' : 'live rows'}
+                              </small>
+                            </td>
+                            <td data-label="Dead Tuples / Bloat">
+                              <span className={hasWarning ? 'database-dead-warning' : ''}>
+                                <strong>{db.total_dead_tuples.toLocaleString()} dead</strong>
+                                <small style={{ display: 'block' }}>
+                                  {db.bloat_percent}% bloat
+                                </small>
+                              </span>
+                            </td>
+                            <td data-label="Operations">
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className={`fleet-register-button fleet-register-button--compact${isRowVacuuming ? ' is-busy' : ''}`}
+                                  disabled={isAnyOpPending}
+                                  onClick={() =>
+                                    setVacuumModalState({ isOpen: true, site: db.site })
+                                  }
+                                >
+                                  {isRowVacuuming && (
+                                    <span className="database-op-spinner" aria-hidden="true" />
+                                  )}
+                                  {isRowVacuuming ? 'Vacuuming…' : 'Vacuum'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`fleet-register-button fleet-register-button--compact${isRowAnalyzing ? ' is-busy' : ''}`}
+                                  disabled={isAnyOpPending}
+                                  onClick={() => analyzeMutation.mutate({ site: db.site })}
+                                >
+                                  {isRowAnalyzing && (
+                                    <span className="database-op-spinner" aria-hidden="true" />
+                                  )}
+                                  {isRowAnalyzing ? 'Analyzing…' : 'Analyze'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`fleet-register-button fleet-register-button--compact${isRowReindexing ? ' is-busy' : ''}`}
+                                  disabled={isAnyOpPending}
+                                  onClick={() => reindexMutation.mutate({ site: db.site })}
+                                >
+                                  {isRowReindexing && (
+                                    <span className="database-op-spinner" aria-hidden="true" />
+                                  )}
+                                  {isRowReindexing ? 'Reindexing…' : 'Reindex'}
+                                </button>
+                              </div>
+                            </td>
+                            <td data-label="Inspect">
+                              <button
+                                type="button"
+                                className="fleet-register-icon-button"
+                                aria-label={`Inspect ${db.site} database`}
+                                aria-haspopup="dialog"
+                                title={`Inspect ${db.site}`}
+                                onClick={() => setInspectedDatabaseSite(db.site)}
+                              >
+                                ↗
+                              </button>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <DatabaseExpansion
+                              database={db}
+                              onInspect={(d) => setInspectedDatabaseSite(d.site)}
+                              onVacuum={(s) => setVacuumModalState({ isOpen: true, site: s })}
+                              isVacuuming={isRowVacuuming}
+                              disabled={isAnyOpPending}
+                            />
                           )}
-                          {isRowVacuuming ? 'Vacuuming…' : 'Vacuum'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`fleet-register-button fleet-register-button--compact${isRowAnalyzing ? ' is-busy' : ''}`}
-                          disabled={isAnyOpPending}
-                          onClick={() => analyzeMutation.mutate({ site: db.site })}
-                        >
-                          {isRowAnalyzing && (
-                            <span className="database-op-spinner" aria-hidden="true" />
-                          )}
-                          {isRowAnalyzing ? 'Analyzing…' : 'Analyze'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`fleet-register-button fleet-register-button--compact${isRowReindexing ? ' is-busy' : ''}`}
-                          disabled={isAnyOpPending}
-                          onClick={() => reindexMutation.mutate({ site: db.site })}
-                        >
-                          {isRowReindexing && (
-                            <span className="database-op-spinner" aria-hidden="true" />
-                          )}
-                          {isRowReindexing ? 'Reindexing…' : 'Reindex'}
-                        </button>
-                      </div>
-                    </td>
-                    <td data-label="Inspect">
-                      <button
-                        type="button"
-                        className="fleet-register-icon-button"
-                        aria-label={`Inspect ${db.site} database`}
-                        aria-haspopup="dialog"
-                        title={`Inspect ${db.site}`}
-                        onClick={() => setInspectedDatabaseSite(db.site)}
-                      >
-                        ↗
-                      </button>
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <DatabaseExpansion
-                      database={db}
-                      onInspect={(d) => setInspectedDatabaseSite(d.site)}
-                      onVacuum={(s) => setVacuumModalState({ isOpen: true, site: s })}
-                      isVacuuming={isRowVacuuming}
-                      disabled={isAnyOpPending}
-                    />
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </>}
-      </table>{!count && !registerLoading && <div className="fleet-register-empty">No matching {tab}. Try another search or state.</div>}</div>)}
-      {tab === 'mounts' && settingsQuery.data && <StagingDirectoriesSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
-      {tab === 'mounts' && settingsQuery.data && <FindOnlyFoldersSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
-      <footer className="fleet-register-footer"><span>Observed snapshot · {new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span><span>Shared queue counted once · offline records retained for inspection</span></footer>
-      <div className="fleet-register-notes"><div><strong>Observed vs configured</strong><p>Worker load and heartbeat are live observations. Configuration opens the backend-scoped settings workflow.</p></div><div><strong>One shared queue</strong><p>Pending jobs come from the local queue endpoint and are not added once per backend row.</p></div><div><strong>Offline is still useful</strong><p>Cached identity, version, assignments, and last heartbeat remain inspectable while capacity is marked unavailable.</p></div></div>
-    </section>
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </>}
+              </table>{!count && !registerLoading && <div className="fleet-register-empty">No matching {tab}. Try another search or state.</div>}</div>)}
+              {tab === 'mounts' && settingsQuery.data && <StagingDirectoriesSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
+              {tab === 'mounts' && settingsQuery.data && <FindOnlyFoldersSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
+          </div>
+        </section>
+      </div>
+    )}
     {selectedDrive && settingsQuery.data && drivesQuery.data && <DriveConfigModal drive={selectedDrive} backendId={drivesQuery.data.backend_id} settings={settingsQuery.data} onClose={() => setSelectedDrive(null)} onAddDirectory={handleAddDirectory} onRemoveDirectory={handleRemoveDirectory} onUpdateDirectoryConfig={handleUpdateDirectoryConfig} onSaveSettings={handleSaveSettings} onRefreshDrive={refreshSelectedDrive} />}
     {editingBackendId && <RemoteConfigModal backendId={editingBackendId} onClose={() => setEditingBackendId(null)} />}
-    <RestartRuntimeModal
-      isOpen={confirmPower === 'restart'}
-      isPending={powerMutation.isPending}
-      onClose={() => setConfirmPower(null)}
-      onConfirm={(targets) => {
-        powerMutation.mutate({ action: 'restart', targets });
-        setConfirmPower(null);
-      }}
-    />
-    <ConfirmDialog
-      isOpen={confirmPower === 'shutdown'}
-      title={POWER_COPY.shutdown.title}
-      description={POWER_COPY.shutdown.description}
-      confirmLabel={POWER_COPY.shutdown.button}
-      tone="danger"
-      isPending={powerMutation.isPending}
-      onClose={() => setConfirmPower(null)}
-      onConfirm={() => {
-        powerMutation.mutate({ action: 'shutdown' });
-        setConfirmPower(null);
-      }}
-    />
     <ConfirmDialog
       isOpen={confirmDisconnectSession !== null}
       title={

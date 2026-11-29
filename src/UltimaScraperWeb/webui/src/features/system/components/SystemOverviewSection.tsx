@@ -23,6 +23,23 @@ export interface SystemOverviewSectionProps extends OverviewInput {
   localStats?: BackendSystemStats | null;
   now: number;
   onNavigate: (tab: RegisterTab, filter?: RegisterFilter) => void;
+  onOpenRegister: () => void;
+  fleet: FleetCounts;
+}
+
+export interface FleetCounts {
+  clusterId: string | null;
+  clusterNodes: number;
+  clusters: number;
+  backends: number;
+  workers: number;
+  clients: number;
+  mounts: number;
+  databases: number;
+}
+
+function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count.toLocaleString()} ${count === 1 ? one : many}`;
 }
 
 const TAB_LABELS: Record<RegisterTab, string> = {
@@ -60,13 +77,15 @@ interface OverviewPanelProps {
   title: string;
   meta?: string;
   metaTone?: 'warning' | 'offline';
+  /** One-line header without the kicker. */
+  slim?: boolean;
   /** Given with onToggle, the title becomes a button that hides the body. */
   collapsed?: boolean;
   onToggle?: () => void;
   children: ReactNode;
 }
 
-function OverviewPanel({ id, kicker, title, meta, metaTone, collapsed = false, onToggle, children }: OverviewPanelProps) {
+function OverviewPanel({ id, kicker, title, meta, metaTone, slim = false, collapsed = false, onToggle, children }: OverviewPanelProps) {
   const headingId = `system-overview-${id}`;
   const bodyId = `${headingId}-body`;
   return (
@@ -74,9 +93,9 @@ function OverviewPanel({ id, kicker, title, meta, metaTone, collapsed = false, o
       className={`fleet-register-panel system-overview-panel system-overview-panel--${id}${collapsed ? ' is-collapsed' : ''}`}
       aria-labelledby={headingId}
     >
-      <header className={`fleet-register-panel-header${onToggle ? ' system-overview-panel-header--toggle' : ''}`}>
+      <header className={`fleet-register-panel-header${onToggle ? ' system-overview-panel-header--toggle' : ''}${slim ? ' system-overview-panel-header--slim' : ''}`}>
         <div>
-          <span className="fleet-register-kicker">{kicker}</span>
+          {slim ? null : <span className="fleet-register-kicker">{kicker}</span>}
           <h2 id={headingId}>
             {onToggle ? (
               <button type="button" className="system-overview-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
@@ -97,7 +116,7 @@ function OverviewPanel({ id, kicker, title, meta, metaTone, collapsed = false, o
 
 /** One screen that says what is wrong and how full the fleet is, linking to the tab with the details. */
 export function SystemOverviewSection(props: SystemOverviewSectionProps) {
-  const { backends, databases, pendingJobs, totalDatabaseBytes, activeOperations, localStats, serverVersion, now, onNavigate } = props;
+  const { backends, databases, pendingJobs, totalDatabaseBytes, activeOperations, localStats, serverVersion, now, onNavigate, onOpenRegister, fleet } = props;
   const attention = buildAttentionItems(props);
   const [attentionCollapsed, setAttentionCollapsed] = useState(() => readStorage(ATTENTION_COLLAPSED_KEY) !== '0');
   const toggleAttention = () => {
@@ -120,9 +139,40 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
 
   return (
     <div className="system-overview" aria-label="System overview">
+      <div className="system-overview-fleet" aria-label="Fleet">
+        {fleet.clusterId ? (
+          <button
+            type="button"
+            className="fleet-register-cluster-pill"
+            aria-label="Inspect cluster topology"
+            aria-haspopup="dialog"
+            onClick={() => onNavigate('cluster')}
+            title="Inspect cluster topology & infrastructure"
+          >
+            <span className="cluster-icon" aria-hidden="true">⬡</span>
+            <strong>{fleet.clusters === 1 ? 'Cluster' : `Clusters (${fleet.clusters})`}</strong>
+            <code>{fleet.clusterId.slice(0, 8)}…</code>
+            <span className="fleet-cluster-count">{plural(fleet.clusterNodes, 'node')}</span>
+          </button>
+        ) : null}
+        <span className="system-overview-fleet-counts">
+          {[
+            plural(fleet.backends, 'backend'),
+            plural(fleet.workers, 'worker'),
+            plural(fleet.clients, 'client'),
+            plural(fleet.mounts, 'mount'),
+            plural(fleet.databases, 'database'),
+          ].join(' · ')}
+        </span>
+        <button type="button" className="fleet-register-button system-overview-open-register" aria-haspopup="dialog" onClick={onOpenRegister}>
+          Open resource register ↗
+        </button>
+      </div>
+
       <OverviewPanel
         id="attention"
         kicker="Right now"
+        slim
         title="Needs attention"
         meta={attention.length === 0 ? 'All clear' : `${attention.length} ${attention.length === 1 ? 'issue' : 'issues'}`}
         metaTone={attention[0]?.state}

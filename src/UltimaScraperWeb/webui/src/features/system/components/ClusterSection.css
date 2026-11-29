@@ -738,9 +738,6 @@
   background: var(--color-bg-secondary, transparent);
 }
 
-.cluster-item.is-open {
-  border-color: var(--color-accent-primary, #24aac3);
-}
 
 .cluster-item-header {
   display: flex;

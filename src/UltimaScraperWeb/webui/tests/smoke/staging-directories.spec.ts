@@ -7,6 +7,7 @@ test('edits the global staging directories from the mounts tab', async ({ page }
   await installApiMocks(page);
 
   await page.goto('/system');
+  await page.getByRole('button', { name: /Open resource register/ }).click();
   await page.getByRole('button', { name: /^mounts/i }).click();
   await expect(page.getByRole('heading', { name: 'Staging directories' })).toBeVisible();
 

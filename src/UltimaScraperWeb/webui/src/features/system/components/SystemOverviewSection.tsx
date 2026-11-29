@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { BackendSystemStats, DatabaseActiveOperation, DatabaseOverview } from '../../../api/types/system';
+import { readStorage, writeStorage } from '../../../shared/lib/browserStorage';
 import { formatBytes } from '../../../shared/lib/format';
 import { summarizeStoragePool } from '../lib/storagePool';
 import {
@@ -51,17 +52,45 @@ function stalestVacuum(databases: DatabaseOverview[]): DatabaseOverview | null {
   return stalest;
 }
 
-function OverviewPanel({ id, kicker, title, meta, children }: { id: string; kicker: string; title: string; meta?: string; children: ReactNode }) {
+const ATTENTION_COLLAPSED_KEY = 'usr.system.overview.attention-collapsed';
+
+interface OverviewPanelProps {
+  id: string;
+  kicker: string;
+  title: string;
+  meta?: string;
+  metaTone?: 'warning' | 'offline';
+  /** Given with onToggle, the title becomes a button that hides the body. */
+  collapsed?: boolean;
+  onToggle?: () => void;
+  children: ReactNode;
+}
+
+function OverviewPanel({ id, kicker, title, meta, metaTone, collapsed = false, onToggle, children }: OverviewPanelProps) {
+  const headingId = `system-overview-${id}`;
+  const bodyId = `${headingId}-body`;
   return (
-    <section className={`fleet-register-panel system-overview-panel system-overview-panel--${id}`} aria-labelledby={`system-overview-${id}`}>
-      <header className="fleet-register-panel-header">
+    <section
+      className={`fleet-register-panel system-overview-panel system-overview-panel--${id}${collapsed ? ' is-collapsed' : ''}`}
+      aria-labelledby={headingId}
+    >
+      <header className={`fleet-register-panel-header${onToggle ? ' system-overview-panel-header--toggle' : ''}`}>
         <div>
           <span className="fleet-register-kicker">{kicker}</span>
-          <h2 id={`system-overview-${id}`}>{title}</h2>
+          <h2 id={headingId}>
+            {onToggle ? (
+              <button type="button" className="system-overview-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
+                <span className="system-overview-toggle-icon" aria-hidden="true">{collapsed ? '+' : '−'}</span>
+                {title}
+              </button>
+            ) : title}
+          </h2>
         </div>
-        {meta ? <span className="fleet-register-panel-meta">{meta}</span> : null}
+        {meta ? <span className={`fleet-register-panel-meta${metaTone ? ` system-overview-meta--${metaTone}` : ''}`}>{meta}</span> : null}
       </header>
-      {children}
+      <div id={bodyId} hidden={collapsed}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -70,6 +99,12 @@ function OverviewPanel({ id, kicker, title, meta, children }: { id: string; kick
 export function SystemOverviewSection(props: SystemOverviewSectionProps) {
   const { backends, databases, pendingJobs, totalDatabaseBytes, activeOperations, localStats, serverVersion, now, onNavigate } = props;
   const attention = buildAttentionItems(props);
+  const [attentionCollapsed, setAttentionCollapsed] = useState(() => readStorage(ATTENTION_COLLAPSED_KEY) === '1');
+  const toggleAttention = () => {
+    const next = !attentionCollapsed;
+    setAttentionCollapsed(next);
+    writeStorage(ATTENTION_COLLAPSED_KEY, next ? '1' : '0');
+  };
   const services = buildServiceHealth(props);
 
   const workers = backends.flatMap((backend) => backend.workers);
@@ -90,6 +125,9 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
         kicker="Right now"
         title="Needs attention"
         meta={attention.length === 0 ? 'All clear' : `${attention.length} ${attention.length === 1 ? 'issue' : 'issues'}`}
+        metaTone={attention[0]?.state}
+        collapsed={attentionCollapsed}
+        onToggle={toggleAttention}
       >
         {attention.length === 0 ? (
           <p className="system-overview-clear"><StateBadge state="healthy" label="Everything is healthy" /></p>

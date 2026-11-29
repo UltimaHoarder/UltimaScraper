@@ -1,0 +1,183 @@
+/* Paths sit inside rows; the global code box would double them up. */
+.dedupe-tool code {
+  padding: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+
+.dedupe-tool {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dedupe-muted {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.dedupe-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.dedupe-site {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-tertiary);
+  font: 10px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dedupe-site select { min-width: 160px; }
+
+.dedupe-progress,
+.dedupe-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px;
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-primary);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.dedupe-progress strong,
+.dedupe-run strong { color: var(--color-text-primary); }
+.dedupe-progress__actions { display: flex; gap: 8px; margin-left: auto; }
+.dedupe-run { display: grid; }
+.dedupe-run ul { margin: 6px 0 0; padding-left: 18px; }
+
+.dedupe-summary {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-secondary);
+}
+
+.dedupe-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.dedupe-headline__bytes {
+  color: var(--color-success, var(--color-accent-primary));
+  font: 600 26px/1.1 var(--font-mono);
+}
+
+.dedupe-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-border-primary);
+  border: 1px solid var(--color-border-primary);
+}
+
+.dedupe-stat {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--color-bg-primary);
+  cursor: help;
+}
+
+.dedupe-stat__title {
+  color: var(--color-text-tertiary);
+  font: 10px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dedupe-stat strong { color: var(--color-text-primary); font: 600 18px var(--font-mono); }
+.dedupe-stat__bytes { color: var(--color-text-tertiary); font-size: 11px; }
+.dedupe-stat--other_filesystem strong,
+.dedupe-stat--differs strong { color: var(--color-warning); }
+
+.dedupe-groups { display: grid; gap: 10px; }
+
+.dedupe-groups__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dedupe-groups__head h3 { margin: 0 0 2px; font-size: 14px; }
+.dedupe-groups__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.dedupe-group-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dedupe-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-secondary);
+}
+
+.dedupe-group.is-selected { background: var(--color-bg-hover); }
+
+.dedupe-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  cursor: pointer;
+}
+
+.dedupe-group__title { color: var(--color-text-primary); font-size: 13px; }
+.dedupe-group__bytes { margin-left: auto; color: var(--color-success, var(--color-accent-primary)); font: 12px var(--font-mono); }
+
+.dedupe-group__files {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dedupe-file {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 2px 10px;
+  font-size: 11px;
+}
+
+.dedupe-file__state { color: var(--color-text-tertiary); font: 10px var(--font-mono); text-transform: uppercase; }
+.dedupe-file__path { color: var(--color-text-secondary); font: 11px var(--font-mono); }
+.dedupe-file__reason { grid-column: 2; color: var(--color-warning); }
+.dedupe-file--keep .dedupe-file__state { color: var(--color-success, var(--color-accent-primary)); }
+.dedupe-file--linkable .dedupe-file__state,
+.dedupe-file--linked .dedupe-file__state { color: var(--color-info, var(--color-accent-primary)); }
+.dedupe-file--other_filesystem .dedupe-file__state,
+.dedupe-file--differs .dedupe-file__state { color: var(--color-warning); }
+
+@media (max-width: 700px) {
+  .dedupe-file { grid-template-columns: minmax(0, 1fr); }
+  .dedupe-file__reason { grid-column: 1; }
+  .dedupe-progress__actions { margin-left: 0; }
+  .dedupe-groups__actions,
+  .dedupe-groups__actions .tools-btn { width: 100%; }
+}

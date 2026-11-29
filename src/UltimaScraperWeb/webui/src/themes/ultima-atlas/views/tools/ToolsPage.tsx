@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { APIRequestsTool } from '../../../../features/tools/components/APIRequestsTool';
+import { DuplicateMediaTool } from '../../../../features/tools/components/DuplicateMediaTool';
 import { MPSTool } from '../../../../features/tools/components/MPSTool';
 import { SplitPerformersTool } from '../../../../features/tools/components/SplitPerformersTool';
 import './ToolsPage.css';
 
 export function ToolsPage() {
-  const [activeTab, setActiveTab] = useState<'mps' | 'api' | 'split'>('mps');
+  const [activeTab, setActiveTab] = useState<'mps' | 'api' | 'split' | 'dedupe'>('mps');
   const [toolSearch, setToolSearch] = useState('');
   const toolsNavRef = useRef<HTMLElement>(null);
   const activeToolRef = useRef<HTMLButtonElement>(null);
@@ -14,6 +15,7 @@ export function ToolsPage() {
     { id: 'mps', label: 'Mass Profile Scraper', icon: '◎' },
     { id: 'api', label: 'API Requests', icon: '{ }' },
     { id: 'split', label: 'Split Performers', icon: '⇄' },
+    { id: 'dedupe', label: 'Duplicate Media', icon: '⧉' },
   ] as const;
   const visibleTools = tools.filter((tool) =>
     `${tool.label} ${tool.id}`.toLowerCase().includes(toolSearch.trim().toLowerCase())
@@ -108,6 +110,7 @@ export function ToolsPage() {
         {activeTab === 'mps' && <MPSTool />}
         {activeTab === 'api' && <APIRequestsTool />}
         {activeTab === 'split' && <SplitPerformersTool />}
+        {activeTab === 'dedupe' && <DuplicateMediaTool />}
       </main>
     </div>
   );

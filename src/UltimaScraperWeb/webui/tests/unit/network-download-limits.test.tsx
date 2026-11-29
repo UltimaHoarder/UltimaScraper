@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSettings, updateSettings } from '../../src/api/settings';
 import type { SettingsResponse } from '../../src/api/types/settings';
 import { DownloadLimitsCard } from '../../src/features/network/components/DownloadLimitsCard';
+import { DownloadLimitsModal } from '../../src/features/network/components/DownloadLimitsModal';
 import { parseDownloadLimits } from '../../src/features/network/lib/downloadLimits';
 import { useNetworkDownloadLimits } from '../../src/features/network/hooks/useNetworkDownloadLimits';
 
@@ -117,5 +118,38 @@ describe('DownloadLimitsCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save limits' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Settings changed since you loaded them');
+  });
+});
+
+describe('DownloadLimitsModal', () => {
+  const props = {
+    limits: { max_concurrency: 16, per_domain_concurrency: 16, head_concurrency: 16 },
+    isLoading: false,
+    loadError: null,
+    isSaving: false,
+    saveError: null,
+    onSave: vi.fn().mockResolvedValue(undefined),
+  };
+
+  it('shows the limits form in a dialog', () => {
+    render(<DownloadLimitsModal {...props} onClose={vi.fn()} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'Download limits' });
+    expect(dialog).toHaveAccessibleDescription(/Connections each download task opens/);
+    expect(screen.getByLabelText(/Per-domain concurrency/)).toHaveValue(16);
+    expect(screen.getByRole('button', { name: 'Save limits' })).toBeDisabled();
+  });
+
+  it('closes from the close button, Escape and the backdrop', () => {
+    const onClose = vi.fn();
+    const { container } = render(<DownloadLimitsModal {...props} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(container.querySelector('.modal-overlay') as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByLabelText(/Max concurrency/));
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

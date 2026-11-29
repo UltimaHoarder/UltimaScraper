@@ -106,7 +106,8 @@ test.describe('operational smoke flows', () => {
     await installApiMocks(page);
 
     await page.goto('/network');
-    await expect(page.getByRole('heading', { name: 'Download limits' })).toBeVisible();
+    await page.getByRole('button', { name: 'Download Limits' }).click();
+    await expect(page.getByRole('dialog', { name: 'Download limits' })).toBeVisible();
     const perDomain = page.getByLabel(/Per-domain concurrency/);
     await expect(perDomain).not.toHaveValue('');
     await perDomain.fill('16');

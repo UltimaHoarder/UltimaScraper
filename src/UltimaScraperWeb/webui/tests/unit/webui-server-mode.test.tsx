@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { InternalAxiosRequestConfig } from 'axios';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,6 +11,7 @@ import {
   getApiBaseUrl,
   getWebSocketBaseUrl,
   setScopedConnectionId,
+  UNAUTHORIZED_EVENT,
 } from '../../src/api/http';
 import type { BackendConnection } from '../../src/api/webui';
 import { WebUIServerApp } from '../../src/features/connections/WebUIServerApp';
@@ -259,11 +260,65 @@ describe('WebUISignInGate', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/session/claim'))).toBe(false);
   });
 
+  it('goes back to sign-in when a refused request finds the session ended', async () => {
+    const session = { authenticated: true, password_set: true, can_claim: false, default_connection: null };
+    stubServer(session);
+    render(<WebUISignInGate><div>Application</div></WebUISignInGate>);
+    expect(await screen.findByText('Application')).toBeInTheDocument();
+
+    session.authenticated = false;
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByText('Application')).not.toBeInTheDocument();
+  });
+
+  it('keeps the app when a refused request finds the session still valid', async () => {
+    const fetchMock = stubServer({ authenticated: true, password_set: true, can_claim: false, default_connection: null });
+    render(<WebUISignInGate><div>Application</div></WebUISignInGate>);
+    expect(await screen.findByText('Application')).toBeInTheDocument();
+    const checks = fetchMock.mock.calls.length;
+
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+
+    // A burst of refusals checks the session once.
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBe(checks + 1));
+    expect(screen.getByText('Application')).toBeInTheDocument();
+  });
+
   it('signs in an existing user', async () => {
     stubServer({ authenticated: false, password_set: true, can_claim: false, default_connection: null });
     render(<WebUISignInGate><div>Application</div></WebUISignInGate>);
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
+  });
+});
+
+describe('HTTP client', () => {
+  it('reports a refused request so the sign-in gate can check the session', async () => {
+    const client = createHttpClient('http://backend.test');
+    client.defaults.adapter = async (config) => {
+      throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, {
+        status: 401,
+        statusText: 'Unauthorized',
+        data: { detail: 'Unauthorized' },
+        headers: {},
+        config: { ...config, headers: new AxiosHeaders() },
+      });
+    };
+    const heard = vi.fn();
+    window.addEventListener(UNAUTHORIZED_EVENT, heard);
+    try {
+      await expect(client.get('/api/v1/plugins/active-webui')).rejects.toThrow('Unauthorized');
+      expect(heard).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(UNAUTHORIZED_EVENT, heard);
+    }
   });
 });

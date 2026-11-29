@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
+import { UNAUTHORIZED_EVENT } from '../../api/http';
 import { claimWebUI, getWebUISession, MIN_WEBUI_PASSWORD_LENGTH, signInToWebUI, WEBUI_ACCOUNT_NAME, type WebUISession } from '../../api/webui';
 import './signInCard.css';
+
+const SESSION_RECHECK_MS = 5_000;
 
 /**
  * Signs the browser in to the WebUI server. The first browser on the server's
@@ -28,6 +31,21 @@ export function WebUISignInGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // A refused request may mean the session ended (expired, revoked, or the
+  // server's sessions were reset). Check again, at most every few seconds; if it
+  // has ended, the sign-in card replaces the app and its polling stops.
+  const lastRecheck = useRef(0);
+  useEffect(() => {
+    const recheck = () => {
+      const now = Date.now();
+      if (now - lastRecheck.current < SESSION_RECHECK_MS) return;
+      lastRecheck.current = now;
+      void refresh();
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, recheck);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, recheck);
   }, [refresh]);
 
   if (session?.authenticated) {

@@ -2,6 +2,17 @@ import axios, { type AxiosInstance } from 'axios';
 
 import { reportServedBy } from './failover';
 
+/**
+ * Fired when a request is refused as unauthenticated. The WebUI server's sign-in
+ * gate listens, so a tab whose session ended goes back to sign-in instead of
+ * polling a backend that refuses it.
+ */
+export const UNAUTHORIZED_EVENT = 'usr:unauthorized';
+
+function reportUnauthorized(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
 /*
  * The page is always served by, or through, the WebUI server
  * (ultima_webui_server). It signs the browser in and adds each backend's admin
@@ -176,6 +187,7 @@ export function createHttpClient(baseURL?: string): AxiosInstance {
     },
     (error) => {
       if (axios.isAxiosError(error)) {
+        if (error.response?.status === 401) reportUnauthorized();
         const detail = error.response?.data?.detail;
         if (typeof detail === 'string' && detail.trim()) {
           error.message = detail.trim();

@@ -53,15 +53,16 @@ import { mergeConfiguredDrivesWithInventory } from './lib/systemUtils';
 import {
   buildRegisterBackends,
   type RegisterBackend,
-  type RegisterHealth,
   type RegisterMount,
   type RegisterWorker,
-  type RegisterWorkerState,
 } from './systemFleetRegisterData';
 import './SystemFleetRegisterPage.css';
 import { followInApp, sectionOnBackend } from '../connections/lib/navigation';
 import { formatRowCount, ROW_ESTIMATE_TITLE } from './lib/rowCounts';
 import { ClusterSection } from './components/ClusterSection';
+import { LoadMeter, StateBadge } from './components/RegisterStatus';
+import { SystemOverviewSection } from './components/SystemOverviewSection';
+import { buildAttentionItems, mountHealth, stateLabel, type OverviewInput, type RegisterFilter, type RegisterTab } from './lib/systemOverview';
 import { FindOnlyFoldersSection } from './components/FindOnlyFoldersSection';
 import { StagingDirectoriesSection } from './components/StagingDirectoriesSection';
 import '../connections/connections.css';
@@ -79,8 +80,6 @@ import {
 } from '../../api/webui';
 import { copyText } from '../../utils/clipboard';
 
-type RegisterTab = 'cluster' | 'backends' | 'workers' | 'clients' | 'mounts' | 'database';
-type RegisterFilter = 'all' | 'attention' | 'healthy' | 'warning' | 'offline' | 'running' | 'idle';
 const POWER_COPY: Record<RuntimePowerAction, { button: string; title: string; description: string; pending: string; done: string }> = {
   restart: {
     button: 'Restart runtime',
@@ -108,28 +107,6 @@ function formatAge(age: number | null): string {
   if (age < 5) return 'Just now';
   if (age < 60) return `${age}s ago`;
   return `${Math.floor(age / 60)}m ago`;
-}
-
-function stateLabel(state: RegisterHealth | RegisterWorkerState): string {
-  return state === 'healthy' ? 'Healthy'
-    : state === 'running' ? 'Running'
-      : state === 'idle' ? 'Idle'
-        : state === 'warning' ? 'Needs attention'
-          : 'Offline';
-}
-
-function StateBadge({ state, label }: { state: RegisterHealth | RegisterWorkerState; label?: string }) {
-  return <span className={`fleet-register-state fleet-register-state--${state}`}><i aria-hidden="true" />{label ?? stateLabel(state)}</span>;
-}
-
-function LoadMeter({ value, label }: { value: number; label: string }) {
-  const boundedValue = Math.min(100, Math.max(0, value));
-  return <div className="fleet-register-meter" role="meter" aria-label={label} aria-valuenow={Number(boundedValue.toFixed(1))} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${boundedValue}%` }} /></div>;
-}
-
-function mountHealth(mount: RegisterMount, ownerHealth: RegisterHealth): RegisterHealth {
-  if (!mount.isAvailable || ownerHealth === 'offline') return 'offline';
-  return mount.percentUsed >= 90 ? 'warning' : 'healthy';
 }
 
 function BackendComparison({ selected }: { selected: RegisterBackend[] }) {
@@ -744,7 +721,7 @@ export function SystemFleetRegisterPage() {
   const queryClient = useQueryClient();
   const [selectedDrive, setSelectedDrive] = useState<DriveInfo | null>(null);
   const [editingBackendId, setEditingBackendId] = useState<string | null>(null);
-  const [tab, setTab] = useState<RegisterTab>('cluster');
+  const [tab, setTab] = useState<RegisterTab>('overview');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<RegisterFilter>('all');
   const [sort, setSort] = useState<'name' | 'load'>('name');
@@ -1244,6 +1221,16 @@ export function SystemFleetRegisterPage() {
   const healthyCount = backends.filter((backend) => backend.health === 'healthy').length;
   const attentionCount = backends.filter((backend) => backend.health === 'warning').length;
   const offlineCount = backends.filter((backend) => backend.health === 'offline').length;
+  const overviewInput: OverviewInput = {
+    backends,
+    databases,
+    apiUnreachable: backendQuery.isError && !backendQuery.data,
+    redisConnected: backendQuery.data?.redis_connected,
+    databaseUnreachable: databaseQuery.isError && !databaseQuery.data,
+    databaseLoaded: databaseQuery.data !== undefined,
+    serverVersion: databaseQuery.data?.server_version,
+  };
+  const attentionItemCount = buildAttentionItems(overviewInput).length;
   const registerLoading =
     tab === 'database'
       ? databaseQuery.isLoading && !databaseQuery.data
@@ -1407,7 +1394,7 @@ export function SystemFleetRegisterPage() {
       </div>
       <div className="fleet-register-toolbar">
         <div className="fleet-register-tabs" role="group" aria-label="Resource type">
-          {(['cluster', 'backends', 'workers', 'clients', 'mounts', 'database'] as const).map((resourceTab) => (
+          {(['overview', 'cluster', 'backends', 'workers', 'clients', 'mounts', 'database'] as const).map((resourceTab) => (
             <button
               type="button"
               key={resourceTab}
@@ -1417,9 +1404,11 @@ export function SystemFleetRegisterPage() {
                 setFilter('all');
               }}
             >
-              {resourceTab === 'cluster' ? 'Clusters' : resourceTab === 'clients' ? 'Clients' : resourceTab}
+              {resourceTab === 'overview' ? 'Overview' : resourceTab === 'cluster' ? 'Clusters' : resourceTab === 'clients' ? 'Clients' : resourceTab}
               <span>
-                {resourceTab === 'backends'
+                {resourceTab === 'overview'
+                  ? attentionItemCount
+                  : resourceTab === 'backends'
                   ? backends.length
                   : resourceTab === 'cluster'
                     ? clusterCount
@@ -1435,7 +1424,7 @@ export function SystemFleetRegisterPage() {
           ))}
         </div>
         <div className="fleet-register-toolbar-actions">
-          {tab !== 'database' && tab !== 'cluster' && tab !== 'clients' && (
+          {tab !== 'overview' && tab !== 'database' && tab !== 'cluster' && tab !== 'clients' && (
             <button
               type="button"
               className="fleet-register-button"
@@ -1459,7 +1448,7 @@ export function SystemFleetRegisterPage() {
           ))}
         </div>
       </div>
-      {tab !== 'cluster' && (
+      {tab !== 'cluster' && tab !== 'overview' && (
         <div className="fleet-register-search">
           <span aria-hidden="true">⌕</span>
           <input
@@ -1543,6 +1532,19 @@ export function SystemFleetRegisterPage() {
             void clustersQuery.refetch();
             void allBackendsQuery.refetch();
             void backendQuery.refetch();
+          }}
+        />
+      ) : tab === 'overview' ? (
+        <SystemOverviewSection
+          {...overviewInput}
+          pendingJobs={pendingJobs}
+          totalDatabaseBytes={databaseQuery.data?.total_size_bytes ?? 0}
+          activeOperations={databaseQuery.data?.active_operations ?? []}
+          localStats={backendQuery.data?.system_stats}
+          now={now}
+          onNavigate={(targetTab, targetFilter) => {
+            setTab(targetTab);
+            setFilter(targetFilter ?? 'all');
           }}
         />
       ) : registerLoading ? (

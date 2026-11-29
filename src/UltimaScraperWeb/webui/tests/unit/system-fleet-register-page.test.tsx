@@ -336,6 +336,35 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
     vi.mocked(revokeWebUIClient).mockResolvedValue(undefined);
   });
 
+  it('opens on the overview and links a full mount to the mounts tab', async () => {
+    renderWithProviders(<SystemFleetRegisterPage />);
+
+    const tabs = screen.getByRole('group', { name: /resource type/i });
+    expect(within(tabs).getByRole('button', { name: /^Overview/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument();
+
+    const item = (await screen.findByText('/mnt/drive-primary is 100% full')).closest('li');
+    expect(item).not.toBeNull();
+    fireEvent.click(within(item as HTMLElement).getByRole('button', { name: /Open Mounts/ }));
+
+    expect(within(tabs).getByRole('button', { name: /^mounts/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: 'Filter register by state' })).toHaveValue('attention');
+  });
+
+  it('puts a disconnected Redis first and links it to the Clusters tab', async () => {
+    vi.mocked(getBackendStatus).mockResolvedValue({ ...mockBackendStatus, redis_connected: false });
+    renderWithProviders(<SystemFleetRegisterPage />);
+
+    const redis = await screen.findByText('Redis disconnected');
+    const items = within(screen.getByRole('list', { name: 'Issues needing attention' })).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Redis disconnected');
+    expect(within(screen.getByRole('region', { name: 'Services' })).getByRole('button', { name: /^Redis: Disconnected/ })).toBeInTheDocument();
+
+    fireEvent.click(within(redis.closest('li') as HTMLElement).getByRole('button', { name: /Open Clusters/ }));
+    const tabs = screen.getByRole('group', { name: /resource type/i });
+    expect(within(tabs).getByRole('button', { name: /^Clusters/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows the global staging directories on the mounts tab only', async () => {
     renderWithProviders(<SystemFleetRegisterPage />);
 
@@ -994,6 +1023,13 @@ describe('SystemFleetRegisterPage database operations', () => {
   });
 });
 
+/** The page opens on Overview; cluster node actions live on the Clusters tab. */
+function renderOnClusterTab() {
+  renderWithProviders(<SystemFleetRegisterPage />);
+  const tabs = screen.getByRole('group', { name: /resource type/i });
+  fireEvent.click(within(tabs).getByRole('button', { name: /^Clusters/ }));
+}
+
 describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operations', () => {
   const mockRemoteBackends: AllBackendsResponse = {
     success: true,
@@ -1055,7 +1091,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
   });
 
   it('renders Repair, Upgrade, and Uninstall buttons when inspecting a remote backend', async () => {
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
@@ -1068,7 +1104,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
   });
 
   it('shows SSH connection registration form when an unregistered remote backend action is clicked', async () => {
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
@@ -1095,7 +1131,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
         item.backend_id === 'alpha-remote' ? { ...item, address: '192.168.50.120' } : item,
       ),
     });
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Inspect alpha' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Repair' }));
@@ -1120,7 +1156,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
       connection_id: null,
     });
 
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
@@ -1164,7 +1200,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
       },
     ]);
 
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
@@ -1212,7 +1248,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
     ];
     vi.mocked(listWebUIClients).mockResolvedValue(mockClients);
 
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     // Clients tab exists and shows count of 2
     const clientsTab = await screen.findByRole('button', { name: /^Clients/i });
@@ -1251,7 +1287,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
       },
     });
 
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     const inspectBtn = await screen.findByRole('button', { name: 'Inspect alpha' });
     fireEvent.click(inspectBtn);
@@ -1277,7 +1313,7 @@ describe('SystemFleetRegisterPage remote backend inspect modal lifecycle operati
       },
     });
 
-    renderWithProviders(<SystemFleetRegisterPage />);
+    renderOnClusterTab();
 
     // Wait for backends query to load
     await screen.findByRole('button', { name: 'Inspect alpha' });

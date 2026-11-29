@@ -1,0 +1,104 @@
+.system-overview { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
+
+.system-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.system-overview-grid > .system-overview-panel { display: flex; flex-direction: column; min-width: 0; }
+
+.system-overview-clear { margin: 0; padding: 16px; font-size: 13px; }
+
+.system-overview-attention { margin: 0; padding: 0; list-style: none; }
+
+.system-overview-attention-item {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 16px;
+  border-left: 3px solid transparent;
+}
+
+.system-overview-attention-item + .system-overview-attention-item { border-top: 1px solid var(--color-border-primary); }
+.system-overview-attention-item--offline { border-left-color: var(--color-error); }
+.system-overview-attention-item--warning { border-left-color: var(--color-warning); }
+.system-overview-attention-item div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.system-overview-attention-item strong { color: var(--color-text-primary); font-size: 13px; overflow-wrap: anywhere; }
+.system-overview-attention-item small { color: var(--color-text-tertiary); font-size: 11px; overflow-wrap: anywhere; }
+.system-overview-attention-item .fleet-register-state { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.system-overview-services { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.system-overview-services li + li { border-top: 1px solid var(--color-border-primary); }
+
+.system-overview-service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.system-overview-service:hover { background: var(--color-bg-tertiary, var(--color-bg-hover)); }
+.system-overview-service:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: -2px; }
+.system-overview-service-name { color: var(--color-text-primary); font-size: 13px; font-weight: 600; }
+.system-overview-service .fleet-register-state { justify-self: end; font-size: 12px; }
+.system-overview-service small { grid-column: 1 / -1; color: var(--color-text-tertiary); font-size: 11px; }
+
+.system-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--color-border-primary);
+  border-bottom: 1px solid var(--color-border-primary);
+}
+
+.system-overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--color-bg-secondary);
+}
+
+.system-overview-metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.system-overview-metric > span { color: var(--color-text-tertiary); font: 10px/1.4 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.system-overview-metric strong { color: var(--color-text-primary); font: 600 18px/1.2 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.system-overview-metric strong small { color: var(--color-text-tertiary); font-size: 12px; font-weight: 400; }
+.system-overview-metric strong.is-warning { color: var(--color-warning); }
+.system-overview-metric > small { color: var(--color-text-tertiary); font-size: 11px; overflow-wrap: anywhere; }
+
+.system-overview-fullest { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.system-overview-fullest ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.system-overview-fullest li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: 11px; }
+.system-overview-fullest li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); }
+.system-overview-fullest li span { color: var(--color-text-tertiary); white-space: nowrap; }
+.system-overview-fullest li .fleet-register-meter { grid-column: 1 / -1; grid-row: 2; }
+.system-overview-fullest li.is-full .fleet-register-meter i { background: var(--color-warning); }
+.system-overview-fullest li.is-full span { color: var(--color-warning); }
+.system-overview-fullest > .fleet-register-link { align-self: flex-start; }
+
+.system-overview-operations { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 12px 16px 0; list-style: none; font-size: 12px; }
+.system-overview-operations li { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--color-text-tertiary); }
+.system-overview-operations .fleet-register-state { text-transform: capitalize; }
+
+.system-overview-footer-link { align-self: flex-start; margin: auto 16px 0; padding: 12px 0 14px; }
+
+@media (max-width: 1100px) {
+  .system-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .system-overview-panel--services { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .system-overview-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .system-overview-attention-item { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px; }
+  .system-overview-attention-item .fleet-register-link { justify-self: start; }
+  .system-overview-service, .system-overview-metric, .system-overview-fullest { padding-inline: 12px; }
+}

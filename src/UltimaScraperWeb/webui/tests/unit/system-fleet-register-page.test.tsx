@@ -325,6 +325,7 @@ const mockDatabaseOverview: DatabaseOverviewResponse = {
 describe('SystemFleetRegisterPage mounts grouping', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.removeItem('usr.system.overview.attention-collapsed');
     vi.mocked(getBackendStatus).mockResolvedValue(mockBackendStatus);
     vi.mocked(getAllBackends).mockResolvedValue(mockAllBackends);
     vi.mocked(getDrives).mockResolvedValue(mockDrives);
@@ -349,6 +350,23 @@ describe('SystemFleetRegisterPage mounts grouping', () => {
 
     expect(within(tabs).getByRole('button', { name: /^mounts/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('combobox', { name: 'Filter register by state' })).toHaveValue('attention');
+  });
+
+  it('collapses the attention list and keeps it collapsed on return', async () => {
+    const { unmount } = renderWithProviders(<SystemFleetRegisterPage />);
+
+    const toggle = screen.getByRole('button', { name: /Needs attention/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await screen.findByText('/mnt/drive-primary is 100% full');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('/mnt/drive-primary is 100% full')).not.toBeVisible();
+    expect(within(screen.getByRole('region', { name: /Needs attention/ })).getByText(/^\d+ issues?$/)).toBeVisible();
+
+    unmount();
+    renderWithProviders(<SystemFleetRegisterPage />);
+    expect(screen.getByRole('button', { name: /Needs attention/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('puts a disconnected Redis first and links it to the Clusters tab', async () => {

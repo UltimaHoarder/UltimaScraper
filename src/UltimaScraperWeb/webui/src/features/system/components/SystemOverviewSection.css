@@ -1,5 +1,39 @@
 .system-overview { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
 
+.system-overview-panel-header--toggle { position: relative; }
+.system-overview-panel.is-collapsed .fleet-register-panel-header { border-bottom: 0; }
+.system-overview-panel-header--toggle:hover { background: var(--color-bg-tertiary, var(--color-bg-hover)); }
+
+.system-overview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The whole header is the click target, not just the title. */
+.system-overview-toggle::after { content: ''; position: absolute; inset: 0; }
+.system-overview-toggle:focus-visible { outline: none; }
+.system-overview-toggle:focus-visible::after { outline: 2px solid var(--color-accent-primary); outline-offset: -2px; }
+
+.system-overview-toggle-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-border-primary);
+  color: var(--color-text-tertiary);
+  font: 12px/1 var(--font-mono);
+}
+
+.system-overview-meta--offline { color: var(--color-error); }
+.system-overview-meta--warning { color: var(--color-warning); }
+
 .system-overview-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

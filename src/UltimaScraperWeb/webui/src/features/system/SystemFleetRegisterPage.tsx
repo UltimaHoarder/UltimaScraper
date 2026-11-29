@@ -1229,6 +1229,7 @@ export function SystemFleetRegisterPage() {
     databaseUnreachable: databaseQuery.isError && !databaseQuery.data,
     databaseLoaded: databaseQuery.data !== undefined,
     serverVersion: databaseQuery.data?.server_version,
+    localDrives: drivesQuery.data ? 'loaded' : drivesQuery.isError ? 'failed' : 'loading',
   };
   const attentionItemCount = buildAttentionItems(overviewInput).length;
   const registerLoading =

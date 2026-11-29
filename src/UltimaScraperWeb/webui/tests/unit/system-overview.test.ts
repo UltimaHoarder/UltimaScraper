@@ -74,6 +74,7 @@ function input(overrides: Partial<OverviewInput> = {}): OverviewInput {
     redisConnected: true,
     databaseUnreachable: false,
     databaseLoaded: true,
+    localDrives: 'loaded',
     serverVersion: 'PostgreSQL 18.1 on x86_64',
     ...overrides,
   };
@@ -116,6 +117,14 @@ describe('buildAttentionItems', () => {
         detail: '/mnt/a, /mnt/b, /mnt/c and 2 more.',
         tab: 'mounts',
       }),
+    ]);
+  });
+
+  it('does not call local mounts unavailable while their drives are still being read', () => {
+    const unread = mount({ device: 'Mount unavailable', isAvailable: false, totalBytes: 0, percentUsed: 0 });
+    expect(buildAttentionItems(input({ localDrives: 'loading', backends: [backend({ mounts: [unread] })] }))).toEqual([]);
+    expect(buildAttentionItems(input({ localDrives: 'failed', backends: [backend({ mounts: [unread] })] }))).toEqual([
+      expect.objectContaining({ id: 'drives', state: 'offline', tab: 'mounts' }),
     ]);
   });
 

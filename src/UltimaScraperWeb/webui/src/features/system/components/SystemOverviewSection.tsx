@@ -99,7 +99,7 @@ function OverviewPanel({ id, kicker, title, meta, metaTone, collapsed = false, o
 export function SystemOverviewSection(props: SystemOverviewSectionProps) {
   const { backends, databases, pendingJobs, totalDatabaseBytes, activeOperations, localStats, serverVersion, now, onNavigate } = props;
   const attention = buildAttentionItems(props);
-  const [attentionCollapsed, setAttentionCollapsed] = useState(() => readStorage(ATTENTION_COLLAPSED_KEY) === '1');
+  const [attentionCollapsed, setAttentionCollapsed] = useState(() => readStorage(ATTENTION_COLLAPSED_KEY) !== '0');
   const toggleAttention = () => {
     const next = !attentionCollapsed;
     setAttentionCollapsed(next);
@@ -186,7 +186,15 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
               ) : (
                 <>
                   <strong>—</strong>
-                  <small>{mounts.length > 0 ? `None of ${mounts.length} mounts readable` : 'No mounts reported'}</small>
+                  <small>
+                    {props.localDrives === 'loading'
+                      ? 'Reading drives…'
+                      : props.localDrives === 'failed'
+                        ? 'Drive inventory unavailable'
+                        : mounts.length > 0
+                          ? `None of ${mounts.length} mounts readable`
+                          : 'No mounts reported'}
+                  </small>
                 </>
               )}
             </div>

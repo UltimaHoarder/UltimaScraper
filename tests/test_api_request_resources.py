@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
 from ultima_scraper_api.managers.session_manager import (
     AuthedSession,
     SessionManager,
@@ -354,6 +353,7 @@ async def test_real_aiohttp_response_handoff_preserves_retry_and_binary_streams(
     monkeypatch,
 ):
     import os
+
     import aiohttp
     from aiohttp import web
 

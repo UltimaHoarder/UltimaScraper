@@ -1,13 +1,12 @@
 """Normal story/highlight scraping uses the bounded persistence path."""
 
-from contextlib import aclosing
 import gc
+import weakref
+from contextlib import aclosing
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
-import weakref
 
 import pytest
-
 from test_streaming_scrape import onlyfans_user
 
 __all__ = ["onlyfans_user"]
@@ -236,9 +235,9 @@ async def test_normal_story_handler_persists_before_next_batch(
     onlyfans_user, monkeypatch, kind
 ):
     from ultima_scraper_api import ContentType
+    from ultima_scraper_api.apis.onlyfans.classes.story_model import StoryModel
     from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
     from ultima_scraper_backend.job_system.handlers.scrape import content as handler
-    from ultima_scraper_api.apis.onlyfans.classes.story_model import StoryModel
 
     user = onlyfans_user
     install_highlights(user, albums=20, per_album=17)

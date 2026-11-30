@@ -5,9 +5,8 @@ from __future__ import annotations
 import logging
 
 import pytest
-from sqlalchemy import create_engine, text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import create_engine, text
 
 postgres_engine = fixtures.postgres_engine
 

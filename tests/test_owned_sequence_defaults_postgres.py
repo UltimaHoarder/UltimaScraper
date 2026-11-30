@@ -6,8 +6,15 @@ Uses FAVOURITES_TEST_DATABASE_URL (an isolated database); never the live one.
 import os
 
 import pytest
-from sqlalchemy import BigInteger, Column, MetaData, Sequence, Table, create_engine, text
-
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    MetaData,
+    Sequence,
+    Table,
+    create_engine,
+    text,
+)
 from ultima_scraper_db_archive.favourites_alembic import compare_owned_sequence_default
 
 SEQ = "management.job_media_access_seq"

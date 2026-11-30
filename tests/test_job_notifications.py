@@ -5,9 +5,7 @@ from types import SimpleNamespace
 
 import fakeredis.aioredis
 import pytest
-
 from ultima_scraper_backend.job_system import JobStorage, materializer, mps_state
-
 
 QUEUES = (
     mps_state.QUEUE_KEY,

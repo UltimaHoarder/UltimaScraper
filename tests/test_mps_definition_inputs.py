@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import tracemalloc
 
-import pytest
-from sqlalchemy import text
-
-import test_mps_replacement_definitions as fixtures
-from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import JobStorage, Task, TaskType
-from ultima_scraper_backend.job_system import mps_state
 import legacy_redis_runtime as legacy
+import pytest
+import test_mps_replacement_definitions as fixtures
+from sqlalchemy import text
+from ultima_scraper_backend.job_system import JobStorage, Task, TaskType, mps_state
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

@@ -3,14 +3,13 @@ from __future__ import annotations
 import asyncio
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
-
 import ultima_scraper_backend.job_system.download_manager as download_manager_module
 import ultima_scraper_backend.job_system.handlers.download.handler as download_handler_module
 from ultima_scraper_backend.config import (
@@ -117,7 +116,7 @@ def _build_drm_media_metadata(
 def test_media_metadata_to_download_item_uses_download_setup_formats(tmp_path) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="posts",
@@ -149,7 +148,7 @@ def test_media_metadata_to_download_item_uses_alt_directory_format_override(
 ) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="posts",
@@ -188,7 +187,7 @@ def test_media_metadata_to_download_item_supports_full_alt_directory_render(
 ) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="posts",
@@ -237,7 +236,7 @@ def test_media_metadata_to_download_item_preserves_alias_selected_base_directory
         get_usernames=lambda: ["lunadiaz12", "mxgroup"],
         get_authed=lambda: authed,
     )
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="posts",
@@ -412,7 +411,7 @@ def test_media_metadata_render_target_filename_matches_download_item_format(
         "{content_id}_{filename}.{ext}"
     )
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="posts",
@@ -451,7 +450,7 @@ def test_media_metadata_render_target_filename_matches_download_item_format(
 def test_build_download_items_skips_media_without_urls(tmp_path) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111,
         api_type="messages",
@@ -487,7 +486,7 @@ def test_build_download_items_renders_with_the_backend_download_settings(tmp_pat
     config = _build_config()
     api_user = _build_api_user(config)
     api_user.get_authed().get_api().config = SimpleNamespace(settings=SimpleNamespace())
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=111, api_type="posts", user_id=2468, created_at=created_at, text="hi", price=0.0, paid=False
     )
@@ -912,7 +911,7 @@ def test_content_metadata_from_db_record_reconstructs_drm_download_item(
 ) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     drm_manifest = SimpleNamespace(
         dash_manifest="https://cdn3.onlyfans.com/dash/files/a/b/example.mpd",
         dash_key_pair_id="key-pair",
@@ -979,7 +978,7 @@ def test_content_metadata_from_db_record_uses_drm_stream_filename_template(
     config = _build_config()
     config.settings.download_setup.filename_format = Path("{filename}.{ext}")
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     drm_manifest = SimpleNamespace(
         dash_manifest="https://cdn3.onlyfans.com/dash/files/a/b/example.mpd",
         dash_key_pair_id="key-pair",
@@ -1056,7 +1055,7 @@ def test_media_metadata_from_api_media_uses_usapi_media_type_mapping(
 def test_media_metadata_to_download_item_places_gifs_in_gifs_folder(tmp_path) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=333,
         api_type="posts",
@@ -1128,7 +1127,7 @@ async def test_download_manager_uses_drm_stream_download_flow(
         media_id=99,
         content_id=1,
         manifest_url="https://cdn3.onlyfans.com/dash/files/a/b/example.mpd",
-        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=UTC),
         drm_media=FakeDrmMedia(),
     )
 
@@ -1242,7 +1241,7 @@ async def test_download_manager_updates_drm_filename_from_resolved_stream(
         database_write_scope="task-filename-drm",
     )
     manager.session = object()
-    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
     content = ContentMetadata(
         content_id=1,
         api_type="posts",
@@ -1407,7 +1406,7 @@ async def test_download_manager_supports_audio_only_drm(tmp_path, monkeypatch) -
         media_id=100,
         content_id=1,
         manifest_url="https://cdn3.onlyfans.com/dash/files/a/b/audio-only.mpd",
-        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=UTC),
         drm_media=FakeDrmMedia(),
     )
 
@@ -1501,7 +1500,7 @@ async def test_process_drm_items_merges_then_publishes_the_final_file(
         media_id=101,
         content_id=1,
         manifest_url="https://cdn3.onlyfans.com/dash/files/a/b/example.mpd",
-        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=UTC),
         drm_media=object(),
         drm_key="secret-key",
     )
@@ -1576,7 +1575,7 @@ async def test_process_drm_items_emits_progress_updates(tmp_path, monkeypatch) -
         media_id=202,
         content_id=2,
         manifest_url="https://cdn3.onlyfans.com/dash/files/a/b/example.mpd",
-        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 3, 12, 18, 0, tzinfo=UTC),
         drm_media=object(),
         drm_key="secret-key",
     )
@@ -1796,7 +1795,7 @@ def _build_staged_drm_item(tmp_path: Path, media_id: int, only_drm: object) -> D
             media_id=media_id,
             content_id=media_id,
             manifest_url=f"https://cdn3.onlyfans.com/dash/files/{media_id}.mpd",
-            created_at=datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 3, 12, 18, 0, tzinfo=UTC),
             drm_media=object(),
             drm_key="secret-key",
         ),

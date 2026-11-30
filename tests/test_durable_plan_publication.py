@@ -4,14 +4,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from redis.exceptions import WatchError
-
 from ultima_scraper_backend.job_system import durable as durable_module
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("lose_owner", [False, True])
 async def test_ensure_plan_rechecks_window_and_owner_after_watch_conflict(lose_owner):
-    from ultima_scraper_backend.job_system.materializer import _MPSMaterializationLockLost
+    from ultima_scraper_backend.job_system.materializer import (
+        _MPSMaterializationLockLost,
+    )
 
     storage = MagicMock()
     client = storage._client.return_value

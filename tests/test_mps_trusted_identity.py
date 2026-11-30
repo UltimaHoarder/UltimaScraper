@@ -6,9 +6,8 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-import ultima_scraper_db_archive
-
 import pytest
+import ultima_scraper_db_archive
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import text

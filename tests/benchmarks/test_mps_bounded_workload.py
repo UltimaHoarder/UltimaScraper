@@ -12,7 +12,6 @@ import time
 import tracemalloc
 
 from sqlalchemy import text
-
 from test_mps_manifest import (
     complete_window,
     postgres_engine,
@@ -22,8 +21,8 @@ from test_mps_manifest import (
     window_runtime,
 )
 from ultima_scraper_api import ContentType
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system import JobStorage, TaskType
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 __all__ = ["postgres_engine", "redis_manager", "store", "window_runtime"]
 

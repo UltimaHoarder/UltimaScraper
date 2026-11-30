@@ -8,13 +8,12 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine, text
 from sqlmodel import Session
-
 from ultima_scraper_backend.api.routes import mps as mps_module
-from ultima_scraper_backend.job_system import materializer, mps_tasks
 from ultima_scraper_backend.api.routes.jobs import (
     JobStatus,
     _is_stale_incomplete_active_job,
 )
+from ultima_scraper_backend.job_system import materializer, mps_tasks
 
 
 class _FakeRedisManager:
@@ -956,6 +955,7 @@ async def test_create_durable_mps_job_persists_include_direct_connection_metadat
 
 def test_backend_manager_initialization_accepts_backward_compatible_kwargs(monkeypatch: Any) -> None:
     from unittest.mock import MagicMock
+
     from ultima_scraper_backend.manager import BackendManager
 
     monkeypatch.setattr("ultima_scraper_backend.manager.get_global_engine", lambda: MagicMock())
@@ -971,6 +971,7 @@ def test_backend_manager_initialization_accepts_backward_compatible_kwargs(monke
 
 def test_get_backend_manager_dependency_singleton(monkeypatch: Any) -> None:
     from unittest.mock import MagicMock
+
     import ultima_scraper_backend.api.dependencies as deps
 
     monkeypatch.setattr(deps, "_backend_manager", None)

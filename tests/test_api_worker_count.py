@@ -3,9 +3,8 @@ from __future__ import annotations
 import sys
 
 import pytest
-
-from ultima_scraper_backend.api import app as app_module
 from ultima_scraper_backend import runtime_mode
+from ultima_scraper_backend.api import app as app_module
 
 
 def test_worker_count_reads_persisted_runtime_value(

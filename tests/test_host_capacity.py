@@ -2,7 +2,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.config import DownloadPathSetup, Drive
 from ultima_scraper_backend.job_system import host_capacity, ledger, ledger_runtime
 from ultima_scraper_backend.job_system.host_capacity import (

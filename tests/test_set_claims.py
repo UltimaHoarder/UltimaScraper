@@ -3,7 +3,6 @@
 import json
 from datetime import timedelta
 
-import pytest
 from sqlalchemy import event, text
 from test_execution_ledger import ledger, ledger_engine, postgres_engine, submit, task
 from ultima_scraper_backend.job_system.ledger import ExecutionLedger, Limits

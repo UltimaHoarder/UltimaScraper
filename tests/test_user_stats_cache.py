@@ -2,7 +2,6 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
-
 from ultima_scraper_backend.services.user_stats_cache import UserStatsCache
 
 

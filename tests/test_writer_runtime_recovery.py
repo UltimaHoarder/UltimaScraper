@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 from redis import exceptions as redis_errors
-
 from test_database_write_queue import _RecordingExecutor, redis_manager
 from ultima_scraper_backend.database.write_queue import DatabaseWriterService
 from ultima_scraper_backend.database.writer_runtime import _redis_restart_error

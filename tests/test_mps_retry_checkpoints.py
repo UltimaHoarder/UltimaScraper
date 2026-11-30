@@ -13,17 +13,16 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event, inspect, text
-
 import test_mps_graph_retry as graphs
 import test_mps_manifest as fixtures
+from sqlalchemy import event, inspect, text
 from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.api.routes import mps_durable as mps_submission
 from ultima_scraper_backend.database.mps_definitions import MPSDefinitionBudgetExceeded
 from ultima_scraper_backend.database.mps_retry import retry_task_id
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
 from ultima_scraper_backend.job_system import JobStorage, Task
+from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.models import TaskType
 from ultima_scraper_db_archive.global_db import MPSRetryTaskModel
 
@@ -317,9 +316,9 @@ async def test_copy_and_final_publication_share_the_writer_receipt(store, window
 
 
 def test_retry_table_migration_matches_model_and_cascades(postgres_engine, monkeypatch):
+    import ultima_scraper_db_archive
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
-    import ultima_scraper_db_archive
 
     path = Path(ultima_scraper_db_archive.__file__).parent / "migrations/alembic/versions/e25ac8106df4_add_mps_retry_checkpoints.py"
     spec = importlib.util.spec_from_file_location("retry_checkpoint_migration", path)

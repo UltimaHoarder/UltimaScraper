@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, sentinel
 
 import pytest
-
+from ultima_scraper_api.managers.session_manager import SessionManager
+from ultima_scraper_backend.config import Network, Proxy
 from ultima_scraper_backend.job_system import download_manager
 from ultima_scraper_backend.usapi_initializer import (
     AssignedProxyResolutionError,
@@ -13,8 +14,6 @@ from ultima_scraper_backend.usapi_initializer import (
     resolve_assigned_proxy_url,
     resolve_proxy_url,
 )
-from ultima_scraper_backend.config import Network, Proxy
-from ultima_scraper_api.managers.session_manager import SessionManager
 
 
 def test_apply_assigned_proxy_to_auth_json_adds_resolved_proxy(monkeypatch) -> None:
@@ -154,7 +153,6 @@ async def test_proxy_update_persists_enabled_state(monkeypatch) -> None:
 @pytest.mark.asyncio
 async def test_proxy_assignment_rejects_disabled_configured_proxy() -> None:
     from fastapi import HTTPException
-
     from ultima_scraper_backend.api.routes import proxies as proxies_module
 
     proxy = Proxy(url="http://disabled.example:8080", enabled=False)
@@ -227,7 +225,7 @@ async def test_create_cookie_auth_applies_assigned_proxy(monkeypatch) -> None:
         def __init__(self, engine: object) -> None:
             self.engine = engine
 
-        def __enter__(self) -> "FakeSession":
+        def __enter__(self) -> FakeSession:
             return self
 
         def __exit__(self, exc_type, exc, tb) -> None:
@@ -332,7 +330,7 @@ async def test_onlyfans_login_can_register_auth_when_ignoring_auth_errors() -> N
             return FakeAuthDetails()
 
         def add_auth(self, auth: object) -> object:
-            self.auths[getattr(auth, "id")] = auth
+            self.auths[auth.id] = auth
             return auth
 
     api = FakeAPI()
@@ -344,7 +342,7 @@ async def test_onlyfans_login_can_register_auth_when_ignoring_auth_errors() -> N
     )
 
     assert authed is api.auths[15585607]
-    assert getattr(authed, "username") == "onlyfans"
+    assert authed.username == "onlyfans"
     assert captured["raw"] == {
         "id": 15585607,
         "username": "onlyfans",
@@ -401,7 +399,7 @@ async def test_onlyfans_login_context_can_register_auth_when_ignoring_auth_error
             return FakeAuthDetails()
 
         def add_auth(self, auth: object) -> object:
-            self.auths[getattr(auth, "id")] = auth
+            self.auths[auth.id] = auth
             return auth
 
     api = FakeAPI()
@@ -412,7 +410,7 @@ async def test_onlyfans_login_context_can_register_auth_when_ignoring_auth_error
         ignore_auth_errors=True,
     ) as authed:
         assert authed is api.auths[15585607]
-        assert getattr(authed, "username") == "onlyfans"
+        assert authed.username == "onlyfans"
 
     assert captured["raw"] == {
         "id": 15585607,

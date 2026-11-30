@@ -10,10 +10,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 import ultima_scraper_backend.job_system.handlers.download.handler as handler_module
 from ultima_scraper_backend.job_system.download_manager import DownloadItem
-from ultima_scraper_backend.job_system.events import DownloadFailureReason, DownloadResultItem
+from ultima_scraper_backend.job_system.events import (
+    DownloadFailureReason,
+    DownloadResultItem,
+)
 from ultima_scraper_backend.job_system.handlers.download.planner import plan_downloads
 from ultima_scraper_backend.job_system.shared_media import (
     SharedMediaCopies,

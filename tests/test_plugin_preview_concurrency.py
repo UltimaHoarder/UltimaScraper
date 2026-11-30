@@ -4,7 +4,6 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.plugin_system import execution
 from ultima_scraper_backend.plugin_system.services import PluginServices
 

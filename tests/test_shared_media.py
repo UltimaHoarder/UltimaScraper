@@ -6,9 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-import ultima_scraper_backend.job_system.shared_media as shared_media
-from ultima_scraper_backend.job_system.download_manager import DownloadItem, DownloadManager
+from ultima_scraper_backend.job_system import shared_media
+from ultima_scraper_backend.job_system.download_manager import (
+    DownloadItem,
+    DownloadManager,
+)
 from ultima_scraper_backend.job_system.shared_media import (
     SharedMediaCopies,
     content_kind,

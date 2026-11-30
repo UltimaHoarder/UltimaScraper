@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_mps_job_edits as fixtures
+from sqlalchemy import text
 from ultima_scraper_backend.api.routes import mps_history
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
 from ultima_scraper_backend.job_system import JobSchedule, Task, TaskResult, TaskState
+from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.models import TaskType
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -220,7 +219,7 @@ async def test_future_replacement_schedule_holds_admission(store, window_runtime
     )
     task = Task(task_type=TaskType.DOWNLOAD, site_name="OnlyFans", user_id=41)
     schedule = JobSchedule(
-        scheduled_for=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        scheduled_for=(datetime.now(UTC) + timedelta(days=1)).isoformat()
     )
     await manager.update_job_by_id(
         plan["job_id"], name="Edited", tasks=[task], schedule=schedule

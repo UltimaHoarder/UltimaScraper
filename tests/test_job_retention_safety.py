@@ -2,7 +2,7 @@
 
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -53,7 +53,7 @@ async def test_retention_cannot_delete_an_ordinary_replacement_after_archive(
 ):
     old = Job.create(name="Old completed job", created_by="fixture", tasks=[])
     old.state = JobState.COMPLETED
-    old.completed_at = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    old.completed_at = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     await storage.persist_job(old)
     await fake_redis.zadd(storage.JOB_INDEX_KEY, {old.job_id: time.time() - 86400})
     replacement = Job.create(
@@ -499,7 +499,7 @@ async def test_invalid_page_size_fails_without_removing_work(
 async def test_old_job_keeps_full_retention_after_finishing(storage, fake_redis, status):
     job = await seed_terminal(storage, fake_redis, "old-running-job", status=status)
     state_key = storage.JOB_STATE_KEY.format(job_id=job.job_id)
-    await fake_redis.hset(state_key, "completed_at", datetime.now(timezone.utc).isoformat())
+    await fake_redis.hset(state_key, "completed_at", datetime.now(UTC).isoformat())
     storage.database_writes = SimpleNamespace(max_command_bytes=64 * 1024 * 1024,
         submit=AsyncMock(return_value={"archived_tasks": 0}))
     assert await storage.cleanup_completed_jobs(60) == 0

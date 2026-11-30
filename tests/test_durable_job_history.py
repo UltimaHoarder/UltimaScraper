@@ -7,17 +7,16 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import FastAPI
-from sqlalchemy import event, text
-from sqlmodel import Session
-
 import test_mps_manifest as fixtures
 import test_normal_durable_inputs as inputs
 import test_normal_task_windows as windows
+from fastapi import FastAPI
+from sqlalchemy import event, text
+from sqlmodel import Session
 from ultima_scraper_backend.api.routes import jobs, mps_history
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.database import job_history, mps_retry
 from ultima_scraper_backend.job_system import JobStorage, mps_state
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

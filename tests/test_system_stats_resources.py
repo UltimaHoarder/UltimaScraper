@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from ultima_scraper_backend.ultima_control import system_stats_reporter as module
 
 

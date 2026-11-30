@@ -3,23 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
 import inspect
 import threading
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+import test_mps_manifest as database_fixtures
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
-
-import test_mps_manifest as database_fixtures
+from ultima_scraper_backend.api.routes import job_views, jobs
 from ultima_scraper_backend.database import threads as database_threads
-from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.api.routes import job_views
 from ultima_scraper_backend.job_system import Job, Task, TaskType
 from ultima_scraper_db_archive import global_db
 
@@ -403,7 +401,7 @@ async def test_failed_initial_batch_rolls_back_header_and_rows(database, monkeyp
 
 @pytest.mark.parametrize("recent", [False, True])
 def test_recovery_grace_uses_latest_sql_activity(recent):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stale = now - 2 * job_views.GHOST_JOB_GRACE_PERIOD
     activity = {}
     if "last_activity_at" in inspect.signature(jobs._is_stale_incomplete_active_job).parameters:

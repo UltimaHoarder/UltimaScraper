@@ -2,12 +2,12 @@
 
 import json
 
-import pytest
-from sqlalchemy import text
-import test_normal_task_windows as windows
-from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import JobManager, JobStorage
 import legacy_redis_runtime as legacy
+import pytest
+import test_normal_task_windows as windows
+from sqlalchemy import text
+from ultima_scraper_backend.job_system import JobManager, JobStorage
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = windows.postgres_engine
 store = windows.store

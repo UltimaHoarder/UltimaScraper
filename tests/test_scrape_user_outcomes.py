@@ -8,18 +8,17 @@ The performer row was never written, every post save failed on
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+import ultima_scraper_backend.job_system.handlers.scrape.handler as scrape_handler_module
 from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.schema import CreateTable
 from sqlmodel import Session, create_engine
 from ultima_scraper_api import ContentType
-
-import ultima_scraper_backend.job_system.handlers.scrape.handler as scrape_handler_module
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
 from ultima_scraper_backend.job_system.durable import job_from_plan
 from ultima_scraper_backend.job_system.ledger import ExecutionLedger
@@ -66,7 +65,7 @@ class _Content:
         self.text = "post"
         self.price = 0.0
         self.media = []
-        self.created_at = datetime.now(timezone.utc)
+        self.created_at = datetime.now(UTC)
         self.isArchived = False
         self.linkedUsers = []
         self.linkedPosts = []
@@ -251,7 +250,7 @@ def test_ordinary_job_with_failed_download_finishes_failed() -> None:
         "failed": 1,
         "total": 2,
     }
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     ExecutionLedger._complete_run(
         object.__new__(ExecutionLedger), session, run, source, plan, now

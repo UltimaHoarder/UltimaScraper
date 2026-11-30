@@ -223,7 +223,9 @@ def test_all_history_repartition_preserves_keys_and_restart_deletion(
             """)) == 0
             # Catalog traversal must still reject a directory whose leaf guard
             # is disabled. Roll the fixture-only ALTER back immediately.
-            from ultima_scraper_backend.database.job_partitions import task_identity_model
+            from ultima_scraper_backend.database.job_partitions import (
+                task_identity_model,
+            )
 
             session.execute(text(
                 f"ALTER TABLE management.{partition_name('job-new', 'job_tasks')} "

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-
 from ultima_webui_server import Settings
 from ultima_webui_server import local_services as module
 from ultima_webui_server.connections import Connections

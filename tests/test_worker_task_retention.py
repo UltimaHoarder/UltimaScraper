@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import legacy_redis_runtime as legacy
 import pytest
 import test_mps_manifest as mps_fixtures
 from ultima_scraper_backend.job_system import JobStorage, TaskResult, TaskState
 from ultima_scraper_backend.job_system.models import Task, TaskType
-import legacy_redis_runtime as legacy
 
 postgres_engine = mps_fixtures.postgres_engine
 store = mps_fixtures.store

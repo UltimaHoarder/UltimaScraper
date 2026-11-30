@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 from sqlmodel import select
-
 from ultima_scraper_backend.config import _encrypt_config_secrets
 from ultima_scraper_backend.database.factory import MultiSiteDatabaseManager
 from ultima_scraper_db_archive.crypto import (

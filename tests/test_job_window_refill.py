@@ -1,17 +1,22 @@
 """Completed tasks make room for new work while unrelated tasks remain active."""
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import insert
-
 import test_mps_manifest as fixtures
 import test_normal_task_windows as ordinary
+from sqlalchemy import insert
 from test_mps_graph_retry import clone as clone_retry
 from ultima_scraper_backend.api.routes import mps_history
-from ultima_scraper_backend.job_system import JobManager, JobStorage, TaskResult, TaskState, mps_state
-from ultima_scraper_backend.job_system import durable
+from ultima_scraper_backend.job_system import (
+    JobManager,
+    JobStorage,
+    TaskResult,
+    TaskState,
+    durable,
+    mps_state,
+)
 from ultima_scraper_backend.job_system.storage import _task_to_central_row
 from ultima_scraper_db_archive.global_db import CentralTaskModel
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

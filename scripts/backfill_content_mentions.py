@@ -13,17 +13,16 @@ from __future__ import annotations
 
 import argparse
 import re
-from urllib.parse import urlsplit
-from dataclasses import dataclass, field
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from threading import Lock
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import BigInteger, String, any_, bindparam, func, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import Session
-
 from ultima_scraper_backend.database.factory import MultiSiteDatabaseManager
 from ultima_scraper_db_archive import (
     ContentMentionModel,
@@ -157,7 +156,7 @@ class MentionBackfillDetail:
     occurrence_count: int = 1
     raw_mentions: set[str] = field(default_factory=set)
     taggers: dict[int, str | None] = field(default_factory=dict)
-    occurrences: list["MentionBackfillOccurrence"] = field(default_factory=list)
+    occurrences: list[MentionBackfillOccurrence] = field(default_factory=list)
 
 
 @dataclass(slots=True)

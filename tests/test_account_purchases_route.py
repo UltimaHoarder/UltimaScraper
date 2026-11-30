@@ -4,7 +4,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api.routes.account_purchases import (
     AccountPurchaseRequest,
     _confirmed_balance_charge,
@@ -49,7 +48,7 @@ async def test_subscription_quote_treats_existing_access_as_zero_incremental_cos
         required_proxy_id="socks5://chain.local:1080",
         purchase_type="subscription",
         creator_id="3",
-        maximum_charge_usd=Decimal("20"),
+        maximum_charge_usd=Decimal(20),
     )
 
     quote, already_owned, error = await _quote_purchase(payload, FakeAuthed())
@@ -107,7 +106,7 @@ async def test_selected_account_refuses_a_changed_proxy_assignment(monkeypatch) 
             return auth_record
 
     class FakeSession:
-        def __enter__(self) -> "FakeSession":
+        def __enter__(self) -> FakeSession:
             return self
 
         def __exit__(self, *_args: object) -> None:
@@ -137,7 +136,7 @@ async def test_selected_account_refuses_a_changed_proxy_assignment(monkeypatch) 
         required_proxy_id="socks5://verified.local:1080",
         purchase_type="subscription",
         creator_id="3",
-        maximum_charge_usd=Decimal("20"),
+        maximum_charge_usd=Decimal(20),
     )
 
     authed, error = await _resolve_authed_account(payload, backend_manager)

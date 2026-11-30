@@ -8,10 +8,15 @@ from pathlib import Path
 import pytest
 import uvicorn
 from cryptography import x509
-
 from ultima_webui_server import Settings, create_app
 from ultima_webui_server.__main__ import server_options
-from ultima_webui_server.tls import TLSConfigurationError, ensure_self_signed, fingerprint, tls_files, tls_requested
+from ultima_webui_server.tls import (
+    TLSConfigurationError,
+    ensure_self_signed,
+    fingerprint,
+    tls_files,
+    tls_requested,
+)
 
 
 def _names(cert_file: Path) -> set[str]:

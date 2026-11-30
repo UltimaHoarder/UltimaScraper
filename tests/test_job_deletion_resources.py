@@ -7,20 +7,26 @@ from contextlib import asynccontextmanager, contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import legacy_redis_runtime as legacy
 import pytest
+import test_mps_job_edits as fixtures
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
-
-import test_mps_job_edits as fixtures
 from test_mps_terminal_ownership import cancelled_window
 from ultima_scraper_backend.api.routes import jobs
+from ultima_scraper_backend.job_system import (
+    Job,
+    JobState,
+    JobStorage,
+    Task,
+    TaskType,
+    mps_attempt,
+    mps_state,
+)
 from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import Job, JobState, JobStorage, Task, TaskType
-from ultima_scraper_backend.job_system import mps_attempt, mps_state
 from ultima_scraper_db_archive import global_db
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -395,10 +401,12 @@ async def test_stale_metadata_publisher_cannot_restore_deleted_header(
 async def test_delete_job_purges_tasks_in_chunks_and_cleans_db(
     route_runtime,
 ):
-    from ultima_scraper_db_archive.global_db import (
-        CentralJobModel, CentralTaskModel, global_session,
-    )
     from sqlmodel import select as sql_select
+    from ultima_scraper_db_archive.global_db import (
+        CentralJobModel,
+        CentralTaskModel,
+        global_session,
+    )
 
     job_id = "test-job-chunked-delete"
     with global_session() as session:

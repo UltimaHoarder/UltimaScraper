@@ -7,7 +7,8 @@ import pytest
 from fastapi import HTTPException
 from ultima_scraper_backend.api.routes import server_restore as routes
 from ultima_scraper_backend.config import DownloadPathSetup, Drive
-from ultima_scraper_backend.services import server_restore_workspace as workspace, archive_write_guard
+from ultima_scraper_backend.services import archive_write_guard
+from ultima_scraper_backend.services import server_restore_workspace as workspace
 
 
 @pytest.fixture

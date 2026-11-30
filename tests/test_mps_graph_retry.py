@@ -8,13 +8,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_mps_attempt_ownership as attempts
 import test_mps_manifest as fixtures
+from sqlalchemy import text
 from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.api.routes import mps_durable as mps_submission
 from ultima_scraper_backend.database.mps_retry import retry_task_id
 from ultima_scraper_backend.job_system import (
@@ -24,8 +23,8 @@ from ultima_scraper_backend.job_system import (
     TaskResult,
     TaskState,
 )
+from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.models import TaskRegistry, TaskType
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

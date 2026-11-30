@@ -4,12 +4,11 @@ import importlib.util
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-
-import ultima_scraper_db_archive
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+import ultima_scraper_db_archive
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import insert, select, text

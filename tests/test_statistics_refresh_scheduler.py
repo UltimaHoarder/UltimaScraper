@@ -4,7 +4,6 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api import app as app_module
 from ultima_scraper_db_archive import global_db
 

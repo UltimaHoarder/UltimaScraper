@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_backend.redis import worker_registry
 from ultima_scraper_backend.redis.worker_registry import WorkerRegistry, WorkerStatus
 from ultima_scraper_backend.workers.worker_pool import Worker
@@ -88,7 +87,7 @@ async def test_repeated_worker_reports_are_throttled(monkeypatch):
     worker.worker_id = "worker-1"
     worker.backend_id = "backend-1"
     worker.supported_sites = ["onlyfans"]
-    worker._collect_memory_telemetry = lambda: {}
+    worker._collect_memory_telemetry = dict
     for _ in range(3):
         await worker._update_worker_status(status="busy", current_job="job-1")
     await worker._update_worker_status(status="busy", current_job="job-2")

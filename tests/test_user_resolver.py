@@ -1,11 +1,9 @@
 """Tests for username resolution utility."""
 
 import asyncio
-
 from unittest.mock import MagicMock
 
 import pytest
-
 from ultima_scraper_backend.helpers import resolve_user_identifier
 
 

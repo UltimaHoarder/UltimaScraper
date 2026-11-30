@@ -4,23 +4,23 @@ Opt in with USR_TEST_WITH_POSTGRES=1. No deployment URL or archive is accepted.
 """
 
 import asyncio
-from contextlib import asynccontextmanager
 import json
 import subprocess
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
-from aiohttp import web
+import legacy_redis_runtime as legacy
 import pytest
+from aiohttp import web
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
 from sqlalchemy.orm import configure_mappers
-
 from test_content_write_resources import content_engine, postgres_engine
 from test_download_pipeline import _build_config
-from test_streaming_scrape import onlyfans_user, _post
+from test_streaming_scrape import _post, onlyfans_user
 from ultima_scraper_api import ContentType
 from ultima_scraper_backend.config import Drive
 from ultima_scraper_backend.database.managers.postgres_manager import (
@@ -42,9 +42,8 @@ from ultima_scraper_backend.job_system.payloads import DownloadTaskPayload
 from ultima_scraper_backend.job_system.storage import JobStorage
 from ultima_scraper_backend.manager import BackendManager
 from ultima_scraper_db_archive import global_db
-import legacy_redis_runtime as legacy
 
-__all__ = ["content_engine", "postgres_engine", "onlyfans_user"]
+__all__ = ["content_engine", "onlyfans_user", "postgres_engine"]
 
 
 @asynccontextmanager

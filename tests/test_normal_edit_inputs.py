@@ -3,18 +3,16 @@
 import asyncio
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
 import pytest
+import test_mps_http_inputs as http
+import test_normal_edit_dispatch as edits
 from fastapi import HTTPException
 from sqlalchemy import event, text
-
-import test_normal_edit_dispatch as edits
-import test_mps_http_inputs as http
-from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.api.routes import job_central_store
+from ultima_scraper_backend.api.routes import job_central_store, jobs
 from ultima_scraper_backend.job_system import task_inputs
 from ultima_scraper_backend.job_system.storage import TaskPayloadBudgetExceeded
 
@@ -27,7 +25,7 @@ manager = http.manager
 def replacement(index, marker):
     task = edits.inputs.task(index + 50, width=0)
     task.created_at = task.updated_at = datetime(
-        2026, 9, 8, tzinfo=timezone.utc
+        2026, 9, 8, tzinfo=UTC
     ).isoformat()
     task.payload.args["marker"] = marker
     if index:

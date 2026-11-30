@@ -16,7 +16,7 @@ from ultima_scraper_backend.database.write_queue import (
 from ultima_scraper_db_archive.execution_models import ExecutionMutationModel
 from ultima_scraper_db_archive.global_db import DatabaseWriteReceiptModel
 
-__all__ = ["ledger", "ledger_engine", "postgres_engine", "partitioned_engine"]
+__all__ = ["ledger", "ledger_engine", "partitioned_engine", "postgres_engine"]
 
 
 def receipt_row(

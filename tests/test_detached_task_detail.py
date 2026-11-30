@@ -1,7 +1,7 @@
 import json
+
 import pytest
 from sqlalchemy.orm.exc import DetachedInstanceError
-
 from ultima_scraper_backend.api.routes.jobs import (
     _central_task_row_to_detail,
 )

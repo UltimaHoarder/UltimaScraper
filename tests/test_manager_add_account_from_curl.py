@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
 import ultima_scraper_backend.database.helpers.user_sync as user_sync_module
 import ultima_scraper_backend.manager as manager_module
 

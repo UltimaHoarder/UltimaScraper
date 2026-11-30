@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from ultima_scraper_backend.job_system import durable, JobState
+from ultima_scraper_backend.job_system import JobState, durable
 
 
 @pytest.mark.asyncio

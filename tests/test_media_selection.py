@@ -4,10 +4,9 @@ from contextlib import contextmanager
 from uuid import uuid4
 
 import pytest
+import test_mps_manifest as postgres_fixtures
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
-import test_mps_manifest as postgres_fixtures
 from ultima_scraper_backend.database.media_selection import MediaSelectionStore
 from ultima_scraper_db_archive.global_db import (
     TaskMediaEvidenceModel,
@@ -370,6 +369,7 @@ def test_copy_page_rejects_another_auth_and_preserves_empty_selection(store):
 def test_media_selection_migration_round_trip(postgres_engine, monkeypatch):
     import importlib.util
     from pathlib import Path
+
     import ultima_scraper_db_archive
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -424,6 +424,7 @@ async def test_writer_content_and_selection_commit_or_rollback_together(
     store, media_engine
 ):
     from types import SimpleNamespace
+
     from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
     from ultima_scraper_backend.database.write_queue import (
         DatabaseWriteCommand,
@@ -629,10 +630,11 @@ async def test_paged_evidence_file_endpoint_keeps_task_and_path_scope(
 ):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
+
     from fastapi import HTTPException
+    from test_job_result_media_route import _config_with_download_root
     from ultima_scraper_backend.api.routes import jobs
     from ultima_scraper_backend.database import media_selection
-    from test_job_result_media_route import _config_with_download_root
 
     plan = spec()
     root = tmp_path / "archive"

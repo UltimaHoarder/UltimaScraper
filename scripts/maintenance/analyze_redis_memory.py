@@ -23,11 +23,10 @@ import argparse
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Iterable
 
 import redis
-
 
 # ---- Key classification -----------------------------------------------------
 # Keep in sync with storage.py / routing.py prefixes under KEY_PREFIX.

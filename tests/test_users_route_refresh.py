@@ -1,10 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from ultima_scraper_backend.helpers.user_refresh import needs_user_refresh
-import pytest
-
 import canonical_favourites_stub
+import pytest
+from ultima_scraper_backend.helpers.user_refresh import needs_user_refresh
 
 
 @pytest.fixture(autouse=True)
@@ -26,14 +25,14 @@ def test_needs_user_refresh_when_last_checked_missing() -> None:
 
 
 def test_needs_user_refresh_after_more_than_seven_days() -> None:
-    now = datetime(2026, 3, 6, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 6, 12, 0, tzinfo=UTC)
     stale_last_checked = now - timedelta(days=7, seconds=1)
 
     assert needs_user_refresh(stale_last_checked, now=now) is True
 
 
 def test_needs_user_refresh_false_at_exactly_seven_days() -> None:
-    now = datetime(2026, 3, 6, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 6, 12, 0, tzinfo=UTC)
     boundary_last_checked = now - timedelta(days=7)
 
     assert needs_user_refresh(boundary_last_checked, now=now) is False
@@ -72,7 +71,6 @@ class _FakeSession:
         ):
             self.site_db.added_media.append(obj)
             self.site_db.latest_media = obj
-        return None
 
     def commit(self):
         return None
@@ -102,7 +100,7 @@ async def test_refresh_stale_existing_user_marks_inactive_when_upstream_missing(
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_db_archive import UserModel
 
-    stale_last_checked = datetime.now(timezone.utc) - timedelta(days=365)
+    stale_last_checked = datetime.now(UTC) - timedelta(days=365)
     existing_user = UserModel(
         id=384937164,
         username="creator",
@@ -130,7 +128,7 @@ async def test_refresh_preserves_saved_user_when_proxy_route_fails(monkeypatch) 
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_db_archive import UserModel
 
-    stale_last_checked = datetime.now(timezone.utc) - timedelta(days=365)
+    stale_last_checked = datetime.now(UTC) - timedelta(days=365)
     existing_user = UserModel(
         id=384937164,
         username="creator",
@@ -173,7 +171,7 @@ async def test_refresh_falls_back_to_username_when_numeric_id_was_replaced(
         id=63027119,
         username="christinaxiong",
         active=True,
-        last_checked_at=datetime.now(timezone.utc) - timedelta(days=365),
+        last_checked_at=datetime.now(UTC) - timedelta(days=365),
     )
     replacement_user = SimpleNamespace(id=777000111, username="christinaxiong")
     site_db = _FakeSiteDB(stale_user)
@@ -246,7 +244,7 @@ async def test_refresh_stale_existing_user_applies_minimal_status_when_sync_fail
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_db_archive import UserModel
 
-    stale_last_checked = datetime.now(timezone.utc) - timedelta(days=365)
+    stale_last_checked = datetime.now(UTC) - timedelta(days=365)
     existing_user = UserModel(
         id=384937164,
         username="old_name",
@@ -460,7 +458,7 @@ async def test_refresh_stale_existing_user_persists_avatar_and_header_on_minimal
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_db_archive import UserModel
 
-    stale_last_checked = datetime.now(timezone.utc) - timedelta(days=365)
+    stale_last_checked = datetime.now(UTC) - timedelta(days=365)
     existing_user = UserModel(
         id=384937164,
         username="old_name",
@@ -657,7 +655,7 @@ async def test_stale_profile_returns_saved_snapshot_without_waiting_for_api(
 
     from ultima_scraper_backend.api.routes import users as users_route
 
-    stale_last_checked = datetime.now(timezone.utc) - timedelta(days=365)
+    stale_last_checked = datetime.now(UTC) - timedelta(days=365)
     user = SimpleNamespace(
         id=123,
         username="creator",
@@ -1196,6 +1194,7 @@ async def test_update_user_profile_keeps_the_previous_username_as_an_alias(
 async def test_automatic_profile_refresh_submits_one_complete_worker_command(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.api.routes import users as users_route
 
     payload = {"lookups": {"123": {"user": {"id": 123}}}}
@@ -1279,6 +1278,7 @@ async def test_profile_claimant_query_leaves_health_responsive(monkeypatch):
 async def test_worker_profile_refresh_keeps_lookup_inside_worker(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, Mock
+
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_backend.database import factory
     from ultima_scraper_backend.job_system.handlers import api_command
@@ -1301,6 +1301,7 @@ async def test_worker_profile_refresh_keeps_lookup_inside_worker(monkeypatch):
 async def test_refresh_persists_worker_snapshot_without_more_api_jobs(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.api.routes import users as users_route
 
     site_db = _FakeSiteDB(SimpleNamespace(
@@ -1330,6 +1331,7 @@ async def test_refresh_persists_worker_snapshot_without_more_api_jobs(monkeypatc
 async def test_worker_profile_lookup_outlives_legacy_refresh_timeout(monkeypatch):
     import asyncio
     from types import SimpleNamespace
+
     from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_backend.job_system.handlers import api_command
 
@@ -1358,6 +1360,7 @@ def test_worker_wait_budget_covers_routes_and_queue():
 async def test_unknown_username_lookup_uses_one_worker_job(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.api.routes import users
 
     submit = AsyncMock(return_value=SimpleNamespace(success=True, payload={"lookups": {

@@ -4,15 +4,24 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import legacy_redis_runtime as legacy
 import pytest
 import test_database_write_queue as fixtures
 import test_job_window_refill as window_fixtures
 from ultima_scraper_backend.database import write_queue
 from ultima_scraper_backend.database.write_queue import (
-    DatabaseWriteClient, DatabaseWriteOperation, DatabaseWriteResult, WRITE_TIMING_KEY,
+    WRITE_TIMING_KEY,
+    DatabaseWriteClient,
+    DatabaseWriteOperation,
+    DatabaseWriteResult,
 )
-from ultima_scraper_backend.job_system import JobStorage, durable, materializer, mps_attempt, mps_state
-import legacy_redis_runtime as legacy
+from ultima_scraper_backend.job_system import (
+    JobStorage,
+    durable,
+    materializer,
+    mps_attempt,
+    mps_state,
+)
 
 redis_manager = fixtures.redis_manager
 postgres_engine = window_fixtures.postgres_engine

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import create_engine, text
-
 from ultima_scraper_backend.api.routes import system as system_module
 from ultima_scraper_backend.api.routes.system import (
     DatabaseAnalyzeRequest,

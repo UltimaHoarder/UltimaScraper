@@ -1,14 +1,13 @@
 import os
 import uuid
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import pytest
-from types import SimpleNamespace
 from sqlalchemy import text
 from sqlmodel import Session, create_engine, select
-
 from ultima_scraper_backend.content_persistence import (
     _resolve_usapi_media_duration,
     _resolve_usapi_media_size,
@@ -55,7 +54,7 @@ class DummySizedMedia:
 class DummyContent:
     def __init__(self, medias: list[DummyMedia]):
         self.media = medias
-        self.created_at = datetime.now(timezone.utc)
+        self.created_at = datetime.now(UTC)
         # previews list may be used by _save_media_for_content
         self.previews: list[int] = []
 

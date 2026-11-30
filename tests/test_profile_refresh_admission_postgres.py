@@ -1,18 +1,22 @@
 """Concurrent API processes must join one committed profile-refresh job."""
+import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from uuid import uuid4
-import json
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from ultima_scraper_db_archive import global_db
+
+# Fixtures pytest resolves by name from this module.
+from test_execution_ledger import ledger_engine
+from test_mps_manifest import postgres_engine
 from ultima_scraper_backend.database.task_admission import prepare_task_plan
 from ultima_scraper_backend.job_system.models import Job, Task, TaskType
 from ultima_scraper_backend.job_system.payloads import APICommandTaskPayload
-from test_execution_ledger import ledger_engine
-from test_mps_manifest import postgres_engine
+from ultima_scraper_db_archive import global_db
+
+__all__ = ["ledger_engine", "postgres_engine"]
 
 
 @pytest.mark.parametrize('identity_suffix', ['', ':lease-recovery-v1'])

@@ -6,7 +6,6 @@ from typing import Any
 
 import fakeredis.aioredis
 import pytest
-
 from ultima_scraper_backend.job_system import runtime_telemetry
 from ultima_scraper_backend.job_system.storage import JobStorage
 

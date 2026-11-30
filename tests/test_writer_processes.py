@@ -7,8 +7,6 @@ from collections.abc import Sequence
 
 import fakeredis
 import pytest
-
-import main as runtime_main
 from test_database_write_queue import _RecordingExecutor, redis_manager
 from test_runtime_launcher import FakeProcess
 from ultima_scraper_backend.database import writer_runtime
@@ -16,9 +14,11 @@ from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteClient,
     DatabaseWriteCommand,
     DatabaseWriteOperation,
-    DatabaseWriteTimeout,
     DatabaseWriterService,
+    DatabaseWriteTimeout,
 )
+
+import main as runtime_main
 
 __all__ = ["redis_manager"]
 
@@ -406,14 +406,14 @@ def test_invalid_writer_process_count_fails_closed(monkeypatch, value):
 
 
 # PostgreSQL: receipts keep duplicate delivery across processes idempotent.
-from contextlib import contextmanager  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
+from contextlib import contextmanager
+from types import SimpleNamespace
 
-from sqlalchemy import create_engine, text  # noqa: E402
-from sqlmodel import Session  # noqa: E402
-from test_mps_manifest import postgres_engine  # noqa: E402
-from test_writer_bulk_profiles import _create_schema, _profile  # noqa: E402
-from ultima_scraper_backend.database.write_executor import (  # noqa: E402
+from sqlalchemy import create_engine, text
+from sqlmodel import Session
+from test_mps_manifest import postgres_engine
+from test_writer_bulk_profiles import _create_schema, _profile
+from ultima_scraper_backend.database.write_executor import (
     PostgreSQLWriteExecutor,
 )
 

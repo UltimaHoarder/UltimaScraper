@@ -3,11 +3,13 @@
 import time
 
 import pytest
-from sqlalchemy import text
 import test_durable_job_history as history
+from sqlalchemy import text
 from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system import storage as storage_module
-from ultima_scraper_backend.services.terminal_job_reconciler import TerminalJobReconciler
+from ultima_scraper_backend.services.terminal_job_reconciler import (
+    TerminalJobReconciler,
+)
 
 postgres_engine = history.postgres_engine
 store = history.store

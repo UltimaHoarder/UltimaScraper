@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-
 from ultima_scraper_backend.manager import BackendManager
 
 

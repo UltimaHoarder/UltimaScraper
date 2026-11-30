@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import event, text
-from sqlalchemy.exc import DataError
-
 import test_mps_job_edits as runtime_fixtures
 import test_mps_replacement_definitions as fixtures
+from sqlalchemy import event, text
+from sqlalchemy.exc import DataError
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation as Op
 from ultima_scraper_backend.job_system import Task, TaskType
 from ultima_scraper_backend.job_system.mps_attempt import lock_key
 from ultima_scraper_db_archive.global_db import DatabaseWriteReceiptModel
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

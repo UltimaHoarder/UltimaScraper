@@ -5,11 +5,9 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import text
-
 import test_execution_ledger as execution_fixtures
 import test_mps_manifest as fixtures
-
+from sqlalchemy import text
 from ultima_scraper_backend.job_system import Job, JobManager, JobSchedule, JobStorage
 from ultima_scraper_backend.job_system import ledger as ledger_module
 

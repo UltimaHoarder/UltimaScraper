@@ -11,7 +11,6 @@ from .app import create_app
 from .config import Settings
 from .tls import fingerprint, tls_files
 
-
 # Browsers on the legacy routes may still put an admin token in the query string.
 _TOKEN_QUERY = re.compile(r"((?:^|[?&])(?:admin_token|token|x_usr_admin_token)=)[^&\s\"]+")
 

@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import test_mps_manifest as fixtures
 from sqlalchemy import event, text
 from sqlmodel import Session
-
-import test_mps_manifest as fixtures
 from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteCommand,
@@ -40,7 +39,7 @@ def database(postgres_engine, monkeypatch):
 
 
 def seed(database, count, *, job_id="job-fixture", status="completed", when=None):
-    when = when or datetime(2026, 1, 1, tzinfo=timezone.utc)
+    when = when or datetime(2026, 1, 1, tzinfo=UTC)
     with database.begin() as connection:
         connection.execute(
             text(
@@ -91,7 +90,7 @@ def test_sql_pages_bound_mutations_and_preserve_every_task(database, count):
 
 
 def test_reconciliation_keeps_each_jobs_own_timestamp(database):
-    first = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    first = datetime(2026, 1, 1, tzinfo=UTC)
     seed(database, 2, job_id="a", when=first)
     seed(database, 2, job_id="b", when=first + timedelta(days=1))
     JobStorage._reconcile_database_jobs_sync()
@@ -166,7 +165,7 @@ def command(*, cursor=None, batch_size=3):
         payload={"batch_size": batch_size, "after_task_id": cursor},
         site=None,
         producer_id="fixture",
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
 

@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api.routes import system as system_module
 
 

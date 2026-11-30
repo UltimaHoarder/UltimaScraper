@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from ultima_scraper_backend.api.routes.jobs import _central_task_row_to_detail
@@ -22,10 +22,10 @@ class _FakeRow:
     auth_id: int | None = 1
     items_processed: int = 5
     items_total: int | None = 5
-    created_at: datetime = datetime(2026, 4, 22, tzinfo=timezone.utc)
-    started_at: datetime | None = datetime(2026, 4, 22, tzinfo=timezone.utc)
-    completed_at: datetime | None = datetime(2026, 4, 22, tzinfo=timezone.utc)
-    last_event_at: datetime | None = datetime(2026, 4, 22, tzinfo=timezone.utc)
+    created_at: datetime = datetime(2026, 4, 22, tzinfo=UTC)
+    started_at: datetime | None = datetime(2026, 4, 22, tzinfo=UTC)
+    completed_at: datetime | None = datetime(2026, 4, 22, tzinfo=UTC)
+    last_event_at: datetime | None = datetime(2026, 4, 22, tzinfo=UTC)
     error: str | None = None
     message: str | None = None
     result_json: str | None = None

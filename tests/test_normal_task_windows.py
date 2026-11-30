@@ -5,13 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import event, text
-
 import test_mps_manifest as fixtures
 import test_normal_durable_inputs as inputs
+from sqlalchemy import event, text
 from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system import Job, JobManager, JobStorage, mps_state
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 activate_materialized_job = JobManager.activate_materialized_job
 

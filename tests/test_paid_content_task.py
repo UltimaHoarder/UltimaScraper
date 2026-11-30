@@ -77,7 +77,6 @@ def test_paid_content_feed_does_not_auto_spawn_generic_download_task() -> None:
 
 def test_paid_feed_helpers_normalize_types_and_detect_items() -> None:
     from ultima_scraper_api import ContentType
-
     from ultima_scraper_backend.job_system.handlers.scrape.content import (
         _detect_paid_content_type,
         _normalize_paid_content_types,
@@ -416,7 +415,6 @@ async def test_scrape_paid_content_feed_resets_cache_and_reports_fetched_count(
     monkeypatch,
 ) -> None:
     from ultima_scraper_api import ContentType
-
     from ultima_scraper_backend.job_system.handlers.scrape import content
 
     saved_calls: list[tuple[int, ContentType, bool]] = []
@@ -514,7 +512,6 @@ async def test_scrape_paid_content_feed_saves_mass_messages_before_messages(
     monkeypatch,
 ) -> None:
     from ultima_scraper_api import ContentType
-
     from ultima_scraper_backend.job_system.handlers.scrape import content
 
     saved_calls: list[tuple[int, ContentType, bool]] = []
@@ -628,7 +625,6 @@ async def test_scrape_content_type_saves_mass_messages_before_messages(
 ) -> None:
     from ultima_scraper_api import ContentType
     from ultima_scraper_api.apis.user_streamliner import StreamlinedUser
-
     from ultima_scraper_backend.job_system.handlers.scrape import content
 
     saved_calls: list[tuple[int, ContentType, bool]] = []

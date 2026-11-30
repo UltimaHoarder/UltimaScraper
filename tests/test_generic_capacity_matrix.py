@@ -12,18 +12,17 @@ import json
 import tracemalloc
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import event, text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import event, text
 from test_mps_attempt_ownership import worker_for
-from test_normal_task_windows import admit
 from test_normal_durable_inputs import task
+from test_normal_task_windows import admit
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation as Op
 from ultima_scraper_backend.job_system import JobStorage, TaskResult, durable, mps_state
 from ultima_scraper_backend.job_system.models import TaskRegistry, TaskType
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

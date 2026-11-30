@@ -4,9 +4,8 @@ import importlib.util
 from contextlib import contextmanager
 from pathlib import Path
 
-import ultima_scraper_db_archive
-
 import pytest
+import ultima_scraper_db_archive
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, text

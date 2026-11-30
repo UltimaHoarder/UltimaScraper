@@ -87,8 +87,8 @@ def test_plugin_secrets_are_encrypted_at_rest(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ultima_scraper_db_archive.crypto import get_secret_crypto
     from ultima_scraper_backend.plugin_system.secrets import SecretManager
+    from ultima_scraper_db_archive.crypto import get_secret_crypto
 
     monkeypatch.setenv("USR_ENCRYPT_SECRETS", "true")
     monkeypatch.setenv("USR_SECRET_KEY", "plugin-test-master-key")

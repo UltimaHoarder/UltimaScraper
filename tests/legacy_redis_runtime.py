@@ -12,12 +12,18 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from ultima_scraper_backend.job_system import mps_attempt, ordinary_edit
 from ultima_scraper_backend.job_system.event_log import JobEvent
-from ultima_scraper_backend.job_system.models import Job, JobState, Task, TaskState, _utc_now_iso
+from ultima_scraper_backend.job_system.models import (
+    Job,
+    JobState,
+    Task,
+    TaskState,
+    _utc_now_iso,
+)
 from ultima_scraper_backend.job_system.mps_state import (
     DEFERRED_RETENTION_MEMBER,
     retain_deferred,
@@ -41,7 +47,7 @@ async def persist_task_result(storage, job_id: str, task: Task) -> None:
     task_key = storage.TASK_KEY.format(job_id=job_id, task_id=task.task_id)
     try:
         payload = json.dumps(task.to_dict(), default=str)
-    except (TypeError, ValueError) as exc:  # noqa: BLE001
+    except (TypeError, ValueError) as exc:
         logger.debug(
             "Failed to serialize task result for persistence (job=%s task=%s): %s",
             job_id,
@@ -251,7 +257,7 @@ return 1
 """, [inflight_key, completed_key], [task_id])
     await retain_task_state(storage, job_id, completed_key)
 
-    completed_at = datetime.now(timezone.utc).isoformat()
+    completed_at = datetime.now(UTC).isoformat()
     await storage._set_task_state(
         job_id,
         task_id,

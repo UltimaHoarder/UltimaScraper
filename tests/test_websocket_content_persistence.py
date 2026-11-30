@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_backend import websocket_actions
 from ultima_scraper_backend.database.write_executor import (
     serialize_content_write_item,
@@ -20,7 +19,7 @@ FAN_ID = 2000
 
 
 class _FakeUser(SimpleNamespace):
-    def get_authed(self) -> "_FakeAuthed":
+    def get_authed(self) -> _FakeAuthed:
         return self.authed
 
 

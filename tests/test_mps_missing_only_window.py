@@ -7,7 +7,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
 from test_mps_manifest import postgres_engine, store
 from ultima_scraper_backend.database import mps_manifest
 

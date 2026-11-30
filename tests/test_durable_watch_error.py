@@ -2,9 +2,9 @@
 
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from redis.exceptions import WatchError
-
 from ultima_scraper_backend.job_system import durable as durable_module
 from ultima_scraper_backend.websocket_actions import WebSocketActionHandler
 from ultima_scraper_core.typings.guards import has_redis_manager

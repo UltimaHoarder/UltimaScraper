@@ -7,9 +7,8 @@ import threading
 
 import httpx
 import pytest
-from starlette.requests import ClientDisconnect
-
 import test_mps_http_inputs as fixtures
+from starlette.requests import ClientDisconnect
 from ultima_scraper_backend.api import job_update_body
 
 manager = fixtures.manager

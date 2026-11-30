@@ -2,7 +2,14 @@
 
 import pytest
 from sqlalchemy import text
-from test_execution_ledger import claim, ledger, ledger_engine, postgres_engine, submit, task
+from test_execution_ledger import (
+    claim,
+    ledger,
+    ledger_engine,
+    postgres_engine,
+    submit,
+    task,
+)
 from test_history_partition_admission import partitioned_engine
 from ultima_scraper_backend.database.job_partitions import partition_name
 from ultima_scraper_backend.job_system.ledger import _FINISH_ATTEMPT_SQL
@@ -14,7 +21,7 @@ from ultima_scraper_backend.job_system.ledger_batches import (
 )
 from ultima_scraper_backend.job_system.models import Task, TaskResult, TaskState
 
-__all__ = ["ledger", "ledger_engine", "postgres_engine", "partitioned_engine"]
+__all__ = ["ledger", "ledger_engine", "partitioned_engine", "postgres_engine"]
 
 
 @pytest.mark.parametrize("batched", [False, True])

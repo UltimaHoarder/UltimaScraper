@@ -446,7 +446,6 @@ def test_a_webui_that_could_not_enrol_tries_again_later(cluster: _Cluster, tmp_p
 
     async def no_https(cluster_id: str):
         attempts.append(cluster_id)
-        return None
 
     monkeypatch.setattr(membership, "_enrol_over_https", no_https)
     asyncio.run(membership._enrol("c-9"))

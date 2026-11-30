@@ -1,13 +1,12 @@
 """Test that BackendManager uses USAPI initializer for login."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
-
 from ultima_scraper_backend.manager import BackendManager
 from ultima_scraper_db_archive import SubscriptionModel, UserAuthModel, UserModel
 
@@ -46,7 +45,7 @@ def backend_with_data(test_db_path, requires_configured_postgres):
             session.add(auth)
 
             # Create subscription
-            expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+            expires_at = datetime.now(UTC) + timedelta(days=30)
             sub = SubscriptionModel(
                 id=1,
                 user_id=100,
@@ -72,7 +71,7 @@ def test_db_subscription_stub_hydrates_persisted_post_count():
         user_id=100,
         subscriber_id=1,
         active=True,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+        expires_at=datetime.now(UTC) + timedelta(days=30),
     )
     db_user = SimpleNamespace(id=100, username="performer1")
     db_user_info = SimpleNamespace(post_count=554)

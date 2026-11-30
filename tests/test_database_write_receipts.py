@@ -4,17 +4,17 @@ Uses the opt-in disposable PostgreSQL fixture, never a deployment database.
 """
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import test_database_write_queue as writer_fixtures
+import test_mps_manifest as mps_fixtures
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 from test_database_write_executor import _command
-import test_mps_manifest as mps_fixtures
-import test_database_write_queue as writer_fixtures
 from ultima_scraper_backend.database import write_receipts
 from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
 from ultima_scraper_backend.database.write_queue import (
@@ -188,7 +188,7 @@ async def test_late_failure_preserves_a_prior_successful_sql_commit(receipt_runt
         success=False,
         payload={},
         error="late failure",
-        completed_at=datetime.now(timezone.utc).isoformat(),
+        completed_at=datetime.now(UTC).isoformat(),
     )
     retained = write_receipts.record_failure(command, failed)
     assert retained.success is True
@@ -204,7 +204,7 @@ def test_failure_evidence_is_durable_and_rejects_later_reexecution(receipt_runti
         success=False,
         payload={},
         error="terminal failure",
-        completed_at=datetime.now(timezone.utc).isoformat(),
+        completed_at=datetime.now(UTC).isoformat(),
     )
     write_receipts.record_failure(command, failure)
     assert write_receipts.lookup([command.command_id])[command.command_id] == failure

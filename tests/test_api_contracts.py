@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
-
 from ultima_scraper_backend import job_system as job_system_module
 from ultima_scraper_backend.api.routes import auths as auths_module
 from ultima_scraper_backend.api.routes import jobs as jobs_module
@@ -557,7 +556,6 @@ async def test_update_job_uses_job_manager(monkeypatch: pytest.MonkeyPatch) -> N
 
     async def _fake_database_call(func, *args, **kwargs):  # type: ignore[no-untyped-def]
         del func, args, kwargs
-        return None
 
     monkeypatch.setattr(jobs_module, "JobManager", _FakeJobManager)
     monkeypatch.setattr(jobs_module, "run_database_call", _fake_database_call)
@@ -679,7 +677,6 @@ async def test_retry_job_uses_job_manager(monkeypatch: pytest.MonkeyPatch) -> No
 
     async def _fake_to_thread(func, *args, **kwargs):  # type: ignore[no-untyped-def]
         del func, args, kwargs
-        return None
 
     monkeypatch.setattr(jobs_module, "JobManager", _FakeJobManager)
     monkeypatch.setattr(jobs_module, "JobStorage", _FakeStorage)
@@ -1132,7 +1129,7 @@ async def test_list_jobs_reclassifies_incomplete_active_rows(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
     db_job = SimpleNamespace(
         job_id="job-ghost-list",
         job_type="MPS Profile Scrape",
@@ -1210,7 +1207,7 @@ def test_restore_central_ghost_jobs_clears_stale_failure(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    failure_time = datetime.now(timezone.utc) - timedelta(minutes=5)
+    failure_time = datetime.now(UTC) - timedelta(minutes=5)
     row = SimpleNamespace(
         job_id="job-recovered-central",
         status="failed",
@@ -1256,7 +1253,7 @@ async def test_list_jobs_restores_deferred_materialization_without_task_index(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
     db_job = SimpleNamespace(
         job_id="job-materializing-list",
         job_type="MPS Profile Scrape",
@@ -1341,7 +1338,7 @@ async def test_list_jobs_reclassifies_fully_missing_active_rows(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
     db_job = SimpleNamespace(
         job_id="job-ghost-missing",
         job_type="MPS Profile Scrape",
@@ -1402,7 +1399,7 @@ async def test_list_jobs_redis_fallback_ignores_taskless_partial_jobs(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
 
     def _fake_global_session() -> _FakeSession:
         return _FakeSession(
@@ -1462,7 +1459,7 @@ async def test_get_job_reclassifies_incomplete_active_rows(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
     db_job = SimpleNamespace(
         job_id="job-ghost-detail",
         job_type="MPS Profile Scrape",
@@ -1584,7 +1581,7 @@ async def test_get_job_clears_stale_ghost_error_for_live_redis_job(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    created_at = datetime.now(UTC) - timedelta(minutes=10)
     started_at = created_at + timedelta(seconds=30)
     db_job = SimpleNamespace(
         job_id="job-recovered-detail",
@@ -1597,7 +1594,7 @@ async def test_get_job_clears_stale_ghost_error_for_live_redis_job(
         max_retries=3,
         created_at=created_at,
         started_at=None,
-        completed_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+        completed_at=datetime.now(UTC) - timedelta(minutes=5),
         last_event_at=None,
         result_success=False,
         result_message=None,
@@ -1664,7 +1661,7 @@ async def test_get_job_clears_stale_ghost_error_for_live_redis_job(
         ) -> object:
             del include_tasks, max_include_tasks
             return SimpleNamespace(
-                updated_at=datetime.now(timezone.utc).isoformat(),
+                updated_at=datetime.now(UTC).isoformat(),
                 completed_at=None,
                 started_at=None,
                 created_at=created_at.isoformat(),
@@ -1724,7 +1721,7 @@ async def test_get_job_reclassifies_fully_missing_active_rows(
 ) -> None:
     import ultima_scraper_db_archive.global_db as gdb
 
-    created_at = datetime.now(timezone.utc) - timedelta(seconds=45)
+    created_at = datetime.now(UTC) - timedelta(seconds=45)
     db_job = SimpleNamespace(
         job_id="job-ghost-detail-missing",
         job_type="MPS Profile Scrape",
@@ -1926,7 +1923,7 @@ async def test_list_jobs_uses_committed_ledger_status_over_stale_redis(monkeypat
     import ultima_scraper_db_archive.global_db as gdb
 
     jid = 'job-deleting-list'
-    created = datetime.now(timezone.utc)
+    created = datetime.now(UTC)
     config = {'job_id': jid, 'name': 'Deleting job', 'created_by': 'test',
               'metadata': {'execution_engine': 'ledger'}, 'schedule': None, 'task_ids': []}
     row = SimpleNamespace(job_id=jid, job_type='mass_profile_scrape', site='onlyfans',
@@ -1952,7 +1949,7 @@ async def test_list_jobs_filters_by_type_and_returns_available_types(monkeypatch
     import ultima_scraper_db_archive.global_db as gdb
 
     jid = 'job-mps-1'
-    created = datetime.now(timezone.utc)
+    created = datetime.now(UTC)
     config = {'job_id': jid, 'name': 'MPS job', 'created_by': 'admin',
               'metadata': {'execution_engine': 'ledger'}, 'schedule': None, 'task_ids': []}
     row = SimpleNamespace(job_id=jid, job_type='mass_profile_scrape', site='onlyfans',

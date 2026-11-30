@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import argparse
-from io import StringIO
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
 import tracemalloc
+from io import StringIO
+from pathlib import Path
 
 import pytest
 

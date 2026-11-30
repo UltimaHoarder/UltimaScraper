@@ -7,7 +7,6 @@ import time
 import pytest
 from test_execution_ledger import ledger, ledger_engine, submit, task  # noqa: F401
 from test_mps_manifest import postgres_engine  # noqa: F401
-
 from ultima_scraper_backend.job_system import run_turnstile
 
 

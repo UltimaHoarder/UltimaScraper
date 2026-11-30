@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import math
-import pytest
 from ultima_scraper_backend.api.routes.mps import (
-    calculate_adaptive_batch_size,
     _build_batch_plan,
+    calculate_adaptive_batch_size,
 )
 
 

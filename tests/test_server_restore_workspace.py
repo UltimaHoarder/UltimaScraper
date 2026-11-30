@@ -8,15 +8,19 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
-
 from ultima_scraper_backend.services import archive_write_guard as guard
-from ultima_scraper_backend.services import server_restore_workspace as workspace
 from ultima_scraper_backend.services import server_restore_files as restore_files
-from ultima_scraper_backend.services.server_restore_files import apply_plan, fingerprint, make_plan, scan
+from ultima_scraper_backend.services import server_restore_workspace as workspace
+from ultima_scraper_backend.services.server_restore_files import (
+    apply_plan,
+    fingerprint,
+    make_plan,
+    scan,
+)
 
 
 @pytest.fixture
@@ -295,7 +299,13 @@ def test_reservation_intent_blocks_new_writers_while_current_writer_drains(archi
 @pytest.mark.asyncio
 @pytest.mark.parametrize("task_type", ["scrape", "download"])
 async def test_task_handler_holds_writer_lease_through_execution(archive, monkeypatch, task_type):
-    from ultima_scraper_backend.job_system.models import Job, Task, TaskRegistry, TaskResult, TaskType
+    from ultima_scraper_backend.job_system.models import (
+        Job,
+        Task,
+        TaskRegistry,
+        TaskResult,
+        TaskType,
+    )
     _, _, _, _, inventory = archive
     roots = [item["path"] for item in inventory["roots"]]
     config = SimpleNamespace(settings=SimpleNamespace(download_setup=SimpleNamespace(drives=[SimpleNamespace(directories=roots)])))

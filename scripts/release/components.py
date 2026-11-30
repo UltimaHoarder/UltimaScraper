@@ -18,8 +18,9 @@ import argparse
 import json
 import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
-from typing import NoReturn, Sequence
+from typing import NoReturn
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 LOCK_FILE = ROOT_DIR / "release" / "components.lock.json"

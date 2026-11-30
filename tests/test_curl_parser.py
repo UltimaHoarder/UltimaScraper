@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from ultima_scraper_backend.api.routes import curl_parser as curl_parser_module
 from ultima_scraper_backend.api.routes.curl_parser import (
     CURL_INPUT_ERROR,
@@ -45,7 +44,7 @@ class _FakeImportSession:
 
     def refresh(self, obj: object) -> None:
         if getattr(obj, "id", None) is None:
-            setattr(obj, "id", getattr(obj, "user_id", None))
+            obj.id = getattr(obj, "user_id", None)
 
     def close(self) -> None:
         return None

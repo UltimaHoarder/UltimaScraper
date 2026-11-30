@@ -5,7 +5,6 @@ from contextlib import aclosing
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_api.managers.scrape_manager import ScrapeManager
 
 
@@ -106,6 +105,7 @@ async def test_stream_delivers_before_input_is_exhausted(monkeypatch):
 
 def test_onlyfans_page_urls_are_lazy_at_large_archive_sizes():
     import tracemalloc
+
     from ultima_scraper_api.apis.onlyfans.urls import APIRoutes
 
     endpoints = APIRoutes()
@@ -182,8 +182,8 @@ def _post(identifier, **extra):
 async def test_posts_stream_does_not_retain_models_or_linked_authors(
     onlyfans_user, monkeypatch
 ):
-    import weakref
     import gc
+    import weakref
 
     refs = weakref.WeakSet()
     user = onlyfans_user
@@ -332,8 +332,8 @@ async def test_scrape_batches_persist_before_next_admission_and_bound_errors(
     onlyfans_user, monkeypatch
 ):
     from ultima_scraper_api import ContentType
-    from ultima_scraper_backend.job_system.handlers.scrape import content as handler
     from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
+    from ultima_scraper_backend.job_system.handlers.scrape import content as handler
 
     user = onlyfans_user
     admitted = saved = 0

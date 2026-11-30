@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from pathlib import Path
 import signal
+from pathlib import Path
 from types import SimpleNamespace
+
 import legacy_redis_runtime as legacy
 
 
@@ -59,8 +60,8 @@ async def run(action: str) -> None:
                 count += 1
             output.write_text(json.dumps({"completed": count}))
         elif action == "materializer":
-            from ultima_scraper_backend.job_system import materializer as mps
             from ultima_scraper_backend.job_system import durable as mps_durable
+            from ultima_scraper_backend.job_system import materializer as mps
 
             if os.environ.get("MPS_FIXTURE_PAUSE_AFTER_COMMIT") == "1":
 

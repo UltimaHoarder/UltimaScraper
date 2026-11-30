@@ -4,30 +4,32 @@ import asyncio
 import copy
 import json
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
+import test_normal_durable_inputs as inputs
 from sqlalchemy import insert, select, text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
-
-import test_normal_durable_inputs as inputs
-from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.api.routes import job_central_store
+from ultima_scraper_backend.api.routes import job_central_store, jobs
 from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteCommand,
     DatabaseWriteOperation,
 )
-from ultima_scraper_backend.job_system import JobManager, JobStorage, TaskResult
-from ultima_scraper_backend.job_system import retention
+from ultima_scraper_backend.job_system import (
+    JobManager,
+    JobStorage,
+    TaskResult,
+    retention,
+)
 from ultima_scraper_backend.job_system.models import JobState, TaskState
 from ultima_scraper_backend.job_system.storage import _task_to_central_row
 from ultima_scraper_db_archive import global_db
-import legacy_redis_runtime as legacy
 
 postgres_engine = inputs.postgres_engine
 database = inputs.database
@@ -39,7 +41,7 @@ async def seed(redis_manager, *, count=5):
     job = inputs.fixture_job(count, width=30)
     inputs.persist(job)
     job.state = JobState.COMPLETED
-    job.completed_at = datetime.now(timezone.utc).isoformat()
+    job.completed_at = datetime.now(UTC).isoformat()
     for task in job.tasks:
         task.state = TaskState.COMPLETED
         task.result = TaskResult(success=True, output={"evidence": task.task_id})
@@ -62,7 +64,7 @@ def command(job, **overrides):
         payload=payload,
         site=None,
         producer_id="fixture",
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
 

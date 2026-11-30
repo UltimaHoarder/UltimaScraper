@@ -3,7 +3,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api import app as app_module
 from ultima_scraper_backend.api.routes import admin
 from ultima_scraper_backend.config import ExecutionMode, ProcessRole

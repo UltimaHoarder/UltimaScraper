@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
-
 from ultima_webui_server import Settings, create_app
 from ultima_webui_server.installer.probe import probe
 from ultima_webui_server.installer.render import (
@@ -289,7 +288,10 @@ async def test_docker_setup_recognises_distribution_families(os_release: str, fa
 
 
 async def test_docker_setup_refuses_unknown_distributions_with_instructions() -> None:
-    from ultima_webui_server.installer.docker_setup import DockerSetupFailed, install_docker
+    from ultima_webui_server.installer.docker_setup import (
+        DockerSetupFailed,
+        install_docker,
+    )
 
     async def ignore(_line: str) -> None:
         return None
@@ -581,7 +583,12 @@ def test_detect_and_check_service_with_faked_local_target(
 async def test_local_install_without_ssh_fields_and_worker_cluster_match_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ultima_webui_server.clusters import ClusterOut, ClustersOut, Identity, MemberOut
+    from ultima_webui_server.clusters import (
+        ClusterOut,
+        ClustersOut,
+        Identity,
+        MemberOut,
+    )
     from ultima_webui_server.installer import probe as probe_mod
     from ultima_webui_server.installer import runner as runner_mod
 
@@ -865,7 +872,12 @@ async def test_store_only_install_reports_how_other_hosts_connect(
 async def test_a_failed_worker_cluster_check_keeps_the_deployment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ultima_webui_server.clusters import ClusterOut, ClustersOut, Identity, MemberOut
+    from ultima_webui_server.clusters import (
+        ClusterOut,
+        ClustersOut,
+        Identity,
+        MemberOut,
+    )
     from ultima_webui_server.installer import runner as runner_mod
 
     exec_prefix = (

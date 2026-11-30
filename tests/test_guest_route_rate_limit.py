@@ -9,7 +9,9 @@ from aiohttp import ClientResponseError, RequestInfo
 from multidict import CIMultiDict, CIMultiDictProxy
 from ultima_scraper_api.managers import session_manager as sm
 from ultima_scraper_api.managers.session_manager import AuthedSession
-from ultima_scraper_backend.job_system.guest_sessions import configure_guest_route_rate_limit
+from ultima_scraper_backend.job_system.guest_sessions import (
+    configure_guest_route_rate_limit,
+)
 from yarl import URL
 
 

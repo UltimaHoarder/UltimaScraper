@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 from ultima_scraper_backend.config import Network
 from ultima_scraper_backend.job_system import guest_sessions
-from ultima_scraper_backend.job_system.guest_sessions import configure_guest_session_pool
+from ultima_scraper_backend.job_system.guest_sessions import (
+    configure_guest_session_pool,
+)
 
 
 def proxies(*connections):

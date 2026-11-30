@@ -4,18 +4,20 @@ sign-in fields, curl import, worker login, site lists and downloads."""
 from __future__ import annotations
 
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_backend import sites
 from ultima_scraper_backend.api.routes import curl_parser
 from ultima_scraper_backend.config import Sites, UltimaScraperCollectionConfig
 from ultima_scraper_backend.job_system import download_manager as download_module
-from ultima_scraper_backend.job_system.download_manager import DownloadItem, DownloadManager
+from ultima_scraper_backend.job_system.download_manager import (
+    DownloadItem,
+    DownloadManager,
+)
 from ultima_scraper_backend.job_system.metadata_models import MediaMetadata
 from ultima_scraper_backend.usapi_initializer import (
     USAPIInitializer,
@@ -23,7 +25,7 @@ from ultima_scraper_backend.usapi_initializer import (
     site_auth_json,
 )
 
-CREATED = datetime(2026, 11, 18, tzinfo=timezone.utc)
+CREATED = datetime(2026, 11, 18, tzinfo=UTC)
 ROW = SimpleNamespace(
     user_id=42,
     username="me",
@@ -420,7 +422,9 @@ async def test_tracks_with_their_own_keys_decrypt_with_one_key_string(tmp_path):
         MediaFormatter,
         mp4decrypt_key_arguments,
     )
-    from ultima_scraper_backend.job_system.handlers.download.handler import _decrypt_and_merge
+    from ultima_scraper_backend.job_system.handlers.download.handler import (
+        _decrypt_and_merge,
+    )
 
     keys = {
         "video": ("a1b2c3d4e5f60718293a4b5c6d7e8f90", "0123456789abcdef0123456789abcdef"),
@@ -464,7 +468,9 @@ async def test_tracks_with_their_own_keys_decrypt_with_one_key_string(tmp_path):
 @pytest.mark.asyncio
 async def test_streams_a_site_decrypts_itself_skip_the_one_pass_ffmpeg_decrypt(tmp_path):
     """Fastevo's cbcs tracks go to its own decrypt (Shaka), even with one key."""
-    from ultima_scraper_backend.job_system.handlers.download.handler import _decrypt_and_merge
+    from ultima_scraper_backend.job_system.handlers.download.handler import (
+        _decrypt_and_merge,
+    )
 
     class Formatter:
         async def run_process(self, args):

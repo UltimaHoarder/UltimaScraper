@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 from pydantic import ValidationError
-
+from ultima_scraper_api.job_events import create_download_progress_event
 from ultima_scraper_backend.job_system.events import (
     APICommandEvent,
     JobProgressEvent,
@@ -14,7 +14,6 @@ from ultima_scraper_backend.job_system.events import (
     TaskProgressEvent,
     TaskStatusEvent,
 )
-from ultima_scraper_api.job_events import create_download_progress_event
 
 
 class TestEventModels:

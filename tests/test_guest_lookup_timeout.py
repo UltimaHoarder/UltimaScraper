@@ -1,6 +1,7 @@
 """Guest lookup timeout is a first-class setting across network and proxies."""
 
 from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 from ultima_scraper_backend.config import Network, Proxy
@@ -100,10 +101,10 @@ def test_guest_lookup_timeout_settings_update_and_persistence():
 @pytest.mark.asyncio
 async def test_proxy_edit_route_guest_lookup_timeout():
     from ultima_scraper_backend.api.routes.proxies import (
-        ProxyUpdateRequest,
         BulkProxyEditRequest,
-        update_proxy,
+        ProxyUpdateRequest,
         bulk_edit_proxies,
+        update_proxy,
     )
     from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 

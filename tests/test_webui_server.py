@@ -14,7 +14,6 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-
 from ultima_webui_server import Settings, create_app
 
 BACKEND_TOKEN = "backend-secret-token"
@@ -697,7 +696,6 @@ def test_a_connected_backend_missing_from_the_list_shows_as_unreachable() -> Non
 
 async def test_overviews_ask_the_next_member_and_are_kept_briefly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import HTTPException
-
     from ultima_webui_server import clusters as clusters_mod
 
     client = _signed_in(_app(tmp_path))

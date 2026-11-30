@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
-
 from ultima_scraper_backend.api.routes import jobs as jobs_module
 
 

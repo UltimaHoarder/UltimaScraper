@@ -1,6 +1,6 @@
 """Cached list delivery, bounded card reads, and post-response refresh scheduling."""
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,12 +8,12 @@ import pytest
 from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from ultima_scraper_backend.api.routes import favourites, users, websocket_topics
 from ultima_scraper_backend.services import profile_refresh
-from ultima_scraper_backend.api.routes import users, favourites, websocket_topics
 
 
 def test_only_stale_qualified_users_are_scheduled_after_response(monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     background = BackgroundTasks()
     rows = [
         {'site': 'OnlyFans', 'user_id': 1, 'last_checked_at': None},
@@ -109,8 +109,8 @@ def test_profile_hints_route_to_profile_subscribers():
 
 
 async def test_worker_job_identity_is_stable_for_a_profile_version_and_isolated_by_site():
-    from ultima_scraper_backend.manager import BackendManager
     from ultima_scraper_backend.job_system.models import TaskState
+    from ultima_scraper_backend.manager import BackendManager
     manager = BackendManager.__new__(BackendManager)
     async def prepared(job, **kwargs): return job
     prepare = AsyncMock(side_effect=prepared)

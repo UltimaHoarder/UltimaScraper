@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiohttp import ClientConnectionError, ClientPayloadError
-
 from ultima_scraper_api.apis.onlyfans.classes import only_drm
 
 
@@ -72,8 +71,13 @@ def test_cancellation_releases_response_without_retry():
 
 
 def test_download_exception_reaches_evidence_without_signed_url(tmp_path):
-    from ultima_scraper_backend.job_system.download_manager import DownloadItem, DownloadManager
-    from ultima_scraper_backend.job_system.handlers.download.handler import _process_download_result
+    from ultima_scraper_backend.job_system.download_manager import (
+        DownloadItem,
+        DownloadManager,
+    )
+    from ultima_scraper_backend.job_system.handlers.download.handler import (
+        _process_download_result,
+    )
 
     item = DownloadItem(
         url="https://example.test/video.mpd?Signature=secret",

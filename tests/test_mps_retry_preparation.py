@@ -5,9 +5,8 @@ import tracemalloc
 from contextlib import contextmanager
 
 import pytest
-from sqlalchemy import event, text
-
 import test_mps_graph_retry as fixtures
+from sqlalchemy import event, text
 from ultima_scraper_backend.job_system import Job, Task, TaskType
 
 postgres_engine = fixtures.postgres_engine

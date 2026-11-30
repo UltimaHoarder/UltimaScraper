@@ -8,7 +8,10 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import QueuePool
 from ultima_scraper_db_archive import pool_watch
-from ultima_scraper_db_archive.pool_watch import install_pool_watch, watch_threshold_seconds
+from ultima_scraper_db_archive.pool_watch import (
+    install_pool_watch,
+    watch_threshold_seconds,
+)
 
 
 @pytest.fixture

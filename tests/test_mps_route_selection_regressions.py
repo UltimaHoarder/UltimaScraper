@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from ultima_scraper_api import ContentType
-
 from ultima_scraper_backend.api.routes.jobs import _build_task_from_payload
 from ultima_scraper_backend.api.routes.mps import _build_mps_task_payloads
 from ultima_scraper_backend.job_system import mps_tasks
@@ -133,7 +132,6 @@ async def test_handler_substitutes_once_and_counts_distinct_misses(monkeypatch, 
         lookups[authed.proxy_url] += 1
         if retry_reserve and authed.proxy_url == reserve and lookups[reserve] == 1:
             raise TimeoutError()
-        return None
     mark_invalid = AsyncMock()
     monkeypatch.setattr(handler, "_resolve_guest_auth", auth)
     monkeypatch.setattr(handler, "_resolve_scrape_user", lookup)
@@ -174,7 +172,6 @@ async def test_handler_retries_a_429_on_another_session_of_the_same_route(monkey
     async def lookup(authed, **kwargs):
         if authed.session == 0:  # the first visitor session's window is spent
             raise UserLookupError(429)
-        return None
 
     mark_invalid = AsyncMock()
     monkeypatch.setattr(handler, "_resolve_guest_auth", auth)

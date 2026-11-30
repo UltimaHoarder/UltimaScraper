@@ -8,10 +8,9 @@ from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 
 import pytest
+import test_mps_manifest as fixtures
 from sqlalchemy import create_engine, text
 from sqlmodel import Session
-
-import test_mps_manifest as fixtures
 from test_profile_index_retirement import _migrate, archive_url
 from ultima_scraper_backend.database import history_compaction as hc
 

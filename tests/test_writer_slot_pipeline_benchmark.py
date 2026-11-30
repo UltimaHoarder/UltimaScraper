@@ -32,7 +32,7 @@ from ultima_scraper_backend.job_system.models import (
     TaskState,
     TaskType,
 )
-from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 from ultima_scraper_db_archive import global_db
 from ultima_scraper_db_archive.execution_models import EXECUTION_MODELS
 
@@ -212,7 +212,7 @@ async def test_writer_slot_pipeline(
                                 "is_performer": True,
                             }
                         }
-                    timed = _TimedDatabaseWrites(fenced)
+                    timed = TimedDatabaseWrites(fenced)
                     await timed.submit(operation, payload, site="onlyfans")
                     queue.append(timed.queue_ms)
                     item.state = TaskState.COMPLETED

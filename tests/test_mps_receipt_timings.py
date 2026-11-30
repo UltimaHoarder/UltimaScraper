@@ -12,7 +12,7 @@ from test_ledger_writer_batch_fences import command, owned_batch
 from ultima_scraper_backend.database.write_queue import WRITE_TIMING_KEY
 from ultima_scraper_backend.database.write_receipts import receipt_batch
 from ultima_scraper_backend.job_system.storage import JobStorage
-from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 
 __all__ = ["ledger", "ledger_engine", "postgres_engine", "redis_manager"]
 
@@ -65,7 +65,7 @@ async def test_legacy_timings_do_not_dilute_receipt_phase_means(redis_manager):
                 receipt_read_ms=3,
                 write_fence_ms=4,
             )
-        timed = _TimedDatabaseWrites(
+        timed = TimedDatabaseWrites(
             SimpleNamespace(
                 enqueue=AsyncMock(return_value=("command", {})),
                 wait_for_result=AsyncMock(

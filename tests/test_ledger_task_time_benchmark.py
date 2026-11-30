@@ -40,7 +40,7 @@ async def test_task_path_benchmark(
     # Keep one-time worker/guard imports outside both measured paths.
     from ultima_scraper_backend.services import archive_write_guard  # noqa: F401
     from ultima_scraper_backend.workers.worker_pool import (
-        _TimedDatabaseWrites,  # noqa: F401
+        TimedDatabaseWrites,  # noqa: F401
     )
 
     runtime = ledger_runtime

@@ -537,7 +537,7 @@ async def test_runtime_telemetry_tracks_largest_per_worker_completion_gap(
 @pytest.mark.asyncio
 async def test_timed_database_writes_leaves_receipt_without_timing_unmeasured() -> None:
     from ultima_scraper_backend.database.write_queue import WRITE_TIMING_KEY
-    from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+    from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 
     delegate = SimpleNamespace(
         enqueue=AsyncMock(return_value=("write-1", {})),
@@ -552,7 +552,7 @@ async def test_timed_database_writes_leaves_receipt_without_timing_unmeasured() 
             }
         ),
     )
-    timed = _TimedDatabaseWrites(delegate)
+    timed = TimedDatabaseWrites(delegate)
 
     assert await timed.submit("upsert_user", {"id": 1}) == {"synced": True}
     assert timed.timed_submit_count == 1
@@ -567,7 +567,7 @@ async def test_timed_database_writes_leaves_receipt_without_timing_unmeasured() 
 @pytest.mark.asyncio
 async def test_timed_database_writes_splits_complete_writer_timing() -> None:
     from ultima_scraper_backend.database.write_queue import WRITE_TIMING_KEY
-    from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+    from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 
     now_ms = time.time() * 1000.0
     delegate = SimpleNamespace(
@@ -633,7 +633,7 @@ async def test_timed_database_writes_splits_complete_writer_timing() -> None:
             }
         ),
     )
-    timed = _TimedDatabaseWrites(delegate)
+    timed = TimedDatabaseWrites(delegate)
 
     result = await timed.submit("upsert_user", {"id": 1}, timeout_seconds=5.0)
 

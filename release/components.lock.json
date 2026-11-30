@@ -3,7 +3,7 @@
   "components": {
     "usr_backend": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperBackend.git",
-      "commit": "44c8b7c536674391f341c320962a8eb334f810ff"
+      "commit": "7323a69b72cb038bbc0bd1e2c304d4f0b81d36d3"
     },
     "usdb": {
       "repository": "https://github.com/DATAHOARDERS/UltimaScraperDB.git",

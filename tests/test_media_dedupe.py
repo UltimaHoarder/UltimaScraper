@@ -15,6 +15,9 @@ from ultima_scraper_backend.job_system.media_dedupe import (
     ScanCancelled,
     iter_duplicate_groups,
     link_into_place,
+    list_mounts,
+    mount_of,
+    normalise_ignored,
     observe,
     plan_group,
     process_groups,
@@ -211,6 +214,73 @@ def test_groups_are_read_a_batch_at_a_time_in_id_order() -> None:
     assert seen == [(0, 2), (5, 2), (13, 2)]
 
 
+def test_copies_under_an_ignored_mount_are_never_read_or_linked(tmp_path: Path) -> None:
+    post = _write(tmp_path / "keep/Posts/a.jpg", b"same")
+    story = _write(tmp_path / "skip/Stories/a.jpg", b"same")
+    hashes = HashCache()
+    looked_at: list[str] = []
+
+    def stat(path: str):
+        looked_at.append(path)
+        return observe(path)
+
+    result, pairs = plan_group(1, [post, story], hashes=hashes, stat=stat, ignored=(str(tmp_path / "skip"),))
+    report = process_groups([(1, [post, story])], apply=True, hashes=hashes, ignored=(str(tmp_path / "skip"),))
+
+    assert {item.path: item.state for item in result.files} == {post: "keep", story: "ignored"}
+    assert pairs == [] and looked_at == [post] and hashes.bytes_read == 0
+    assert report.linked == 0 and report.files["ignored"] == 1
+    assert os.stat(post).st_ino != os.stat(story).st_ino
+
+
+def test_an_ignored_mount_does_not_ignore_a_sibling_with_the_same_prefix(tmp_path: Path) -> None:
+    post = _write(tmp_path / "media/a.jpg", b"same")
+    story = _write(tmp_path / "media2/a.jpg", b"same")
+
+    result, pairs = plan_group(1, [post, story], hashes=HashCache(), ignored=(str(tmp_path / "media"),))
+
+    assert {item.path: item.state for item in result.files} == {post: "ignored", story: "keep"}
+    assert pairs == []
+
+
+def test_ignored_paths_are_tidied_and_never_everything() -> None:
+    assert normalise_ignored(["/mnt/media/", " /mnt/media", "/", "relative/dir", "", "/mnt/a/../b"]) == (
+        "/mnt/b",
+        "/mnt/media",
+    )
+
+
+def test_mounts_are_read_from_mountinfo_without_system_filesystems(tmp_path: Path) -> None:
+    info = tmp_path / "mountinfo"
+    info.write_text(
+        "24 29 0:23 / /proc rw - proc proc rw\n"
+        "29 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw\n"
+        "40 29 0:50 / /mnt/media rw - nfs4 nas:/mnt/pool/media rw\n"
+        "41 29 0:51 / /mnt/My\\040Drive rw - ext4 /dev/sdb1 rw\n"
+        "42 29 0:52 / /tmp rw - tmpfs tmpfs rw\n"
+        "43 29 7:1 / /var/lib/snapd/snap/core/1 ro - squashfs /dev/loop1 ro\n"
+    )
+
+    mounts = list_mounts(str(info))
+
+    assert [(m.path, m.fstype) for m in mounts] == [("/", "ext4"), ("/mnt/My Drive", "ext4"), ("/mnt/media", "nfs4")]
+    assert mounts[2].source == "nas:/mnt/pool/media"
+    points = [m.path for m in mounts]
+    assert mount_of("/mnt/media/x/a.jpg", points) == "/mnt/media"
+    assert mount_of("/mnt/media2/a.jpg", points) == "/"
+
+
+def test_a_scan_reports_space_per_mount(tmp_path: Path) -> None:
+    post = _write(tmp_path / "Posts/a.jpg", b"x" * 10)
+    story = _write(tmp_path / "Stories/a.jpg", b"x" * 10)
+
+    report = process_groups(
+        [(1, [post, story, "/elsewhere/a.jpg"])], apply=False, hashes=HashCache(), mount_points=("/", str(tmp_path))
+    ).as_dict()
+
+    assert report["mounts"] == {str(tmp_path): {"files": 2, "reclaimable_bytes": 10}}
+
+
 async def test_the_routes_scan_then_link_the_chosen_media(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -253,6 +323,11 @@ async def test_the_routes_scan_then_link_the_chosen_media(
         assert (await client.post("/dedupe/apply", json={"media_ids": [2]})).status_code == 202
         await settle()
         status = (await client.get("/dedupe/status")).json()
+        ignore = await client.put("/dedupe/ignored-mounts", json={"paths": [str(tmp_path / "Stories") + "/", "x"]})
+        mounts = (await client.get("/dedupe/mounts")).json()
+        assert (await client.post("/dedupe/scan")).json() == {"started": True}
+        await settle()
+        ignored_scan = (await client.get("/dedupe/scan")).json()
 
     assert scan["running"] is False
     assert scan["result"]["bytes"]["linkable"] == 3 + 6
@@ -261,3 +336,8 @@ async def test_the_routes_scan_then_link_the_chosen_media(
     assert status["result"]["freed_bytes"] == 6
     assert os.stat(two[0]).st_ino == os.stat(two[1]).st_ino
     assert os.stat(one[0]).st_ino != os.stat(one[1]).st_ino
+    assert ignore.json() == {"ignored": [str(tmp_path / "Stories")]}
+    assert mounts["ignored"] == [str(tmp_path / "Stories")]
+    assert ignored_scan["ignored_mounts"] == [str(tmp_path / "Stories")]
+    assert ignored_scan["result"]["files"]["ignored"] == 2
+    assert "linkable" not in ignored_scan["result"]["files"]

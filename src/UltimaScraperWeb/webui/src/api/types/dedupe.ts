@@ -7,7 +7,8 @@ export type DedupeFileState =
   | 'other_filesystem'
   | 'differs'
   | 'missing'
-  | 'recent';
+  | 'recent'
+  | 'ignored';
 
 export interface DedupeGroupFile {
   path: string;
@@ -32,6 +33,8 @@ export interface DedupeReport {
   freed_bytes: number;
   failed: Array<{ path: string; reason: string }>;
   failed_count: number;
+  /** Per mount point: copies seen there and the space hardlinking frees there. */
+  mounts?: Record<string, { files: number; reclaimable_bytes: number }>;
   top_groups: DedupeGroup[];
 }
 
@@ -53,6 +56,22 @@ export interface DedupeState {
   partial?: DedupeReport;
   /** A run over chosen media: how many were chosen (null for every duplicate). */
   media_ids?: number | null;
+  /** The mounts or folders this pass left alone. */
+  ignored_mounts?: string[];
+}
+
+/** A filesystem the backend sees. */
+export interface DedupeMount {
+  path: string;
+  fstype: string;
+  source: string;
+  ignored: boolean;
+}
+
+export interface DedupeMounts {
+  mounts: DedupeMount[];
+  /** Ignored mounts or folders, which may include folders that are not mount points. */
+  ignored: string[];
 }
 
 export type DedupeCommand = 'pause' | 'resume' | 'cancel';

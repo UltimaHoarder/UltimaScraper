@@ -174,7 +174,54 @@
 .dedupe-file--other_filesystem .dedupe-file__state,
 .dedupe-file--differs .dedupe-file__state { color: var(--color-warning); }
 
+.dedupe-mounts {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-primary);
+}
+
+.dedupe-mounts > summary {
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+
+.dedupe-mounts[open] > summary { margin-bottom: 4px; }
+
+.dedupe-mount-list {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-border-primary);
+  border: 1px solid var(--color-border-primary);
+}
+
+.dedupe-mount {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  background: var(--color-bg-secondary);
+  font-size: 12px;
+}
+
+.dedupe-mount.is-ignored { background: var(--color-bg-hover); }
+.dedupe-mount.is-ignored .dedupe-mount__path { text-decoration: line-through; color: var(--color-text-tertiary); }
+.dedupe-mount label { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.dedupe-mount__path { color: var(--color-text-primary); font: 12px var(--font-mono); }
+.dedupe-mount__meta,
+.dedupe-mount__usage { min-width: 0; color: var(--color-text-tertiary); font-size: 11px; overflow-wrap: anywhere; }
+
+.dedupe-mount-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.dedupe-mount-add input { flex: 1 1 220px; min-width: 0; }
+
 @media (max-width: 700px) {
+  .dedupe-mount { grid-template-columns: minmax(0, 1fr); }
   .dedupe-file { grid-template-columns: minmax(0, 1fr); }
   .dedupe-file__reason { grid-column: 1; }
   .dedupe-progress__actions { margin-left: 0; }

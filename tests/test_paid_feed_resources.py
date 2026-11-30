@@ -435,7 +435,7 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
     monkeypatch.setattr(streaming, "MediaSelectionStore", Store)
     monkeypatch.setattr(streaming, "DownloadManager", Manager)
     monkeypatch.setattr(streaming, "select_user_destination", destination)
-    monkeypatch.setattr(handler, "_resolve_proxy_url", lambda *args: None)
+    monkeypatch.setattr(handler, "resolve_proxy_url", lambda *args: None)
     monkeypatch.setattr(handler, "_download_content_batch", batch)
     task = SimpleNamespace(
         task_id="download",

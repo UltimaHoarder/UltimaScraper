@@ -332,7 +332,7 @@ async def test_download_lookup_does_not_retain_profile(
         return TaskResult(success=True)
 
     monkeypatch.setattr(downloads, "ensure_config", lambda _: SimpleNamespace())
-    monkeypatch.setattr(downloads, "_load_db_user", load_user)
+    monkeypatch.setattr(downloads, "load_db_user", load_user)
     monkeypatch.setattr(streaming, "download_selected_media", download)
     if failed:
         with pytest.raises(RuntimeError, match="fixture download failed"):

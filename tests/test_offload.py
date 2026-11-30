@@ -505,7 +505,7 @@ async def test_profile_media_go_to_the_owner_from_a_backend_without_drives(monke
     profile = SimpleNamespace(id=4, avatar_url="https://public.example/files/a/ab/abc/abcdef/avatar.jpg", header_url=None)
     db_manager = SimpleNamespace(get_content=lambda **kwargs: [profile])
     monkeypatch.setattr(handler, "DownloadManager", Manager)
-    monkeypatch.setattr(handler, "_resolve_proxy_url", lambda authed, db_manager: None)
+    monkeypatch.setattr(handler, "resolve_proxy_url", lambda authed, db_manager: None)
     task = SimpleNamespace(user_id=7, site_name="onlyfans", payload=None, task_id="task-1")
     user = SimpleNamespace(get_usernames=lambda: ["tester"])
 

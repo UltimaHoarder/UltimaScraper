@@ -142,7 +142,7 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
         "prepare_download_selection",
         AsyncMock(return_value={"selection_id": "source"}),
     )
-    monkeypatch.setattr(handler, "_resolve_proxy_url", lambda *args: None)
+    monkeypatch.setattr(handler, "resolve_proxy_url", lambda *args: None)
     monkeypatch.setattr(handler, "_download_content_batch", batch)
     monkeypatch.setattr(
         streaming,
@@ -381,7 +381,7 @@ async def test_a_download_shows_its_proxy_before_the_selection_is_prepared(monke
         assert [result.metrics["proxy_url"] for result in persisted] == [proxy]
         raise RuntimeError("stop after preparing")
 
-    monkeypatch.setattr(handler, "_resolve_proxy_url", lambda *args: proxy)
+    monkeypatch.setattr(handler, "resolve_proxy_url", lambda *args: proxy)
     monkeypatch.setattr(streaming, "prepare_download_selection", prepare)
     task = SimpleNamespace(
         task_id="task",

@@ -508,7 +508,7 @@ async def test_mps_site_bounds_endpoint(monkeypatch: pytest.MonkeyPatch) -> None
         AsyncMock(return_value=(42, 999_999)),
     )
 
-    response = await mps_module.get_site_bounds_endpoint("OnlyFans", backend_manager)
+    response = await mps_module.get_site_bounds_endpoint(site="OnlyFans", backend_manager=backend_manager)
 
     assert response.site == "OnlyFans"
     assert response.database_min_id == 42
@@ -519,7 +519,7 @@ async def test_mps_site_bounds_endpoint(monkeypatch: pytest.MonkeyPatch) -> None
         "_query_min_max",
         AsyncMock(return_value=(None, None)),
     )
-    empty_resp = await mps_module.get_site_bounds_endpoint("Fansly", backend_manager)
+    empty_resp = await mps_module.get_site_bounds_endpoint(site="Fansly", backend_manager=backend_manager)
     assert empty_resp.site == "Fansly"
     assert empty_resp.database_min_id is None
     assert empty_resp.database_max_id is None

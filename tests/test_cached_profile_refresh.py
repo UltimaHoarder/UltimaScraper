@@ -99,7 +99,7 @@ def test_favourites_queues_only_user_previews(monkeypatch):
     ]}
     monkeypatch.setattr(favourites.service, 'list_favourites', lambda *args: cached)
     background = BackgroundTasks()
-    assert favourites.list_favourites(background, search='', limit=50, cursor=None) is cached
+    assert favourites.list_favourites(background, search='', limit=50, cursor=None, advanced={}) is cached
     assert background.tasks[0].args == ([('onlyfans', 7)],)
 
 

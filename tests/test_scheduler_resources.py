@@ -20,7 +20,13 @@ def pool_config(monkeypatch):
         settings=SimpleNamespace(
             worker_pool=SimpleNamespace(max_claimed_jobs=10, sites=["onlyfans"]),
             backend=SimpleNamespace(execution_mode=ExecutionMode.LOCAL),
-            redis=SimpleNamespace(enabled=True, host="owned-fixture"),
+            redis=SimpleNamespace(
+                enabled=True,
+                host="owned-fixture",
+                to_usapi_redis=lambda: SimpleNamespace(
+                    enabled=True, host="owned-fixture"
+                ),
+            ),
             get_backend_id=lambda: "fixture",
         )
     )

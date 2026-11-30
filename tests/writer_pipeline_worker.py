@@ -22,7 +22,7 @@ from ultima_scraper_backend.job_system.ledger_runtime import (
     LedgerTaskStorage,
 )
 from ultima_scraper_backend.job_system.models import Task, TaskResult, TaskState
-from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 from ultima_scraper_db_archive import global_db
 
 
@@ -71,7 +71,7 @@ async def main(config_path):
             started = time.monotonic()
             storage = LedgerTaskStorage(ledger, owned, item, redis)
             fenced = FencedWriter(client, ledger, owned, storage)
-            timed = _TimedDatabaseWrites(fenced)
+            timed = TimedDatabaseWrites(fenced)
             await asyncio.sleep(0.7 + (item.user_id % 100) / 200)
             if item.user_id % 100 < 17:
                 operation = DatabaseWriteOperation.UPSERT_INVALID_USER

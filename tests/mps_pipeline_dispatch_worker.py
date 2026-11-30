@@ -30,7 +30,7 @@ from ultima_scraper_backend.job_system.ledger_runtime import (
 )
 from ultima_scraper_backend.job_system.lifecycle_batcher import LifecycleBatcher
 from ultima_scraper_backend.job_system.models import Task, TaskResult, TaskState
-from ultima_scraper_backend.workers.worker_pool import _TimedDatabaseWrites
+from ultima_scraper_backend.workers.worker_pool import TimedDatabaseWrites
 from ultima_scraper_db_archive import global_db
 
 
@@ -231,7 +231,7 @@ async def main(path):
             ledger, owned, item, redis, metrics=metrics, batcher=batcher
         )
         fenced = FencedWriter(client, ledger, owned, storage)
-        timed = _TimedDatabaseWrites(fenced)
+        timed = TimedDatabaseWrites(fenced)
         handler_started = time.monotonic()
         if capacity:
             # Deterministic delay distribution with 1.724 s mean, matching the

@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 from platformdirs import user_data_dir
-
 from ultima_scraper_backend.database.usr_factory import (
     APP_AUTHOR,
     APP_NAME,
@@ -55,10 +54,10 @@ def test_environment_override():
 
 def test_create_usr_database_manager_uses_xdg(monkeypatch: pytest.MonkeyPatch):
     """Test that create_usr_database_manager delegates to the Postgres factory."""
+    from ultima_scraper_backend.database.factory import DatabaseManagerFactory
     from ultima_scraper_backend.database.usr_factory import (
         create_usr_database_manager,
     )
-    from ultima_scraper_backend.database.factory import DatabaseManagerFactory
 
     with tempfile.TemporaryDirectory() as tmpdir:
         test_base = Path(tmpdir)

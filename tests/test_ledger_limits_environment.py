@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 from ultima_scraper_backend.job_system import ledger
-
 from ultima_scraper_core import environment
 
 SETTING_NAMES = (

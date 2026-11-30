@@ -25,9 +25,8 @@ def test_get_config_observes_canonical_revisions_instead_of_disk(
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from ultima_scraper_backend.api import dependencies
-
     from ultima_scraper_backend import config_settings_sync
+    from ultima_scraper_backend.api import dependencies
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://fixture.invalid/archive")
     monkeypatch.setenv("BACKEND_ID", "fixture-backend")

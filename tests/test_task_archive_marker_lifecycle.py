@@ -3,25 +3,22 @@
 import asyncio
 import json
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_normal_archive_generation as fixtures
+from sqlalchemy import text
 from ultima_scraper_backend.database.write_queue import (
-    DatabaseWriteResult,
     DatabaseWriteRejected,
+    DatabaseWriteResult,
     stable_command_id,
 )
 from ultima_scraper_backend.database.write_receipts import lookup, record_failure
-from ultima_scraper_backend.job_system import JobManager
-from ultima_scraper_backend.job_system import retention
+from ultima_scraper_backend.job_system import JobManager, retention
 from ultima_scraper_backend.job_system.models import JobState
-from functools import partial
-
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 database = fixtures.database
@@ -58,7 +55,7 @@ def writer_bridge(storage, job, *, poison_old_header=False):
                     False,
                     {},
                     "Failed after 8 attempts: no matching completion marker or live task index",
-                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(UTC).isoformat(),
                 ),
             )
         return await fixtures.execute(storage, item)
@@ -253,7 +250,7 @@ async def test_failed_stale_or_invalid_receipt_cannot_certify_empty_archive(
             success,
             payload,
             None if success else "Archive failed",
-            datetime.now(timezone.utc).isoformat(),
+            datetime.now(UTC).isoformat(),
         ),
     )
     with pytest.raises(DatabaseWriteRejected, match="no matching completion marker"):

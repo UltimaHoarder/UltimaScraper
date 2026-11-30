@@ -6,12 +6,11 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import legacy_redis_runtime as legacy
 import pytest
-
 import test_mps_graph_retry as retry_fixtures
 import test_mps_job_edits as fixtures
 from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.api.routes import mps_durable as mps_submission
 from ultima_scraper_backend.job_system import (
     JobManager,
@@ -20,8 +19,8 @@ from ultima_scraper_backend.job_system import (
     Task,
     TaskType,
 )
+from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.mps_attempt import lock_key
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

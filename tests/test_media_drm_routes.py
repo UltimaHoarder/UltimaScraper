@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
-
 from ultima_scraper_backend.api.routes import media as media_module
 
 
@@ -24,7 +23,7 @@ class _FakeSession:
     def __init__(self, media: object | None) -> None:
         self._media = media
 
-    def __enter__(self) -> "_FakeSession":
+    def __enter__(self) -> _FakeSession:
         return self
 
     def __exit__(self, *_: object) -> None:

@@ -84,7 +84,9 @@ def factory(state):
 
 
 def test_reclaims_only_empty_lockable_partitions():
-    from ultima_scraper_backend.database.outbox_retention import reclaim_empty_outbox_partitions
+    from ultima_scraper_backend.database.outbox_retention import (
+        reclaim_empty_outbox_partitions,
+    )
 
     state = {"leaves": [LEAF, BUSY, FULL, "not_a_job_partition"], "busy": {BUSY}, "rows": {FULL}, "truncated": []}
     assert reclaim_empty_outbox_partitions(mode="always", session_factory=factory(state)) == 1
@@ -92,7 +94,9 @@ def test_reclaims_only_empty_lockable_partitions():
 
 
 def test_paused_retention_reclaims_nothing():
-    from ultima_scraper_backend.database.outbox_retention import reclaim_empty_outbox_partitions
+    from ultima_scraper_backend.database.outbox_retention import (
+        reclaim_empty_outbox_partitions,
+    )
 
     state = {"leaves": [LEAF], "busy": set(), "rows": set(), "truncated": []}
     assert reclaim_empty_outbox_partitions(mode="paused", session_factory=factory(state)) == 0
@@ -119,10 +123,10 @@ def test_plugin_floor_is_the_slowest_enabled_reader():
 
 
 def test_retention_hours_come_from_settings(monkeypatch):
+    from contextlib import nullcontext
+
     from ultima_scraper_backend.database import outbox_retention
     from ultima_scraper_backend.job_system import resources
-
-    from contextlib import nullcontext
 
     session = SimpleNamespace(begin_nested=nullcontext)
     monkeypatch.setattr(resources, "_persisted_job_execution_setting", lambda name, db_session=None: 24)

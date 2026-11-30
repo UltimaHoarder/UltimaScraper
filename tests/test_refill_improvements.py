@@ -47,7 +47,6 @@ class FakeLedger:
     def archive_tick(self, *, diagnostics, outcome):
         self.archive_ticks += 1
         outcome[:] = ["idle"]
-        return None
 
     def relay(self, *, publish_many, outcome):
         outcome[:] = ["idle"]
@@ -187,8 +186,8 @@ def test_refill_reads_the_proxy_pool_only_when_it_changes(ledger):
         event.remove(engine, "before_cursor_execute", capture)
     # The cached snapshot equals the full snapshot apart from the pool's type.
     with ledger.session_factory() as session:
-        from ultima_scraper_db_archive.global_db import MPSPlanModel
         from sqlalchemy import func, select
+        from ultima_scraper_db_archive.global_db import MPSPlanModel
 
         source, digest = session.execute(
             select(MPSPlanModel, func.md5(MPSPlanModel.proxy_pool_json)).where(MPSPlanModel.job_id == "job-pool")

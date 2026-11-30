@@ -19,10 +19,10 @@ from test_execution_ledger import (  # noqa: F401 - native fixture dependencies
     submit,
     task,
 )
-from ultima_scraper_api import ContentType
 from test_execution_ledger import (
     ledger as ledger_fixture,
 )
+from ultima_scraper_api import ContentType
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteCommand,
     DatabaseWriteOperation,

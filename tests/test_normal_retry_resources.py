@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 import threading
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+import test_normal_job_sql_resources as sql_fixtures
+import ultima_scraper_db_archive as archive
 from fastapi import HTTPException
 from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, event, text
 from sqlalchemy.orm import registry
 from sqlmodel import Session
-
-import test_normal_job_sql_resources as sql_fixtures
-import ultima_scraper_db_archive as archive
-from ultima_scraper_backend.database import threads as database_threads
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.database import factory
+from ultima_scraper_backend.database import threads as database_threads
 from ultima_scraper_backend.job_system import Job, Task, TaskState, TaskType
 from ultima_scraper_backend.job_system.manager import JobManager
 from ultima_scraper_backend.job_system.models import TaskResult

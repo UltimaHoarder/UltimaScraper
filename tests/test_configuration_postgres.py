@@ -12,10 +12,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
+from ultima_scraper_backend import config_settings_sync
 from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 from ultima_scraper_db_archive.global_db import BackendInventoryModel, SettingsModel
-
-from ultima_scraper_backend import config_settings_sync
 
 
 def test_canonical_config_revisions_across_workers(monkeypatch, tmp_path):

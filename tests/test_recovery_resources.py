@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock
 
+import legacy_redis_runtime as legacy
 import pytest
-
 import test_database_write_queue as redis_fixtures
 from test_job_system import FakeRedisManager
 from ultima_scraper_backend.job_system import recovery_scripts
@@ -14,7 +14,6 @@ from ultima_scraper_backend.job_system.models import Task, TaskState, TaskType
 from ultima_scraper_backend.job_system.mps_state import DEFERRED_RETENTION_MEMBER
 from ultima_scraper_backend.job_system.routing import BackendRouter
 from ultima_scraper_backend.job_system.storage import JobStorage
-import legacy_redis_runtime as legacy
 
 # These exercise the Redis runtime; the SQL execution ledger holds no runs.
 pytestmark = pytest.mark.usefixtures("no_ledger_runs")

@@ -4,7 +4,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.helpers import thumbnails as thumbnail_module
 
 

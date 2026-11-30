@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_backend.job_system.manager import JobManager
 from ultima_scraper_backend.job_system.models import Job
 from ultima_scraper_backend.job_system.storage import JobStorage

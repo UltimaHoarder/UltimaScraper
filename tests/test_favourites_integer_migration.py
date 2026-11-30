@@ -1,7 +1,7 @@
 """Real, isolated PostgreSQL checks for the one-time UUID-to-integer revision."""
 import importlib
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -11,12 +11,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
-
-from scripts.favourites_fixture import assert_isolated, initialize, reset, seed
 from ultima_scraper_backend.api.dependencies import get_backend_instance
 from ultima_scraper_backend.api.routes import favourites
 from ultima_scraper_backend.services import favourites_service as service
 from ultima_scraper_db_archive import favourites_migration, global_db
+
+from scripts.favourites_fixture import assert_isolated, initialize, reset, seed
 
 revision = importlib.import_module(
     "ultima_scraper_db_archive.migrations.alembic.versions.d8f4b2a19c60_favourite_integer_ids_and_timestamps")
@@ -67,17 +67,17 @@ def test_existing_dates_order_audit_and_future_webui_defaults(old_archive):
         rows = conn.execute(text("SELECT * FROM management.favourites ORDER BY created_at,site,entity_type,entity_id")).mappings().all()
         assert [row["id"] for row in rows] == list(range(1, 11))
         assert (rows[0]['site'],rows[0]['entity_type'],rows[0]['entity_id']) == ('onlyfans','user',3)
-        assert rows[0]['created_at'] == datetime(2010,1,1,tzinfo=timezone.utc)
+        assert rows[0]['created_at'] == datetime(2010,1,1,tzinfo=UTC)
         assert [row['site'] for row in rows if row['entity_type']=='user' and row['entity_id']==2] == ['fansly','loyalfans','onlyfans']
         for row in rows:
             if row['entity_type']=='user' and row['entity_id']==1:
-                assert row['created_at'] == datetime(2024,6,15,5,0,0,123456,tzinfo=timezone.utc)
+                assert row['created_at'] == datetime(2024,6,15,5,0,0,123456,tzinfo=UTC)
                 assert row['created_at_source'] == 'user_downloaded_at'
             elif row['entity_type']!='user':
-                assert row['created_at'] == datetime(2021,1,1,tzinfo=timezone.utc)
+                assert row['created_at'] == datetime(2021,1,1,tzinfo=UTC)
                 assert row['created_at_source'] == 'legacy_favourite'
             elif row['entity_id']==2:
-                assert row['created_at'] == datetime(2020,1,1,tzinfo=timezone.utc)
+                assert row['created_at'] == datetime(2020,1,1,tzinfo=UTC)
                 assert row['created_at_source'] == 'added'
         assert conn.execute(text("SELECT count(*) FROM management.favourites_identity_audit")).scalar() == 10
         assert conn.execute(text("SELECT count(*) FROM management.favourites_identity_audit WHERE created_at IS DISTINCT FROM coalesce(source_downloaded_at,source_join_date,previous_created_at)")).scalar() == 0
@@ -91,13 +91,13 @@ def test_existing_dates_order_audit_and_future_webui_defaults(old_archive):
     app.include_router(favourites.router)
     app.dependency_overrides[get_backend_instance] = lambda: SimpleNamespace(redis=None)
     with TestClient(app) as client:
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         response = client.put('/favourites/onlyfans/user/4')
         assert response.status_code == 200
         added = response.json()
         assert type(added['favourite_id']) is int and added['favourite_id'] == 11
         assert added['created_at_source'] == 'added'
-        assert before <= datetime.fromisoformat(added['created_at']) <= datetime.now(timezone.utc)
+        assert before <= datetime.fromisoformat(added['created_at']) <= datetime.now(UTC)
         assert client.put('/favourites/onlyfans/user/4').json() == added
         states = client.post('/favourites/states',json={'keys':[{'site':'onlyfans','entity_type':'user','entity_id':4}]}).json()['states']
         assert states[0] == added
@@ -137,7 +137,8 @@ def test_empty_table_starts_at_one_and_old_cursors_are_rejected(old_archive):
         added = service.set_state(session,'onlyfans','user',1,True)
         assert added['favourite_id'] == 1
         assert added['created_at_source'] == 'added'
-        import base64,json
+        import base64
+        import json
         for bad_id in ('1','550e8400-e29b-41d4-a716-446655440000',True,1.5,0,-1):
             cursor = base64.urlsafe_b64encode(json.dumps({'filters':[None,None,'','desc'],'created_at':added['created_at'],'id':bad_id,'site':'onlyfans','entity_type':'user'}).encode()).decode()
             with pytest.raises(HTTPException) as error:

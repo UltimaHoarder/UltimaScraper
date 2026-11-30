@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend import config_settings_sync
 from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 

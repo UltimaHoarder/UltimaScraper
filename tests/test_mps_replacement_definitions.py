@@ -9,9 +9,8 @@ import tracemalloc
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import text
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation as Op
 from ultima_scraper_backend.job_system import Task, TaskType
 

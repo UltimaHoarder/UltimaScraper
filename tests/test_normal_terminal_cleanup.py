@@ -1,16 +1,15 @@
 """Ordinary completion must retain bounded reads and preserve replacement work."""
 
 import copy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 
+import legacy_redis_runtime as legacy
 import pytest
 import test_mps_manifest as fixtures
 from ultima_scraper_backend.job_system import Job, JobManager, Task, TaskResult
 from ultima_scraper_backend.job_system.models import JobState, TaskState, TaskType
-from functools import partial
-
-import legacy_redis_runtime as legacy
 
 # These exercise the Redis runtime; the SQL execution ledger holds no runs.
 pytestmark = pytest.mark.usefixtures("no_ledger_runs")
@@ -41,7 +40,7 @@ async def seed(manager, status="completed", count=3, width=10):
     ]
     job = Job.create(name="Original", created_by="fixture", tasks=tasks)
     job.state = JobState(status)
-    job.completed_at = datetime.now(timezone.utc).isoformat()
+    job.completed_at = datetime.now(UTC).isoformat()
     job.completed_tasks_count = count
     await manager.storage.persist_job(job, persist_tasks=True)
     await manager.storage.reserve_dedup_many(tasks)

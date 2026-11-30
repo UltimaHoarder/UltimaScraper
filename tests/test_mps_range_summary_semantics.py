@@ -1,9 +1,10 @@
 """Range samples must not masquerade as exact gap statistics."""
 from contextlib import contextmanager
+from datetime import UTC
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine, text, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session
 from ultima_scraper_backend.api.routes import mps
@@ -102,7 +103,7 @@ async def test_complete_ranges_cross_preview_windows_and_ids_are_not_expanded():
 
 @pytest.mark.asyncio
 async def test_candidate_groups_merge_sources_and_apply_cooldowns():
-    from datetime import datetime, timezone
+    from datetime import datetime
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     with engine.begin() as c:
         c.execute(text("CREATE TABLE users (id bigint PRIMARY KEY, last_checked_at text)"))
@@ -118,8 +119,8 @@ async def test_candidate_groups_merge_sources_and_apply_cooldowns():
         SimpleNamespace(get_session=get_session), site_key="onlyfans", start_id=1,
         end_id=10, include_invalid_table=True, preview_limit=10,
         include_invalid_candidates=True, include_existing_candidates=True,
-        invalid_cutoff=datetime(2026,9,15,tzinfo=timezone.utc),
-        existing_cutoff=datetime(2026,9,15,tzinfo=timezone.utc), candidate_summary=summary,
+        invalid_cutoff=datetime(2026,9,15,tzinfo=UTC),
+        existing_cutoff=datetime(2026,9,15,tzinfo=UTC), candidate_summary=summary,
     )
     assert result[:3] == (6, 4, [(1,1),(4,4),(6,6),(8,10)])
     assert summary == {"count":8, "range_count":3, "ranges":[(1,1),(3,6),(8,10)]}
@@ -128,7 +129,7 @@ async def test_candidate_groups_merge_sources_and_apply_cooldowns():
 
 @pytest.mark.asyncio
 async def test_invalid_only_groups_exclude_existing_and_honor_cooldowns():
-    from datetime import datetime, timezone
+    from datetime import datetime
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     with engine.begin() as c:
         c.execute(text("CREATE TABLE users (id bigint PRIMARY KEY)"))
@@ -144,7 +145,7 @@ async def test_invalid_only_groups_exclude_existing_and_honor_cooldowns():
         SimpleNamespace(get_session=get_session), site_key="onlyfans", start_id=1,
         end_id=10, include_invalid_table=True, preview_limit=1,
         include_missing=False, include_invalid_candidates=True,
-        invalid_cutoff=datetime(2026,9,15,tzinfo=timezone.utc), candidate_summary=summary,
+        invalid_cutoff=datetime(2026,9,15,tzinfo=UTC), candidate_summary=summary,
     )
     assert result == (0,0,[],None)
     assert summary == {"count":2, "range_count":1, "ranges":[(3,4)]}
@@ -362,6 +363,7 @@ async def test_full_grouped_coverage_matches_per_block_scan_exactly(monkeypatch,
 @pytest.mark.parametrize("code,unavailable", [("57014", False), ("42P01", True)])
 async def test_grouped_coverage_reports_missing_invalid_table_without_aborting(code, unavailable):
     from contextlib import nullcontext
+
     from sqlalchemy.exc import OperationalError
     class DriverError(Exception):
         sqlstate = code

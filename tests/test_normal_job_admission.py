@@ -1,17 +1,16 @@
 """A normal job may activate only after its SQL submission commits."""
 
 import asyncio
-from contextlib import contextmanager
 import threading
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from fastapi import HTTPException
 import pytest
+import test_mps_manifest as fixtures
+from fastapi import HTTPException
 from sqlalchemy import event, text
 from sqlmodel import Session
-
-import test_mps_manifest as fixtures
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.job_system import Task, TaskType
 from ultima_scraper_db_archive import global_db

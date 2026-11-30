@@ -9,7 +9,9 @@ import psycopg
 import pytest
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from ultima_scraper_backend.job_system import ledger_runtime
-from ultima_scraper_backend.job_system.handlers.scrape.handler import scrape_task_handler
+from ultima_scraper_backend.job_system.handlers.scrape.handler import (
+    scrape_task_handler,
+)
 from ultima_scraper_backend.job_system.models import (
     MAX_DATABASE_OUTAGE_RETRIES,
     Task,

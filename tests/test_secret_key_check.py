@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import create_engine, text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import create_engine, text
 
 postgres_engine = fixtures.postgres_engine
 
@@ -164,8 +163,9 @@ def test_migrated_database_has_the_check_column():
 
 
 def test_launcher_refuses_to_start_with_another_key(cluster_engine, use_key, monkeypatch):
-    import main
     from ultima_scraper_db_archive import global_db
+
+    import main
 
     use_key(KEY_A)
     _verify(cluster_engine)

@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-
 from test_database_write_queue import _RecordingExecutor, redis_manager
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteClient,

@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from ultima_scraper_backend.api.routes import mps as mps_module
 from ultima_scraper_backend.job_system import mps_tasks, resources
 from ultima_scraper_backend.redis.worker_registry import WorkerRegistry, WorkerStatus
@@ -231,7 +230,6 @@ async def test_worker_run_empty_claim_non_blocking_when_under_concurrency_limit(
         loop_iterations += 1
         if loop_iterations >= 3:
             worker._shutdown_event.set()
-        return None
 
     worker.backend_router.claim_ready_task = AsyncMock(side_effect=fake_claim)
 

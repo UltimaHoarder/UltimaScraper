@@ -4,26 +4,29 @@ import asyncio
 import copy
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
+import test_normal_durable_inputs as inputs
 from fastapi import HTTPException
 from sqlalchemy import event, text
-
-import test_normal_durable_inputs as inputs
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteCommand,
     DatabaseWriteOperation,
 )
-from ultima_scraper_backend.job_system import JobManager, JobStorage
-from ultima_scraper_backend.job_system import mps_attempt, ordinary_edit
+from ultima_scraper_backend.job_system import (
+    JobManager,
+    JobStorage,
+    mps_attempt,
+    ordinary_edit,
+)
 from ultima_scraper_backend.job_system.models import JobState
-import legacy_redis_runtime as legacy
 
 postgres_engine = inputs.postgres_engine
 database = inputs.database
@@ -362,7 +365,7 @@ def command(operation, payload):
         payload=payload,
         site=None,
         producer_id="fixture",
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
 
@@ -380,7 +383,7 @@ async def test_delayed_status_cannot_overwrite_replacement_even_with_reused_task
         payload = {
             "job_id": job.job_id,
             "status": "completed",
-            "completed_at": datetime.now(timezone.utc).isoformat(),
+            "completed_at": datetime.now(UTC).isoformat(),
             "job_snapshot": {
                 "job_config": job.to_config(include_task_ids=False).to_dict()
             },
@@ -398,7 +401,7 @@ async def test_delayed_status_cannot_overwrite_replacement_even_with_reused_task
             "job_id": job.job_id,
             "task_id": replacement.task_id,
             "status": "completed",
-            "event_time": datetime.now(timezone.utc).isoformat(),
+            "event_time": datetime.now(UTC).isoformat(),
         }
         old = command(DatabaseWriteOperation.SYNC_TASK_STATUS, payload)
         payload = {

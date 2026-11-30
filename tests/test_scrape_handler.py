@@ -4,9 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from ultima_scraper_api import ContentType
-
 import ultima_scraper_backend.job_system.handlers.scrape.handler as scrape_handler_module
+from ultima_scraper_api import ContentType
 from ultima_scraper_backend.job_system.models import (
     Job,
     Task,

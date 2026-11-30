@@ -11,21 +11,20 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import fakeredis.aioredis
-from fakeredis.commands_mixins.scripting_mixin import ScriptingCommandsMixin
 import pytest
+from fakeredis.commands_mixins.scripting_mixin import ScriptingCommandsMixin
 from redis.asyncio import Redis
-
+from ultima_scraper_backend.database import write_queue
 from ultima_scraper_backend.database.write_queue import (
+    WRITE_TIMING_KEY,
     DatabaseWriteClient,
     DatabaseWriteCommand,
     DatabaseWriteOperation,
     DatabaseWriteRejected,
     DatabaseWriteResult,
-    DatabaseWriteTimeout,
     DatabaseWriterService,
-    WRITE_TIMING_KEY,
+    DatabaseWriteTimeout,
 )
-from ultima_scraper_backend.database import write_queue
 
 
 class _RedisManager:
@@ -343,6 +342,7 @@ async def test_database_outage_cannot_ack_failed_input_before_its_receipt(redis_
 
 async def test_legacy_dead_letters_drain_only_after_durable_archival(redis_manager, monkeypatch):
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.database import write_result_cache
 
     executor = _RecordingExecutor()
@@ -383,7 +383,6 @@ async def test_malformed_binary_entry_retains_exact_input_before_ack(redis_manag
 async def test_receipt_lookup_respects_the_explicit_wait_deadline(redis_manager, monkeypatch):
     async def delayed_lookup(function, *args, **kwargs):
         await asyncio.sleep(1)
-        return None
 
     monkeypatch.setattr(asyncio, 'to_thread', delayed_lookup)
     client = DatabaseWriteClient(redis_manager)

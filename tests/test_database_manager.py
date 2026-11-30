@@ -348,8 +348,8 @@ def test_worker_reader_role_requires_read_only() -> None:
 def test_central_writer_pool_uses_same_fixed_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import ultima_scraper_db_archive.global_db as global_db
     from sqlalchemy.pool import QueuePool
+    from ultima_scraper_db_archive import global_db
 
     captured: dict[str, object] = {}
     monkeypatch.setattr(
@@ -404,7 +404,7 @@ def test_worker_factory_enforces_reader_role(
 def test_global_database_rejects_unknown_process_role(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import ultima_scraper_db_archive.global_db as global_db
+    from ultima_scraper_db_archive import global_db
 
     monkeypatch.setattr(
         global_db,

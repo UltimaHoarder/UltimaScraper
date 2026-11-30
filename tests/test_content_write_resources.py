@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import threading
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import pytest
+import test_mps_manifest as postgres_fixtures
 from sqlalchemy import create_engine, event, text
 from sqlmodel import Session
-
-import test_mps_manifest as postgres_fixtures
 
 postgres_engine = postgres_fixtures.postgres_engine
 
@@ -62,7 +61,7 @@ class FixturePost:
         self.id = identifier
         self.text = "representative post"
         self.price = 0
-        self.created_at = datetime(2026, 9, 5, tzinfo=timezone.utc)
+        self.created_at = datetime(2026, 9, 5, tzinfo=UTC)
         self.media = [
             SimpleNamespace(
                 id=identifier,
@@ -411,8 +410,8 @@ async def test_batched_rescrape_preserves_media_metadata_and_updates_manifests(
     content_engine, manager, monkeypatch
 ):
     monkeypatch.setenv("ULTIMA_MEDIA_WRITE_BATCH_SIZE", "10")
-    from ultima_scraper_db_archive import DRMManifestModel, MediaModel
     from sqlmodel import select
+    from ultima_scraper_db_archive import DRMManifestModel, MediaModel
 
     post = FixturePost(9000, [9100, 9101])
     post.preview = [9100]
@@ -428,7 +427,7 @@ async def test_batched_rescrape_preserves_media_metadata_and_updates_manifests(
     for media in post.media:
         media.size = None
         media.duration = 99
-        media.created_at = datetime(2026, 9, 4, tzinfo=timezone.utc)
+        media.created_at = datetime(2026, 9, 4, tzinfo=UTC)
         media.drm_payload = {"dash_manifest": "https://fixture.invalid/new.mpd"}
     with Session(content_engine) as session:
         result = await manager.save_content(post, 7, db_session=session)

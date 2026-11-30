@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from ultima_scraper_backend.api.routes import setup as setup_route
 
 

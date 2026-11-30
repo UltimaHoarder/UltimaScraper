@@ -16,10 +16,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
+import test_database_write_queue as writer_fixtures
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
-import test_database_write_queue as writer_fixtures
 from ultima_scraper_backend.database.mps_manifest import MPSManifestStore, mps_task_id
 from ultima_scraper_db_archive.execution_models import (
     ExecutionAttemptModel,
@@ -36,10 +37,9 @@ from ultima_scraper_db_archive.global_db import (
     DatabaseWriteReceiptModel,
     MPSCandidateRangeModel,
     MPSPlanModel,
-    MPSTaskDefinitionModel,
     MPSRetryTaskModel,
+    MPSTaskDefinitionModel,
 )
-import legacy_redis_runtime as legacy
 
 redis_manager = writer_fixtures.redis_manager
 
@@ -185,6 +185,7 @@ def test_reviewable_writer_and_mps_migrations_upgrade_and_downgrade(
     postgres_engine, monkeypatch
 ):
     import importlib.util
+
     import ultima_scraper_db_archive
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -569,12 +570,12 @@ async def window_runtime(store, monkeypatch, redis_manager):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
-    from ultima_scraper_backend.api.routes import mps, mps_history
-    from ultima_scraper_backend.job_system import durable as mps_durable
+    from ultima_scraper_backend.api.routes import mps_history
     from ultima_scraper_backend.database import mps_manifest
     from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
     from ultima_scraper_backend.database.write_queue import DatabaseWriteCommand
     from ultima_scraper_backend.job_system import JobManager
+    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_db_archive import global_db
 
     client = redis_manager.client
@@ -674,7 +675,7 @@ def prepare_runtime_plan(store, total):
 
 
 async def complete_window(storage, job_id):
-    from ultima_scraper_backend.job_system import TaskState, TaskResult
+    from ultima_scraper_backend.job_system import TaskResult, TaskState
 
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     for task in tasks:
@@ -691,8 +692,8 @@ async def complete_window(storage, job_id):
 async def test_mps_execution_archives_each_window_and_keeps_total_counts(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 8)
     job_id = plan["job_id"]
@@ -738,7 +739,13 @@ async def test_mps_execution_archives_each_window_and_keeps_total_counts(
 async def test_route_reserves_survive_materialization_and_obey_byte_budget(
     store, window_runtime, monkeypatch
 ):
-    from ultima_scraper_backend.job_system import Job, JobStorage, durable, mps_tasks, mps_state
+    from ultima_scraper_backend.job_system import (
+        Job,
+        JobStorage,
+        durable,
+        mps_state,
+        mps_tasks,
+    )
 
     pool = [f"http://us-{index}:8080/" + "x" * 180 for index in range(7)]
     pool += ["http://gb:8080", "http://de:8080"]
@@ -766,8 +773,8 @@ async def test_route_reserves_survive_materialization_and_obey_byte_budget(
 async def test_mps_restarts_after_sql_commit_before_redis_purge(
     store, window_runtime, monkeypatch
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -796,8 +803,8 @@ async def test_mps_restarts_after_sql_commit_before_redis_purge(
 async def test_million_profile_job_only_materializes_configured_window(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 1_000_000)
     await mps_durable.advance(window_runtime, plan["job_id"])
@@ -820,8 +827,8 @@ async def test_million_profile_job_only_materializes_configured_window(
 async def test_multiple_jobs_share_the_global_window_and_wake_in_order(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     first = prepare_runtime_plan(store, 1_000_000)
     second = prepare_runtime_plan(store, 1_000_000)
@@ -852,8 +859,8 @@ async def test_multiple_jobs_share_the_global_window_and_wake_in_order(
 async def test_terminal_state_keeps_cumulative_counts_after_runtime_release(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     storage = JobStorage(window_runtime.redis)
@@ -873,8 +880,8 @@ async def test_terminal_state_keeps_cumulative_counts_after_runtime_release(
 
 
 async def test_stale_purge_cannot_remove_a_new_window(store, window_runtime):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -891,9 +898,8 @@ async def test_stale_purge_cannot_remove_a_new_window(store, window_runtime):
 
 
 async def test_lost_lock_cannot_publish_or_purge(store, window_runtime):
-    from ultima_scraper_backend.api.routes import mps
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -914,8 +920,8 @@ async def test_history_spans_archived_and_current_windows_with_bounded_sparse_fi
     store, window_runtime, monkeypatch
 ):
     from ultima_scraper_backend.api.routes import jobs
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 8)
     job_id = plan["job_id"]
@@ -952,8 +958,8 @@ async def test_history_spans_archived_and_current_windows_with_bounded_sparse_fi
 
 
 async def test_durable_window_recovers_after_redis_runtime_loss(store, window_runtime):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1018,9 +1024,9 @@ async def test_api_submission_commits_manifest_before_runtime_admission(
 async def test_partial_cancellation_archives_without_replacing_prior_evidence_and_releases_capacity(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1062,8 +1068,8 @@ async def test_aborted_publication_releases_only_unpublished_owned_reservations(
     store, window_runtime, monkeypatch
 ):
     from redis.exceptions import WatchError
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1095,13 +1101,14 @@ async def test_window_and_deferred_indexes_publish_in_one_transaction(
     store, window_runtime, monkeypatch
 ):
     from unittest.mock import AsyncMock
-    from ultima_scraper_backend.job_system import durable as mps_durable
+
     from ultima_scraper_backend.job_system import (
         JobManager,
         JobStorage,
         TaskState,
         mps_state,
     )
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1128,8 +1135,8 @@ async def test_window_and_deferred_indexes_publish_in_one_transaction(
 async def test_mps_restore_preserves_terminal_window_members_without_expiry(
     store, window_runtime
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage, TaskState
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 8)
     job_id = plan["job_id"]
@@ -1166,8 +1173,9 @@ async def test_mps_shared_deferred_index_survives_normal_job_ttl_refresh_and_cle
     store, window_runtime, monkeypatch
 ):
     from unittest.mock import AsyncMock
-    from ultima_scraper_backend.job_system import durable as mps_durable
+
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1188,8 +1196,8 @@ async def test_mps_shared_deferred_index_survives_normal_job_ttl_refresh_and_cle
 
 
 async def test_materializer_refills_after_archive_without_requeue(store, window_runtime):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.job_system import JobStorage, mps_state
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
@@ -1206,8 +1214,8 @@ async def test_materializer_refills_after_archive_without_requeue(store, window_
 
 
 async def test_same_pass_refill_preserves_running_task(store, window_runtime):
+    from ultima_scraper_backend.job_system import JobStorage, TaskResult, TaskState
     from ultima_scraper_backend.job_system import durable as mps_durable
-    from ultima_scraper_backend.job_system import JobStorage, TaskState, TaskResult
 
     job_id = prepare_runtime_plan(store, 10)["job_id"]
     storage = JobStorage(window_runtime.redis)

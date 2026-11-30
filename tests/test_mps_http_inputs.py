@@ -13,15 +13,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import legacy_redis_runtime as legacy
 import pytest
+import test_mps_job_edits as fixtures
 from fastapi import FastAPI
 from sqlalchemy import text
-
-import test_mps_job_edits as fixtures
-
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.job_system import Job, Task, TaskType
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -214,8 +212,8 @@ def test_openapi_retains_the_update_body_contract(monkeypatch, manager):
 
 
 async def test_cancelled_file_call_finishes_before_tempfile_closes(monkeypatch):
-    from ultima_scraper_backend.api import job_update_body
     from starlette.requests import Request
+    from ultima_scraper_backend.api import job_update_body
 
     entered = threading.Event()
     release = threading.Event()
@@ -279,8 +277,8 @@ async def test_http_upload_uses_durable_batches_and_preserves_invalid_edit(
     monkeypatch,
     invalid_tail,
 ):
-    from ultima_scraper_backend.job_system import durable as mps_durable
     from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
+    from ultima_scraper_backend.job_system import durable as mps_durable
 
     plan, storage, runtime_manager = await fixtures.prepared_window(
         store,
@@ -351,8 +349,8 @@ async def test_http_upload_uses_durable_batches_and_preserves_invalid_edit(
 
 
 async def test_upload_uses_configured_temp_storage_and_cleans_up(monkeypatch, tmp_path):
-    from ultima_scraper_backend.api import job_update_body
     from starlette.requests import ClientDisconnect, Request
+    from ultima_scraper_backend.api import job_update_body
 
     real_file = job_update_body.tempfile.TemporaryFile
     monkeypatch.setenv("TMPDIR", str(tmp_path))

@@ -31,8 +31,21 @@ from ..store import DeploymentRecord, Store, StoredTunnel
 from ..tunnels import TunnelManager
 from ..version import install_version
 from .docker_setup import DockerSetupFailed, install_docker
-from .images import IMAGE_NAME, ImagesUnavailable, copy_images, local_releases, require_images_on_target
-from .probe import HostFacts, UnsupportedHost, check_service, needs_sudo_for, probe, recommend_components
+from .images import (
+    IMAGE_NAME,
+    ImagesUnavailable,
+    copy_images,
+    local_releases,
+    require_images_on_target,
+)
+from .probe import (
+    HostFacts,
+    UnsupportedHost,
+    check_service,
+    needs_sudo_for,
+    probe,
+    recommend_components,
+)
 from .render import (
     BACKEND_TLS_FILE,
     COMPOSE_DIR,
@@ -49,7 +62,13 @@ from .render import (
     render,
     validate_modes,
 )
-from .targets import CommandFailed, LocalTarget, OutputCallback, SSHTarget, Target, scan_host_key
+from .targets import (
+    CommandFailed,
+    LocalTarget,
+    SSHTarget,
+    Target,
+    scan_host_key,
+)
 
 logger = logging.getLogger("ultima_webui_server.installer")
 

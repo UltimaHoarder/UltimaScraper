@@ -6,15 +6,13 @@ import asyncio
 import json
 import tracemalloc
 
+import legacy_redis_runtime as legacy
 import pytest
+import test_mps_job_edits as fixtures
 from redis.exceptions import WatchError
 from sqlalchemy import text
-
-import test_mps_job_edits as fixtures
+from ultima_scraper_backend.job_system import Job, JobStorage, Task, TaskType, mps_state
 from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import Job, JobStorage, Task, TaskType
-from ultima_scraper_backend.job_system import mps_state
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

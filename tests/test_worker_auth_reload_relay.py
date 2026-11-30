@@ -9,9 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 from test_database_write_queue import redis_manager
-from ultima_scraper_backend.workers import worker_pool
-
 from ultima_scraper_backend import usapi_initializer
+from ultima_scraper_backend.workers import worker_pool
 
 __all__ = ["redis_manager"]
 

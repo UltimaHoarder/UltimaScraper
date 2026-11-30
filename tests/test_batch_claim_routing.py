@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import fakeredis.aioredis
+import legacy_redis_runtime as legacy
 import pytest
 from ultima_scraper_backend.job_system.routing import BackendRouter
 from ultima_scraper_backend.job_system.storage import JobStorage
@@ -12,7 +13,6 @@ from ultima_scraper_backend.workers.worker_pool import (
     DEFAULT_CLAIM_BATCH_SIZE,
     Worker,
 )
-import legacy_redis_runtime as legacy
 
 # These exercise the Redis runtime; the SQL execution ledger holds no runs.
 pytestmark = pytest.mark.usefixtures("no_ledger_runs")

@@ -1,10 +1,11 @@
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
-
-from ultima_scraper_backend.services import statistics_service as statistics_service_module
+from ultima_scraper_backend.services import (
+    statistics_service as statistics_service_module,
+)
 from ultima_scraper_backend.services.statistics_service import (
     DailyStatisticsSnapshot,
     KnownUserMediaStats,
@@ -13,7 +14,7 @@ from ultima_scraper_backend.services.statistics_service import (
 )
 
 
-def _snapshot(**overrides: int | float | str) -> DailyStatisticsSnapshot:
+def _snapshot(**overrides: float | str) -> DailyStatisticsSnapshot:
     base = DailyStatisticsSnapshot(
         site="onlyfans",
         bucket_date="2026-03-08",
@@ -81,12 +82,12 @@ def test_estimate_profile_size_falls_back_to_overall_average() -> None:
 
 
 def test_seconds_until_next_utc_midnight_uses_utc_boundary() -> None:
-    now = datetime(2026, 3, 8, 23, 59, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 8, 23, 59, 30, tzinfo=UTC)
     assert StatisticsService.seconds_until_next_utc_midnight(now) == 30
 
 
 def test_statistics_history_ranges_include_today() -> None:
-    now = datetime(2026, 3, 8, 23, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 8, 23, 0, tzinfo=UTC)
 
     assert StatisticsService.history_date_window("7d", now) == (
         date(2026, 3, 2),
@@ -144,7 +145,7 @@ def test_get_actual_media_size_handles_single_column_row_results() -> None:
     assert StatisticsService.get_actual_media_size(session, 123) == 2048
 
 
-def _snapshot_model(**overrides: int | float | str) -> SimpleNamespace:
+def _snapshot_model(**overrides: float | str) -> SimpleNamespace:
     snapshot = _snapshot(**overrides)
     return SimpleNamespace(
         bucket_date=date.fromisoformat(snapshot.bucket_date),
@@ -223,7 +224,7 @@ async def test_get_statistics_availability_uses_latest_snapshot_while_today_buil
     availability = await StatisticsService.get_statistics_availability(
         "onlyfans",
         schedule_if_missing=True,
-        now=datetime(2026, 3, 8, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 8, 12, 0, tzinfo=UTC),
     )
 
     assert availability.snapshot is not None
@@ -257,7 +258,7 @@ async def test_get_statistics_availability_forces_rebuild_for_legacy_current_sna
     availability = await StatisticsService.get_statistics_availability(
         "onlyfans",
         schedule_if_missing=True,
-        now=datetime(2026, 3, 8, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 8, 12, 0, tzinfo=UTC),
     )
 
     assert availability.is_current is True

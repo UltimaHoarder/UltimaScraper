@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
-
 from ultima_scraper_backend.config import ExecutionMode
 from ultima_scraper_backend.job_system.models import Job, JobStatus
 from ultima_scraper_backend.models.backend import BackendInstance
@@ -39,7 +38,7 @@ def _build_job(job_id: str, name: str) -> Job:
         name=name,
         state=JobStatus.PENDING,
         created_by="test",
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
         tasks=[],
         task_ids=[],
         metadata={},

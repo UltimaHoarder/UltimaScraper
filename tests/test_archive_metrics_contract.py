@@ -3,7 +3,6 @@ from __future__ import annotations
 from inspect import getsource
 
 import pytest
-
 from ultima_scraper_backend.api.routes.database_browser import (
     ArchiveMetricItem,
     ArchivePurchaseFact,

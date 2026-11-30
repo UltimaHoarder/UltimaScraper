@@ -1,11 +1,11 @@
 """Ordinary queued work must survive overlap with runtime reconciliation."""
 
 
+import legacy_redis_runtime as legacy
 import pytest
 import test_normal_task_windows as windows
-from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system import JobStorage, mps_state
-import legacy_redis_runtime as legacy
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = windows.postgres_engine
 store = windows.store

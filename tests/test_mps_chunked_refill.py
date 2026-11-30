@@ -1,11 +1,16 @@
 """Large completion waves must expose replacement work between archive chunks."""
 
+import legacy_redis_runtime as legacy
 import pytest
-
 import test_job_window_refill as fixtures
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
-from ultima_scraper_backend.job_system import Job, JobStorage, durable, materializer, mps_state
-import legacy_redis_runtime as legacy
+from ultima_scraper_backend.job_system import (
+    Job,
+    JobStorage,
+    durable,
+    materializer,
+    mps_state,
+)
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

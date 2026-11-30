@@ -7,12 +7,25 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
-
 from ultima_scraper_backend.api.routes import webhooks as routes
 from ultima_scraper_backend.config import UltimaScraperCollectionConfig
-from ultima_scraper_backend.redis_channels import AUTH_EVENTS_CHANNEL, HOOKS_CHANNEL, WEBSOCKET_STREAM_CHANNEL
-from ultima_scraper_backend.services.webhook_delivery import WebhookDeliveryService, classify_hooks, plan_deliveries, request_payload
-from ultima_scraper_backend.webhook_config import SiteWebhookRouting, WebhookDestination, WebhookRule, effective_site_routing
+from ultima_scraper_backend.redis_channels import (
+    AUTH_EVENTS_CHANNEL,
+    HOOKS_CHANNEL,
+    WEBSOCKET_STREAM_CHANNEL,
+)
+from ultima_scraper_backend.services.webhook_delivery import (
+    WebhookDeliveryService,
+    classify_hooks,
+    plan_deliveries,
+    request_payload,
+)
+from ultima_scraper_backend.webhook_config import (
+    SiteWebhookRouting,
+    WebhookDestination,
+    WebhookRule,
+    effective_site_routing,
+)
 
 
 def site_routing():

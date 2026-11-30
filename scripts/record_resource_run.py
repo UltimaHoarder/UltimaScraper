@@ -7,17 +7,17 @@ file; retained state depends on monitored metrics, not recording duration.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from datetime import datetime, timezone
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import resource
 import signal
 import sys
 import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 
@@ -347,7 +347,7 @@ def record(
         {
             "type": "metadata",
             "version": 1,
-            "started_at": datetime.now(timezone.utc).isoformat(),
+            "started_at": datetime.now(UTC).isoformat(),
             "kernel": platform.release(),
             "architecture": platform.machine(),
             "python": platform.python_version(),

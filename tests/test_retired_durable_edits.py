@@ -2,12 +2,11 @@
 
 import httpx
 import pytest
-from sqlalchemy import text
-
 import test_durable_job_history as history
 import test_mps_manifest as manifests
 import test_normal_durable_inputs as inputs
 import test_normal_task_windows as windows
+from sqlalchemy import text
 from ultima_scraper_backend.api.routes import jobs
 from ultima_scraper_backend.job_system import JobManager, JobStorage
 

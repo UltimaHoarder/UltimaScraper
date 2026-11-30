@@ -3,10 +3,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from ultima_scraper_backend.job_system.diagnostics import (
-    RouteAuditCompiler,
-    compile_route_audit,
-    audit_routes,
     DIRECT_ROUTE_KEY,
+    RouteAuditCompiler,
+    audit_routes,
+    compile_route_audit,
 )
 
 
@@ -137,7 +137,9 @@ def test_throughput_diagnostics_detects_worker_deficit_and_idle_routes():
 
 
 def test_throughput_diagnostics_calculates_tail_latency_drag_and_errors():
-    from ultima_scraper_backend.job_system.diagnostics import compile_throughput_diagnostics
+    from ultima_scraper_backend.job_system.diagnostics import (
+        compile_throughput_diagnostics,
+    )
 
     job = {
         "metadata": {"proxy_capacity": 100, "duration_seconds": 200.0},

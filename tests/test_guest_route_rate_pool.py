@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import fakeredis.aioredis
 import pytest
 from ultima_scraper_api.managers import session_manager as sm
-
 from ultima_scraper_backend.job_system import guest_route_rate_pool
 from ultima_scraper_backend.job_system.guest_route_rate_pool import (
     GuestRouteRatePool,

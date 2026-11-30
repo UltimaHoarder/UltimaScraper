@@ -7,9 +7,8 @@ import statistics
 import time
 from pathlib import Path
 
-import ultima_scraper_db_archive
-
 import pytest
+import ultima_scraper_db_archive
 from alembic import op
 from alembic.migration import MigrationContext
 from alembic.operations import Operations

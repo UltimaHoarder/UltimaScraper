@@ -15,8 +15,7 @@ from ultima_scraper_api.apis.onlyfans.classes.auth_model import OnlyFansAuthMode
 from ultima_scraper_api.apis.onlyfans.classes.chat_model import ChatModel
 from ultima_scraper_api.apis.onlyfans.classes.user_model import UserModel
 from ultima_scraper_api.managers import redis
-
-import ultima_scraper_backend.job_system.handlers.scrape.handler as handler
+from ultima_scraper_backend.job_system.handlers.scrape import handler
 from ultima_scraper_backend.job_system.models import Job, Task, TaskRunContext, TaskType
 from ultima_scraper_backend.job_system.payloads import ScrapeTaskPayload
 

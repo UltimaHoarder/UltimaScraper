@@ -4,7 +4,6 @@ import pytest
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from starlette.requests import Request
-
 from ultima_scraper_backend.security import (
     SECURITY_METRICS,
     ensure_http_admin_auth,

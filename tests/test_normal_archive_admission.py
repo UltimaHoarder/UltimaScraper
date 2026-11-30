@@ -1,14 +1,14 @@
 """Count/byte-bounded terminal archival using owned PostgreSQL and Redis."""
 
 import asyncio
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import text
 from ultima_scraper_backend.job_system import (
     Job,
     JobStorage,
@@ -16,9 +16,8 @@ from ultima_scraper_backend.job_system import (
     TaskResult,
     TaskState,
 )
-from ultima_scraper_backend.job_system.models import JobState, TaskType
 from ultima_scraper_backend.job_system import storage as storage_module
-import legacy_redis_runtime as legacy
+from ultima_scraper_backend.job_system.models import JobState, TaskType
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -48,7 +47,7 @@ async def saved_job(storage, count=7, size=10000):
     ]
     job = Job.create(name="Archive fixture", created_by="tests", tasks=tasks)
     job.state = JobState.COMPLETED
-    job.completed_at = datetime.now(timezone.utc).isoformat()
+    job.completed_at = datetime.now(UTC).isoformat()
     await storage.persist_job(job, persist_tasks=True)
     return job
 
@@ -280,7 +279,9 @@ async def test_larger_configured_budget_does_not_replay_the_previous_rejection(
     job = await saved_job(storage, count=3, size=10000)
     # Ordinary admission commits this owner header before tasks can execute.
     # The archive now checks it on every independently committed SQL batch.
-    from ultima_scraper_backend.api.routes.jobs import _persist_central_job_submission_sync
+    from ultima_scraper_backend.api.routes.jobs import (
+        _persist_central_job_submission_sync,
+    )
 
     _persist_central_job_submission_sync(
         job_id=job.job_id,
@@ -298,7 +299,7 @@ async def test_larger_configured_budget_does_not_replay_the_previous_rejection(
         try:
             return await window_runtime.writes.submit(operation, payload, **kwargs)
         except storage_module.TaskPayloadBudgetExceeded as error:
-            now = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(UTC).isoformat()
             command = DatabaseWriteCommand(
                 kwargs["command_id"],
                 operation,

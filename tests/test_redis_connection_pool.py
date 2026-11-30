@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_api.managers.redis.connection import RedisManager
 
 

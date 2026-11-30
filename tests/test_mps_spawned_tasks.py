@@ -6,17 +6,16 @@ import json
 from types import SimpleNamespace
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_mps_attempt_ownership as attempts
 import test_mps_manifest as fixtures
-from ultima_scraper_backend.job_system import durable as mps_durable
+from sqlalchemy import text
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
 from ultima_scraper_backend.job_system import JobManager, JobStorage, Task, TaskResult
+from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.models import TaskRegistry, TaskType
 from ultima_scraper_backend.job_system.storage import _task_to_central_row
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

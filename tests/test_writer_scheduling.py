@@ -7,7 +7,12 @@ import threading
 import time
 
 import pytest
-
+from test_database_write_queue import _RecordingExecutor, redis_manager
+from test_database_write_receipts import (
+    download_command,
+    postgres_engine,
+    receipt_runtime,
+)
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteClient,
     DatabaseWriteCommand,
@@ -15,14 +20,7 @@ from ultima_scraper_backend.database.write_queue import (
     DatabaseWriterService,
 )
 
-from test_database_write_queue import _RecordingExecutor, redis_manager
-from test_database_write_receipts import (
-    download_command,
-    postgres_engine,
-    receipt_runtime,
-)
-
-__all__ = ["redis_manager", "postgres_engine", "receipt_runtime"]
+__all__ = ["postgres_engine", "receipt_runtime", "redis_manager"]
 
 
 def other_shard(service, target):

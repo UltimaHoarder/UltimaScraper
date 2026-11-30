@@ -300,7 +300,7 @@ class ViteDevServer:
 
     def _read_stdout(self, process: subprocess.Popen[str]) -> None:
         """Background thread: read Vite stdout and capture the local URL."""
-        assert process.stdout is not None  # noqa: S101
+        assert process.stdout is not None
         for line in process.stdout:
             logger.debug("WebUI: %s", line.rstrip())
             if match := _VITE_URL_RE.search(line):

@@ -5,10 +5,9 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi import HTTPException
-from ultima_scraper_core import read_env
-
 from ultima_scraper_backend import bootstrap, security
 from ultima_scraper_backend.api.routes import setup
+from ultima_scraper_core import read_env
 
 
 @pytest.fixture

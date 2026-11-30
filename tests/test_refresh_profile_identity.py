@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api.routes import users as users_routes
 from ultima_scraper_backend.database.helpers import user_sync
 from ultima_scraper_backend.job_system.handlers import api_command

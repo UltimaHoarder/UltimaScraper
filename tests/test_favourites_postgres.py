@@ -1,7 +1,7 @@
 """Opt-in real PostgreSQL validation; never touches the configured live DB."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -10,13 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import MetaData, create_engine, event, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
-from ultima_scraper_db_archive import UserModel
-from ultima_scraper_db_archive import global_db
+from ultima_scraper_backend.api.dependencies import get_backend_instance
+from ultima_scraper_backend.api.routes import favourites
+from ultima_scraper_backend.services import favourites_service as service
+from ultima_scraper_db_archive import UserModel, global_db
 from ultima_scraper_db_archive import favourites_migration as migration
 from ultima_scraper_db_archive.favourites_models import SITES
-from ultima_scraper_backend.services import favourites_service as service
-from ultima_scraper_backend.api.routes import favourites
-from ultima_scraper_backend.api.dependencies import get_backend_instance
+
 from scripts.favourites_fixture import initialize, reset, seed
 
 
@@ -44,9 +44,9 @@ def archive(pg_engine, monkeypatch):
 @pytest.mark.parametrize("descending", [True, False])
 @pytest.mark.parametrize("paid_only", [True, False])
 def test_ordered_profile_probe_preserves_page_filters_and_missing_profiles(archive, descending, paid_only):
-    from sqlalchemy import select, or_, exists
-    from ultima_scraper_db_archive import UserInfoModel, SubscriptionModel
+    from sqlalchemy import exists, or_, select
     from ultima_scraper_backend.api.routes.users import _paginate_user_query
+    from ultima_scraper_db_archive import SubscriptionModel, UserInfoModel
 
     with archive.begin() as conn:
         conn.execute(text("UPDATE onlyfans.users SET active=true,performer=true"))
@@ -99,7 +99,9 @@ def test_native_fk_and_direct_duplicates(archive):
 def test_favourites_autogeneration_keeps_owned_sequence_and_detects_actual_default_changes(archive):
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
-    from ultima_scraper_db_archive.favourites_alembic import compare_favourites_server_default
+    from ultima_scraper_db_archive.favourites_alembic import (
+        compare_favourites_server_default,
+    )
     from ultima_scraper_db_archive.favourites_models import FavouriteModel
 
     metadata = MetaData()
@@ -233,7 +235,7 @@ def test_migration_resume_capture_timestamps_and_projection(archive):
         migration_time = session.execute(text("SELECT started_at FROM management.favourites_migration WHERE site='onlyfans'")).scalar()
         assert datetime.fromisoformat(fallback["created_at"]) == migration_time
         historical = service.state(session,"loyalfans","user",1)
-        assert datetime.fromisoformat(historical["created_at"]) == datetime(2023,6,15,5,0,tzinfo=timezone.utc)
+        assert datetime.fromisoformat(historical["created_at"]) == datetime(2023,6,15,5,0,tzinfo=UTC)
         assert service.state(session,"onlyfans","user",3)["created_at_source"] == "added"
         service.set_state(session,"onlyfans","user",3,False)
         session.commit()
@@ -443,8 +445,10 @@ async def test_legacy_profile_request_commits_canonical_state_despite_missed_hin
 @pytest.mark.asyncio
 async def test_user_pages_remain_bounded_when_exact_totals_fail(archive, monkeypatch):
     from contextlib import contextmanager
+
     from sqlmodel import Session as SQLModelSession
-    from ultima_scraper_backend.api.routes import users as users_route, orders
+    from ultima_scraper_backend.api.routes import orders
+    from ultima_scraper_backend.api.routes import users as users_route
     from ultima_scraper_backend.services.user_stats_cache import user_stats_cache
     bind = archive.execution_options(schema_translate_map={None: 'onlyfans'})
     site_db = SimpleNamespace(get_session=lambda: SQLModelSession(bind))
@@ -453,7 +457,7 @@ async def test_user_pages_remain_bounded_when_exact_totals_fail(archive, monkeyp
     @contextmanager
     def no_orders():
         yield SimpleNamespace(query=lambda *args: SimpleNamespace(filter=lambda *args:
-                              SimpleNamespace(all=lambda: [])))
+                              SimpleNamespace(all=list)))
     monkeypatch.setattr(orders, 'create_orders_session', no_orders)
     user_stats_cache.invalidate_site('onlyfans')
     aggregates = []
@@ -483,7 +487,7 @@ async def test_user_pages_remain_bounded_when_exact_totals_fail(archive, monkeyp
 
 
 def test_batched_user_card_metadata_uses_canonical_state_and_latest_profile(archive):
-    checked = datetime(2026, 10, 13, 20, 0, tzinfo=timezone.utc)
+    checked = datetime(2026, 10, 13, 20, 0, tzinfo=UTC)
     with archive.begin() as conn:
         conn.execute(text("UPDATE onlyfans.users SET last_checked_at=:checked,active=true WHERE id=1"), {'checked':checked})
         conn.execute(text("UPDATE onlyfans.user_infos SET name='Fresh profile',post_count=37 WHERE user_id=1"))

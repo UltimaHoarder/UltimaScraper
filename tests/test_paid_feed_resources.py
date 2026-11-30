@@ -9,12 +9,11 @@ from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-
 import test_subscription_resources as subscription_fixtures
 from ultima_scraper_api.apis.onlyfans.classes.auth_model import OnlyFansAuthModel
 from ultima_scraper_backend.database.write_queue import DatabaseWriteError
-from ultima_scraper_backend.job_system.handlers.scrape import content
 from ultima_scraper_backend.job_system.handlers.download import streaming
+from ultima_scraper_backend.job_system.handlers.scrape import content
 from ultima_scraper_backend.job_system.models import TaskResult
 
 subscription_auth = subscription_fixtures.subscription_auth
@@ -252,8 +251,8 @@ async def test_paid_scrape_creates_one_download_task_for_any_number_of_authors(
     from ultima_scraper_backend.job_system.handlers.scrape import handler
     from ultima_scraper_backend.job_system.models import Task, TaskType
     from ultima_scraper_backend.job_system.payloads import (
-        ScrapeTaskPayload,
         DownloadTaskPayload,
+        ScrapeTaskPayload,
     )
 
     auth = SimpleNamespace(

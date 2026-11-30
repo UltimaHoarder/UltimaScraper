@@ -129,7 +129,10 @@ def test_one_batch_preserves_exact_states_resources_events_and_replay(
 def test_finish_probes_attempt_keys_instead_of_merging_the_run(ledger, ledger_engine):
     # Every attempt of a run shares its run_id. In production a merge join on
     # run_id read the run's whole attempt partition for each finish batch.
-    from ultima_scraper_backend.job_system.ledger_batches import _FINISH, _FINISH_PLANNER
+    from ultima_scraper_backend.job_system.ledger_batches import (
+        _FINISH,
+        _FINISH_PLANNER,
+    )
 
     owned = inputs(ledger)
     with ledger.session_factory() as session:

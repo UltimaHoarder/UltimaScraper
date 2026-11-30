@@ -7,8 +7,12 @@ from types import SimpleNamespace
 
 import fakeredis.aioredis
 import pytest
-
-from ultima_scraper_backend.job_system import Job, JobStorage, durable, runtime_admission
+from ultima_scraper_backend.job_system import (
+    Job,
+    JobStorage,
+    durable,
+    runtime_admission,
+)
 
 # These exercise the Redis runtime; the SQL execution ledger holds no runs.
 pytestmark = pytest.mark.usefixtures("no_ledger_runs")

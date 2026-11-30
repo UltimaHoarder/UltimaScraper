@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-
 from ultima_scraper_backend.api.routes import media as media_module
 
 

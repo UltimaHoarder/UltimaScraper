@@ -9,12 +9,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
+from test_database_write_queue import redis_manager  # noqa: F401
 from ultima_scraper_api.managers.redis.log_handler import (
     AsyncRedisLogHandler,
     RedisLogHandler,
 )
-from test_database_write_queue import redis_manager  # noqa: F401
 
 
 def record(message="test log"):
@@ -211,8 +210,9 @@ def test_log_budget_configuration_keeps_explicit_values_authoritative(monkeypatc
 async def test_log_transport_serializes_once_and_appends_trims_and_publishes_atomically(
     monkeypatch,
 ):
-    from ultima_scraper_api.managers.redis import connection
     from unittest.mock import MagicMock
+
+    from ultima_scraper_api.managers.redis import connection
 
     manager = connection.RedisManager.__new__(connection.RedisManager)
     manager._connected = True

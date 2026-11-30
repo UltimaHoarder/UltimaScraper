@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 import inspect
 import os
 import threading
 import time
+from contextlib import contextmanager
 from types import SimpleNamespace
 
-from anyio import CancelScope, to_thread
 import pytest
+import test_content_write_resources as database_fixtures
+from anyio import CancelScope, to_thread
 from sqlalchemy import event, text
 from sqlmodel import Session
-
-import test_content_write_resources as database_fixtures
 from ultima_scraper_backend.database import threads as database_threads
 
 postgres_engine = database_fixtures.postgres_engine
@@ -352,7 +351,6 @@ async def test_profile_reads_and_size_aggregation_share_owned_session(
 
     async def availability(*args, **kwargs):
         assert lifecycle[-1][0] == "close"
-        return None
 
     monkeypatch.setattr(
         users.StatisticsService, "get_statistics_availability", availability

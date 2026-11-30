@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
-
 from ultima_scraper_backend.database.helpers.user_sync import (
     record_user_alias,
     sync_user_from_api,
@@ -158,6 +157,7 @@ async def test_sync_keeps_the_previous_canonical_username_as_an_alias() -> None:
 async def test_scheduled_profile_sync_keeps_upstream_io_on_loop_and_sql_off_loop(monkeypatch):
     import asyncio
     from threading import get_ident
+
     from ultima_scraper_backend.database.helpers import user_sync as module
 
     caller_loop = asyncio.get_running_loop()

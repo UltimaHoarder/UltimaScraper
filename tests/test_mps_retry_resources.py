@@ -8,13 +8,12 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import text
+from ultima_scraper_backend.api.routes import mps_durable as mps_submission
 from ultima_scraper_backend.database.mps_manifest import mps_task_id
 from ultima_scraper_backend.job_system import Job, JobState, JobStorage, TaskState
 from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.api.routes import mps_durable as mps_submission
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

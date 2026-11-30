@@ -7,13 +7,12 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-
-import ultima_scraper_db_archive
-from types import SimpleNamespace
 from threading import Event
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+import ultima_scraper_db_archive
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import event, insert, select, text
@@ -22,7 +21,10 @@ from test_ledger_writer_batch_fences import command, owned_batch
 from test_writer_receipt_lookup import receipt_row
 from ultima_scraper_backend.database import write_receipts
 from ultima_scraper_backend.database.job_receipts import purge_job_receipts
-from ultima_scraper_backend.database.receipt_retention import ReceiptQueueSnapshot, pending_write_inventory
+from ultima_scraper_backend.database.receipt_retention import (
+    ReceiptQueueSnapshot,
+    pending_write_inventory,
+)
 from ultima_scraper_backend.database.write_queue import DatabaseWriteResult
 from ultima_scraper_backend.job_system.ledger import ExecutionLedger, StaleAttempt
 from ultima_scraper_db_archive.execution_models import ExecutionMutationModel

@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 
 import pytest
-
 from ultima_scraper_backend import security
 from ultima_scraper_backend.database.managers import postgres_manager
 from ultima_scraper_core import environment

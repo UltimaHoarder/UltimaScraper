@@ -8,7 +8,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-
 from ultima_scraper_backend.job_system import media_dedupe
 from ultima_scraper_backend.job_system.media_dedupe import (
     HashCache,

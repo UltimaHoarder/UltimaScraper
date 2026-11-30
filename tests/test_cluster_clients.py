@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from ultima_scraper_backend.config import BackendSettings
 from ultima_scraper_backend import backend_tls, cluster, cluster_clients, security
 from ultima_scraper_backend.api.routes import cluster as cluster_routes
+from ultima_scraper_backend.config import BackendSettings
 
 
 @pytest.fixture(autouse=True)
@@ -237,7 +236,9 @@ def cluster_database(monkeypatch: pytest.MonkeyPatch):
     from sqlalchemy import create_engine, text
     from sqlalchemy.engine import make_url
     from sqlalchemy.orm import Session
-    from ultima_scraper_db_archive.databases.ultima_archive.schemas.templates import postgres_site as models
+    from ultima_scraper_db_archive.databases.ultima_archive.schemas.templates import (
+        postgres_site as models,
+    )
 
     url = make_url(target).set(drivername="postgresql+psycopg")
     assert url.database and url.database.startswith("degen_test_")
@@ -269,7 +270,7 @@ def test_an_invite_admits_one_client_until_it_is_revoked(cluster_database) -> No
     joined = cluster_clients.redeem_invite(code, name="alpha", kind="webui", version="0.1.0", address="192.168.50.120")
 
     assert code.startswith(cluster_clients.INVITE_CODE_PREFIX)
-    assert expires_at - datetime.now(timezone.utc) <= timedelta(hours=1)
+    assert expires_at - datetime.now(UTC) <= timedelta(hours=1)
     assert cluster_clients.is_client_token(joined.token)
     with pytest.raises(cluster_clients.InviteRejected):
         cluster_clients.redeem_invite(code, name="again", kind="webui", version=None, address=None)
@@ -309,7 +310,7 @@ async def test_the_token_set_reloads_from_the_database(cluster_database, monkeyp
     async def run(function, *args, **kwargs):
         return function(*args, **kwargs)
 
-    import ultima_scraper_backend.database.threads as threads
+    from ultima_scraper_backend.database import threads
 
     monkeypatch.setattr(threads, "run_database_call", run)
     code, _ = cluster_clients.create_invite("admin")

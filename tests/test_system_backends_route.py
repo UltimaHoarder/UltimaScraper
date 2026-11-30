@@ -5,7 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api.routes import system as system_routes
 
 
@@ -95,6 +94,7 @@ async def test_get_all_backends_hydrates_presence_backends(monkeypatch: pytest.M
 @pytest.mark.asyncio
 async def test_get_remote_settings_loads_from_database(monkeypatch: pytest.MonkeyPatch) -> None:
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.api.routes import settings as settings_routes
     from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 
@@ -128,6 +128,7 @@ async def test_update_remote_settings_updates_and_publishes_worker_pool_events(
 ) -> None:
     import json
     from unittest.mock import AsyncMock
+
     from ultima_scraper_backend.api.routes import settings as settings_routes
     from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 

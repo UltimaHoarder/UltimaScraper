@@ -2,21 +2,28 @@
 
 import asyncio
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from itertools import islice
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import event, text
-
 import test_mps_manifest as fixtures
+from sqlalchemy import event, text
 from test_job_auth_resources import VirtualAccounts, scrape
 from test_normal_durable_inputs import task
 from ultima_scraper_backend import database
 from ultima_scraper_backend.database.mps_definitions import MPSTaskDefinitions
-from ultima_scraper_backend.job_system import Job, JobManager, JobSchedule, JobStorage, durable
-from ultima_scraper_backend.job_system.auth_expansion import iter_worker_submission_tasks
+from ultima_scraper_backend.job_system import (
+    Job,
+    JobManager,
+    JobSchedule,
+    JobStorage,
+    durable,
+)
+from ultima_scraper_backend.job_system.auth_expansion import (
+    iter_worker_submission_tasks,
+)
 from ultima_scraper_backend.job_system.routing import BackendRegistry, BackendRouter
 from ultima_scraper_backend.job_system.storage import TaskPayloadBudgetExceeded
 from ultima_scraper_backend.workers import worker_pool
@@ -201,7 +208,7 @@ async def test_pool_returns_assignment_when_headers_are_full_or_job_is_future(st
     for index in range(3):
         job = Job(name=f"Pool {index}", created_by="test", tasks=[task(index, width=10)])
         if index == 2:
-            job.schedule = JobSchedule(scheduled_for=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())
+            job.schedule = JobSchedule(scheduled_for=(datetime.now(UTC) + timedelta(hours=1)).isoformat())
         assert await pool.run_job(job) == "available"
         assert store.get(job.job_id)["total"] == 1
         assert bool(await storage.fetch_job(job.job_id, include_tasks=False)) is (index == 0)

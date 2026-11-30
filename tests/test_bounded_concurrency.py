@@ -6,7 +6,6 @@ import asyncio
 from contextlib import aclosing
 
 import pytest
-
 from ultima_scraper_core.concurrency import map_unordered
 
 

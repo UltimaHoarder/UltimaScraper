@@ -5,7 +5,6 @@ import tracemalloc
 from types import SimpleNamespace
 
 import pytest
-
 from ultima_scraper_backend.api.routes import jobs as jobs_module
 from ultima_scraper_backend.job_system.storage import JobStorage
 

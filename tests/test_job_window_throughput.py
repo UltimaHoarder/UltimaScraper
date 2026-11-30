@@ -3,12 +3,19 @@
 import asyncio
 from unittest.mock import AsyncMock
 
-import pytest
-
-import test_job_window_refill as fixtures
-from ultima_scraper_backend.job_system import JobManager, JobStorage, TaskResult, TaskState, durable, materializer, mps_state
-from ultima_scraper_backend.job_system.routing import BackendRouter
 import legacy_redis_runtime as legacy
+import pytest
+import test_job_window_refill as fixtures
+from ultima_scraper_backend.job_system import (
+    JobManager,
+    JobStorage,
+    TaskResult,
+    TaskState,
+    durable,
+    materializer,
+    mps_state,
+)
+from ultima_scraper_backend.job_system.routing import BackendRouter
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

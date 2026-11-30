@@ -6,20 +6,19 @@ configuration belong to disposable fixtures; no deployment endpoint is accepted.
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 import redis as sync_redis
 from sqlalchemy import text
-
 from test_content_write_resources import content_engine, postgres_engine
 
 __all__ = ["content_engine", "postgres_engine"]

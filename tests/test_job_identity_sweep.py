@@ -10,7 +10,7 @@ from ultima_scraper_backend.database import job_partitions
 from ultima_scraper_backend.database.receipt_retention import ReceiptQueueSnapshot
 from ultima_scraper_backend.job_system.ledger import ExecutionLedger
 
-__all__ = ["ledger", "ledger_engine", "postgres_engine", "partitioned_engine", "partitioned_ledger"]
+__all__ = ["ledger", "ledger_engine", "partitioned_engine", "partitioned_ledger", "postgres_engine"]
 
 
 def progress(ledger, run_id):

@@ -92,7 +92,10 @@ def test_the_backends_list_keeps_the_address() -> None:
 
 
 def test_a_backend_reports_the_release_its_image_is(monkeypatch) -> None:
-    from ultima_scraper_backend.api.routes.system import RemoteBackendInfo, _merge_presence
+    from ultima_scraper_backend.api.routes.system import (
+        RemoteBackendInfo,
+        _merge_presence,
+    )
 
     monkeypatch.setenv("USR_IMAGE_VERSION", "0.1.0-edge.0123abcd4567")
     assert cluster.runtime_version() == "0.1.0-edge.0123abcd4567"

@@ -71,7 +71,9 @@ class TestManifestSchema:
     """Validate the plugin manifest Pydantic model."""
 
     def test_valid_minimal_manifest(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict()
         manifest = load_manifest_from_dict(data)
@@ -79,21 +81,27 @@ class TestManifestSchema:
         assert manifest.plugin_version == "1.0.0"
 
     def test_invalid_plugin_id_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict(plugin_id="INVALID")
         with pytest.raises(Exception):
             load_manifest_from_dict(data)
 
     def test_invalid_semver_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict(plugin_version="bad")
         with pytest.raises(Exception):
             load_manifest_from_dict(data)
 
     def test_missing_capability_for_task_types(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict(
             task_types=[
@@ -108,7 +116,9 @@ class TestManifestSchema:
             load_manifest_from_dict(data)
 
     def test_missing_delivery_target_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict()
         data["event_subscriptions"][0]["delivery_target"] = "nonexistent"
@@ -116,7 +126,9 @@ class TestManifestSchema:
             load_manifest_from_dict(data)
 
     def test_duplicate_handler_ids_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict(
             capabilities=["events.read", "webhooks.register"],
@@ -129,7 +141,9 @@ class TestManifestSchema:
             load_manifest_from_dict(data)
 
     def test_duplicate_task_types_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict(
             capabilities=["events.read", "jobs.submit"],
@@ -142,7 +156,9 @@ class TestManifestSchema:
             load_manifest_from_dict(data)
 
     def test_invalid_event_family_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict()
         data["event_subscriptions"][0]["event_family"] = "invalid.family"
@@ -150,7 +166,9 @@ class TestManifestSchema:
             load_manifest_from_dict(data)
 
     def test_full_manifest_with_all_sections(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = {
             "plugin_id": "full-plugin",
@@ -229,7 +247,9 @@ class TestManifestSchema:
         assert manifest.operational_policy.retry_policy.max_retries == 5
 
     def test_outbound_url_must_be_http(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict()
         data["outbound_deliveries"][0]["url"] = "ftp://bad.example.com"
@@ -244,22 +264,31 @@ class TestManifestSchema:
 
 class TestPermissions:
     def test_validate_capabilities_valid(self) -> None:
-        from ultima_scraper_backend.plugin_system.permissions import validate_capabilities
+        from ultima_scraper_backend.plugin_system.permissions import (
+            validate_capabilities,
+        )
 
         valid, invalid = validate_capabilities(["events.read", "jobs.submit"])
         assert len(valid) == 2
         assert len(invalid) == 0
 
     def test_validate_capabilities_invalid(self) -> None:
-        from ultima_scraper_backend.plugin_system.permissions import validate_capabilities
+        from ultima_scraper_backend.plugin_system.permissions import (
+            validate_capabilities,
+        )
 
         valid, invalid = validate_capabilities(["events.read", "super.admin.power"])
         assert len(valid) == 1
         assert invalid == ["super.admin.power"]
 
     def test_check_capability(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
-        from ultima_scraper_backend.plugin_system.permissions import PluginCapability, check_capability
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
+        from ultima_scraper_backend.plugin_system.permissions import (
+            PluginCapability,
+            check_capability,
+        )
 
         data = _minimal_manifest_dict(capabilities=["events.read"])
         manifest = load_manifest_from_dict(data)
@@ -274,7 +303,10 @@ class TestPermissions:
 
 class TestRegistry:
     def test_scan_loads_valid_plugin(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         _write_manifest(tmp_path / "test-plugin", _minimal_manifest_dict())
         registry = PluginRegistry(tmp_path)
@@ -285,7 +317,10 @@ class TestRegistry:
         assert record.status == PluginStatus.DISABLED
 
     def test_scan_marks_invalid_on_bad_manifest(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         plugin_dir = tmp_path / "bad-plugin"
         plugin_dir.mkdir()
@@ -297,7 +332,10 @@ class TestRegistry:
         assert record.status == PluginStatus.INVALID
 
     def test_enable_disable_lifecycle(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         _write_manifest(tmp_path / "test-plugin", _minimal_manifest_dict())
         registry = PluginRegistry(tmp_path)
@@ -312,7 +350,10 @@ class TestRegistry:
         assert not registry.get("test-plugin").is_active  # type: ignore[union-attr]
 
     def test_enable_invalid_plugin_rejected(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         plugin_dir = tmp_path / "bad-plugin"
         plugin_dir.mkdir()
@@ -325,7 +366,10 @@ class TestRegistry:
             registry.enable_plugin("bad-plugin")
 
     def test_manifest_change_preserves_enabled_status(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         data = _minimal_manifest_dict()
         _write_manifest(tmp_path / "test-plugin", data)
@@ -344,7 +388,10 @@ class TestRegistry:
         assert record.revision == 2
 
     def test_plugin_id_must_match_directory(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         _write_manifest(
             tmp_path / "wrong-dir",
@@ -384,7 +431,10 @@ class TestRegistry:
         assert not registry.has_capability("test-plugin", "jobs.submit")
 
     def test_reload_plugin(self, tmp_path: Path) -> None:
-        from ultima_scraper_backend.plugin_system.registry import PluginRegistry, PluginStatus
+        from ultima_scraper_backend.plugin_system.registry import (
+            PluginRegistry,
+            PluginStatus,
+        )
 
         _write_manifest(tmp_path / "test-plugin", _minimal_manifest_dict())
         registry = PluginRegistry(tmp_path)
@@ -570,7 +620,10 @@ class TestEventDelivery:
 
     @pytest.mark.asyncio
     async def test_deliver_success(self) -> None:
-        from ultima_scraper_backend.plugin_system.delivery import EventDeliveryEngine, EventEnvelope
+        from ultima_scraper_backend.plugin_system.delivery import (
+            EventDeliveryEngine,
+            EventEnvelope,
+        )
 
         async def mock_post(
             url: str, payload: bytes, headers: dict[str, str], **kw: Any
@@ -595,7 +648,10 @@ class TestEventDelivery:
 
     @pytest.mark.asyncio
     async def test_deliver_retries_on_failure(self) -> None:
-        from ultima_scraper_backend.plugin_system.delivery import EventDeliveryEngine, EventEnvelope
+        from ultima_scraper_backend.plugin_system.delivery import (
+            EventDeliveryEngine,
+            EventEnvelope,
+        )
 
         call_count = 0
 
@@ -629,7 +685,10 @@ class TestEventDelivery:
 
     @pytest.mark.asyncio
     async def test_deliver_exhausts_retries(self) -> None:
-        from ultima_scraper_backend.plugin_system.delivery import EventDeliveryEngine, EventEnvelope
+        from ultima_scraper_backend.plugin_system.delivery import (
+            EventDeliveryEngine,
+            EventEnvelope,
+        )
 
         async def mock_post(
             url: str, payload: bytes, headers: dict[str, str], **kw: Any
@@ -1192,7 +1251,9 @@ class TestExamplePlugin:
     """Validate the test fixture for webhook relay integrations."""
 
     def test_example_manifest_loads(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         example_path = USR_ROOT / "tests/fixtures/plugins/example-webhook-relay.yaml"
         assert example_path.is_file(), f"Example manifest not found: {example_path}"
@@ -1561,7 +1622,9 @@ class TestRemoteDelegationManifest:
     """Validate the remote_delegation manifest section."""
 
     def test_valid_submitter_manifest(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         manifest = load_manifest_from_dict(data)
@@ -1578,7 +1641,9 @@ class TestRemoteDelegationManifest:
         )
 
     def test_valid_executor_manifest(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         manifest = load_manifest_from_dict(data)
@@ -1587,7 +1652,9 @@ class TestRemoteDelegationManifest:
         assert len(manifest.remote_delegation.callbacks.inbound) == 3
 
     def test_named_auth_scopes_are_validated(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["remote_delegation"]["auth_scopes"] = {
@@ -1608,7 +1675,9 @@ class TestRemoteDelegationManifest:
         assert manifest.remote_delegation.operations.claim.auth_scope == "worker_api"
 
     def test_unknown_auth_scope_reference_is_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["auth_scopes"] = {
@@ -1622,7 +1691,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_submitter_missing_url_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["external_system_url"] = ""
@@ -1630,7 +1701,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_submitter_missing_endpoint_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["operations"]["submission"] = None
@@ -1638,7 +1711,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_executor_missing_inbound_callbacks_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["remote_delegation"]["callbacks"]["inbound"] = []
@@ -1646,7 +1721,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_submitter_without_capability_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["capabilities"] = ["events.read"]  # no remote.jobs.submit
@@ -1654,7 +1731,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_executor_without_execute_capability_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["capabilities"] = [
@@ -1666,7 +1745,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_executor_without_callbacks_receive_capability_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["capabilities"] = [
@@ -1678,7 +1759,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_submitter_auth_export_requires_capability(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["auth_export"] = {
@@ -1690,7 +1773,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_executor_auth_import_requires_capability(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["remote_delegation"]["auth_import"] = {
@@ -1702,7 +1787,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_callback_mapping_references_undeclared_handler_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["remote_delegation"]["callbacks"]["inbound"] = [
@@ -1715,7 +1802,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_invalid_lifecycle_event_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["remote_delegation"]["callbacks"]["inbound"] = [
@@ -1730,7 +1819,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_invalid_integration_id_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["integration_id"] = "INVALID"
@@ -1738,7 +1829,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_invalid_external_url_scheme_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         data["remote_delegation"]["external_system_url"] = "ftp://bad.example.com"
@@ -1746,7 +1839,9 @@ class TestRemoteDelegationManifest:
             load_manifest_from_dict(data)
 
     def test_bidirectional_role_requires_both(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_executor_manifest()
         data["plugin_id"] = "bidir-test"
@@ -1779,14 +1874,18 @@ class TestRemoteDelegationManifest:
         assert manifest.remote_delegation.role == "bidirectional"
 
     def test_manifest_without_remote_delegation_still_works(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _minimal_manifest_dict()
         manifest = load_manifest_from_dict(data)
         assert manifest.remote_delegation is None
 
     def test_remote_delegation_serialization(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _remote_submitter_manifest()
         manifest = load_manifest_from_dict(data)
@@ -1803,7 +1902,9 @@ class TestRemoteDelegationManifest:
 
 class TestRemotePermissions:
     def test_validate_remote_capabilities(self) -> None:
-        from ultima_scraper_backend.plugin_system.permissions import validate_capabilities
+        from ultima_scraper_backend.plugin_system.permissions import (
+            validate_capabilities,
+        )
 
         valid, invalid = validate_capabilities(
             ["remote.jobs.submit", "remote.jobs.execute", "remote.callbacks.receive"]
@@ -1812,8 +1913,13 @@ class TestRemotePermissions:
         assert len(invalid) == 0
 
     def test_check_remote_capability(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
-        from ultima_scraper_backend.plugin_system.permissions import PluginCapability, check_capability
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
+        from ultima_scraper_backend.plugin_system.permissions import (
+            PluginCapability,
+            check_capability,
+        )
 
         data = _remote_submitter_manifest()
         manifest = load_manifest_from_dict(data)

@@ -5,23 +5,29 @@ for the native parameter; worker routing and writer transport use the existing
 window fixture, so these checks are separate from creation-to-history timings.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import legacy_redis_runtime as legacy
 import pytest
-from sqlalchemy import text
-
 import test_mps_manifest as fixtures
-from test_normal_task_windows import admit
-from test_normal_durable_inputs import task
+from sqlalchemy import text
 from test_job_header_admission import assert_budget
+from test_normal_durable_inputs import task
+from test_normal_task_windows import admit
 from ultima_scraper_backend.job_system import (
-    Job, JobManager, JobSchedule, JobState, JobStorage, durable, materializer,
-    mps_state, runtime_admission,
+    Job,
+    JobManager,
+    JobSchedule,
+    JobState,
+    JobStorage,
+    durable,
+    materializer,
+    mps_state,
+    runtime_admission,
 )
 from ultima_scraper_backend.job_system.storage import TaskPayloadBudgetExceeded
-import legacy_redis_runtime as legacy
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -53,7 +59,11 @@ async def test_header_retirement_reclaims_only_its_event_stream(
     store, window_runtime, monkeypatch, retirement,
 ):
     from ultima_scraper_backend.api.routes import jobs
-    from ultima_scraper_backend.job_system.event_log import EventLog, EventType, JobEvent
+    from ultima_scraper_backend.job_system.event_log import (
+        EventLog,
+        EventType,
+        JobEvent,
+    )
 
     monkeypatch.setenv("ULTIMA_JOB_RUNTIME_MAX_HEADERS", "1")
     plan = generated(store)
@@ -254,13 +264,13 @@ async def test_future_sql_only_schedule_is_admitted_when_due(
     manager = JobManager(window_runtime.redis)
     manager.database_writes = window_runtime.writes
     job = durable.job_from_plan(plan)
-    future = JobSchedule(scheduled_for=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    future = JobSchedule(scheduled_for=(datetime.now(UTC) + timedelta(days=1)).isoformat())
     updated = await durable.update_job_config(manager, job, schedule=future)
     assert updated.schedule == future
     await durable.recover(window_runtime)
     await assert_budget(storage._client(), storage, 0)
     assert store.active_page(limit=1, due_only=True) == []
-    past = JobSchedule(scheduled_for=(datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat())
+    past = JobSchedule(scheduled_for=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
     await durable.update_job_config(manager, updated, schedule=past)
     assert store.active_page(limit=1, due_only=True) == [job.job_id]
     restored = await storage.fetch_job(job.job_id, include_tasks=False)
@@ -289,13 +299,13 @@ async def test_schedule_edit_under_byte_pressure_holds_claims_then_reactivates(
     manager = JobManager(window_runtime.redis)
     manager.database_writes = window_runtime.writes
     await manager.update_job_by_id(first["job_id"], name="A larger name " + "é"*100)
-    future = JobSchedule(scheduled_for=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat(), cron="x"*100)
+    future = JobSchedule(scheduled_for=(datetime.now(UTC) + timedelta(days=1)).isoformat(), cron="x"*100)
     await manager.update_job_by_id(first["job_id"], schedule=future)
     ids = await legacy.list_tasks_for_job(storage, first["job_id"])
     assert ids and not await legacy.mark_task_started(storage, first["job_id"], ids[0])
     state_key = storage.JOB_STATE_KEY.format(job_id=first["job_id"])
     assert len(await client.hget(state_key, "mps_pending_scheduled_for")) < 40
-    past = JobSchedule(scheduled_for=(datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat())
+    past = JobSchedule(scheduled_for=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
     await manager.update_job_by_id(first["job_id"], schedule=past)
     restored = await storage.fetch_job(first["job_id"], include_tasks=False)
     await durable.start_scheduled_job(manager, restored)
@@ -402,7 +412,7 @@ async def test_recovered_due_schedule_triggers_without_another_poll(
     store, window_runtime, monkeypatch
 ):
     plan = generated(store)
-    schedule = JobSchedule(scheduled_for=(datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat())
+    schedule = JobSchedule(scheduled_for=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
     store.update_config(plan["job_id"], schedule=schedule.to_dict())
     storage = JobStorage(window_runtime.redis)
     assert await storage.fetch_job(plan["job_id"], include_tasks=False) is None
@@ -423,7 +433,7 @@ async def test_future_replacement_releases_the_slot_with_its_old_header(
     await durable.publish(storage, first)
     manager = JobManager(window_runtime.redis)
     manager.database_writes = window_runtime.writes
-    schedule = JobSchedule(scheduled_for=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    schedule = JobSchedule(scheduled_for=(datetime.now(UTC) + timedelta(days=1)).isoformat())
     replaced = await manager.update_job_by_id(first["job_id"], tasks=[task(99, width=10)], schedule=schedule)
     assert replaced.schedule == schedule
     await assert_budget(storage._client(), storage, 0)

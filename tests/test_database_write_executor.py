@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from ultima_scraper_backend.database.write_executor import PostgreSQLWriteExecutor
 from ultima_scraper_backend.database.write_queue import (
     DatabaseWriteCommand,
@@ -28,7 +27,7 @@ def _command(
         site=site,
         payload=payload,
         producer_id="test-worker",
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
 

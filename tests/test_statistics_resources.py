@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import test_mps_manifest as postgres_fixtures
 from sqlalchemy import text
 from sqlmodel import Session
-
-import test_mps_manifest as postgres_fixtures
 from ultima_scraper_backend.services.statistics_service import StatisticsService
 
 postgres_engine = postgres_fixtures.postgres_engine
@@ -67,7 +66,7 @@ def media_rows(stats_engine):
 
 def _compute(session, progress=None):
     day, start, end = StatisticsService.utc_day_window(
-        datetime(2026, 9, 6, tzinfo=timezone.utc)
+        datetime(2026, 9, 6, tzinfo=UTC)
     )
     return StatisticsService._compute_snapshot(
         session, "onlyfans", day, start, end, progress

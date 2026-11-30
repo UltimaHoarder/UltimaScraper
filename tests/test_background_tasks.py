@@ -3,7 +3,6 @@ import gc
 import logging
 
 import pytest
-
 from ultima_scraper_backend.helpers import background_tasks
 from ultima_scraper_backend.helpers.background_tasks import spawn_background_task
 

@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from ultima_scraper_backend.api.routes import api_requests as api_requests_module
 from ultima_scraper_backend.job_system.handlers import (
     api_command as api_command_module,
@@ -147,6 +146,7 @@ async def test_api_command_task_handler_executes_blocked_users(
 
 def test_api_command_defaults_run_before_normal_ready_tasks():
     import inspect
+
     from ultima_scraper_backend.job_system.routing import BackendRouter
 
     for method in (BackendManager.run_api_command, BackendManager._submit_worker_api_command):

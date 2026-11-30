@@ -11,7 +11,6 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.testclient import TestClient
-
 from ultima_webui_server import Settings, create_app
 
 TOKEN = "cluster-token"

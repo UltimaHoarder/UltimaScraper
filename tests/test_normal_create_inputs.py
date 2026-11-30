@@ -8,16 +8,21 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+import test_mps_manifest as fixtures
+import test_normal_durable_inputs as inputs
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import event, text
 from starlette.requests import Request
-
-import test_mps_manifest as fixtures
-import test_normal_durable_inputs as inputs
 from ultima_scraper_api import ContentType
 from ultima_scraper_backend.api.routes import jobs
+from ultima_scraper_backend.job_system import (
+    Job,
+    JobStorage,
+    TaskType,
+    job_builder,
+    task_inputs,
+)
 from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import Job, JobStorage, TaskType, job_builder, task_inputs
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store

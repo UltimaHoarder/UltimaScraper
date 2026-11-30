@@ -62,11 +62,14 @@ def test_persistence_payload_excludes_infrastructure_credentials() -> None:
 
 
 def test_usapi_config_has_no_usr_fields_and_round_trips_standalone(tmp_path: Path) -> None:
-    from ultima_scraper_api.config import Proxy as USAPIProxy, UltimaScraperAPIConfig
+    from ultima_scraper_api.config import Proxy as USAPIProxy
+    from ultima_scraper_api.config import UltimaScraperAPIConfig
     from ultima_scraper_backend.config import (
         PluginProxyOwner,
-        Proxy as USRProxy,
         UltimaScraperCollectionConfig,
+    )
+    from ultima_scraper_backend.config import (
+        Proxy as USRProxy,
     )
 
     api_proxy = USAPIProxy(url="http://proxy.example:8080")
@@ -300,12 +303,11 @@ async def test_setup_preserves_other_projects_and_excludes_bootstrap_from_config
     from unittest.mock import MagicMock
 
     from sqlalchemy.engine import make_url
+    from ultima_scraper_backend import config_settings_sync
     from ultima_scraper_backend.api.routes import setup
     from ultima_scraper_backend.config_settings_sync import PersistedConfigSnapshot
-    from ultima_scraper_db_archive import global_db
-
-    from ultima_scraper_backend import config_settings_sync
     from ultima_scraper_core import get_env_path, read_env
+    from ultima_scraper_db_archive import global_db
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     env = get_env_path()

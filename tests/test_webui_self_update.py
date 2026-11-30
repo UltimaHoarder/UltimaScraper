@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from starlette.testclient import TestClient
-
 from ultima_webui_server import Settings, create_app
 from ultima_webui_server import self_update as su
 from ultima_webui_server import version as version_mod

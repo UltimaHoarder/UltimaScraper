@@ -3,11 +3,16 @@
 import asyncio
 from types import SimpleNamespace
 
+import legacy_redis_runtime as legacy
 import pytest
 import test_mps_throughput_regressions as fixtures
-from ultima_scraper_backend.job_system import durable, materializer, mps_attempt, mps_state
 from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
-import legacy_redis_runtime as legacy
+from ultima_scraper_backend.job_system import (
+    durable,
+    materializer,
+    mps_attempt,
+    mps_state,
+)
 
 redis_manager = fixtures.redis_manager
 postgres_engine = fixtures.postgres_engine

@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-
 from ultima_scraper_api.apis.onlyfans.classes.auth_model import OnlyFansAuthModel
 from ultima_scraper_api.apis.onlyfans.classes.user_model import UserModel
 from ultima_scraper_backend.job_system.handlers.scrape import subscriptions as handler

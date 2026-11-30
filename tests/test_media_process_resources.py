@@ -10,9 +10,12 @@ import threading
 import time
 
 import pytest
-
 from ultima_scraper_api.apis.onlyfans.classes.only_drm import MediaFormatter, OnlyDRM
-from ultima_scraper_api.helpers.processes import ProcessResult, run_process, run_process_sync
+from ultima_scraper_api.helpers.processes import (
+    ProcessResult,
+    run_process,
+    run_process_sync,
+)
 
 
 @pytest.fixture(autouse=True)

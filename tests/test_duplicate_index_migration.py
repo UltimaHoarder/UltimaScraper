@@ -6,12 +6,11 @@ import importlib.util
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+import test_mps_manifest as postgres_fixtures
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-import pytest
 from sqlalchemy import create_engine, text
-
-import test_mps_manifest as postgres_fixtures
 
 postgres_engine = postgres_fixtures.postgres_engine
 

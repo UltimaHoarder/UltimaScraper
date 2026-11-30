@@ -4,6 +4,7 @@ from scripts.backfill_content_mentions import (
     extract_mentions,
 )
 
+
 def test_extract_handles_keeps_source_order_and_excludes_email_addresses() -> None:
     assert extract_handles("@Ashley, @ashley, and @Esmerelda; a@b.example") == [
         ("@Ashley", "ashley"),

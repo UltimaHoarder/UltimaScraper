@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from ultima_scraper_api import ContentType
-
 from ultima_scraper_backend.api.routes.jobs import (
     TaskPayload,
     _build_task_from_payload,
 )
+from ultima_scraper_backend.job_system import guest_sessions, mps_tasks
 from ultima_scraper_backend.job_system.handlers.scrape.handler import (
     _mark_user_invalid,
     scrape_task_handler,
@@ -20,7 +20,6 @@ from ultima_scraper_backend.job_system.handlers.scrape.handler import (
 from ultima_scraper_backend.job_system.job_builder import build_task
 from ultima_scraper_backend.job_system.models import Task, TaskRunContext, TaskType
 from ultima_scraper_backend.job_system.payloads import ScrapeTaskPayload
-from ultima_scraper_backend.job_system import guest_sessions, mps_tasks
 
 
 def _database_writer() -> SimpleNamespace:
@@ -37,7 +36,7 @@ def no_guest_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 async def test_mark_user_invalid_queues_a_fresh_checked_timestamp() -> None:
-    previous_check = datetime.now(timezone.utc) - timedelta(days=30)
+    previous_check = datetime.now(UTC) - timedelta(days=30)
     database_writes = SimpleNamespace(
         submit=AsyncMock(return_value={"upserted": True})
     )
@@ -1222,10 +1221,8 @@ async def test_scrape_handler_treats_2_not_found_plus_1_timeout_as_invalid_user(
         return fake_authed2
 
     async def fake_resolve_scrape_user(authed, user_id, username, worker_id):
-        if authed is fake_authed0:
-            return None  # HTTP 404
-        elif authed is fake_authed1:
-            return None  # HTTP 404
+        if authed is fake_authed0 or authed is fake_authed1:
+            return  # HTTP 404
         # Route 2 suffers socket timeout / network error
         raise TimeoutError("Socket timeout")
 
@@ -1301,7 +1298,7 @@ async def test_scrape_handler_keeps_inconclusive_when_only_1_not_found_and_2_tim
 
     async def fake_resolve_scrape_user(authed, user_id, username, worker_id):
         if authed is fake_authed0:
-            return None  # HTTP 404
+            return  # HTTP 404
         # Routes 1 and 2 fail
         raise TimeoutError("Socket timeout")
 
@@ -1375,12 +1372,12 @@ async def test_scrape_handler_early_exits_when_custom_conclusive_threshold_reach
     async def fake_resolve_scrape_user(authed, user_id, username, worker_id):
         if authed is fake_authed0:
             queried_routes.append("http://route0:8080")
-            return None  # HTTP 404
+            return  # HTTP 404
         elif authed is fake_authed1:
             queried_routes.append("http://route1:8080")
-            return None  # HTTP 404
+            return  # HTTP 404
         queried_routes.append("http://route2:8080")
-        return None
+        return
 
     mark_invalid_mock = AsyncMock()
 
@@ -1455,12 +1452,12 @@ async def test_scrape_handler_defaults_to_3_hops_when_unspecified(
     async def fake_resolve_scrape_user(authed, user_id, username, worker_id):
         if authed is fake_authed0:
             queried_routes.append("http://route0:8080")
-            return None
+            return
         elif authed is fake_authed1:
             queried_routes.append("http://route1:8080")
-            return None
+            return
         queried_routes.append("http://route2:8080")
-        return None
+        return
 
     mark_invalid_mock = AsyncMock()
 

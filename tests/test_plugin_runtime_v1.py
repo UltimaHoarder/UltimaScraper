@@ -263,14 +263,18 @@ def _enable_plugin(platform: Any, manifest: dict[str, Any]) -> None:
 
 class TestDeclarativeRuntimeValidation:
     def test_manifest_rejects_unknown_executable_fields(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _submitter_manifest(runtime_code={"entrypoint": "evil.py"})
         with pytest.raises(Exception, match="runtime_code"):
             load_manifest_from_dict(data)
 
     def test_non_http_operation_transport_is_rejected(self) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
 
         data = _submitter_manifest(
             remote_delegation={
@@ -338,7 +342,10 @@ class TestDeclarativeRuntimePlatform:
         self,
         tmp_path: Path,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         calls: list[dict[str, Any]] = []
 
@@ -404,7 +411,10 @@ class TestDeclarativeRuntimePlatform:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         class FakeAccount:
             id = 77
@@ -499,8 +509,12 @@ class TestDeclarativeRuntimePlatform:
     def test_build_native_job_from_remote_supports_alias_dependencies_and_runtime_auth(
         self,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.manifest import load_manifest_from_dict
-        from ultima_scraper_backend.plugin_system.mapping import build_native_job_from_remote
+        from ultima_scraper_backend.plugin_system.manifest import (
+            load_manifest_from_dict,
+        )
+        from ultima_scraper_backend.plugin_system.mapping import (
+            build_native_job_from_remote,
+        )
 
         manifest = load_manifest_from_dict(_workflow_executor_manifest())
         assert manifest.remote_delegation is not None
@@ -622,7 +636,10 @@ class TestDeclarativeRuntimePlatform:
         self,
         tmp_path: Path,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         calls: list[dict[str, Any]] = []
 
@@ -679,7 +696,10 @@ class TestDeclarativeRuntimePlatform:
         self,
         tmp_path: Path,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         calls: list[dict[str, Any]] = []
 
@@ -748,7 +768,10 @@ class TestDeclarativeRuntimePlatform:
         self,
         tmp_path: Path,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         calls: list[dict[str, Any]] = []
 
@@ -834,7 +857,10 @@ class TestDeclarativeRuntimePlatform:
         self,
         tmp_path: Path,
     ) -> None:
-        from ultima_scraper_backend.plugin_system.platform import HTTPResponse, PluginPlatform
+        from ultima_scraper_backend.plugin_system.platform import (
+            HTTPResponse,
+            PluginPlatform,
+        )
 
         async def http_request(
             method: str,

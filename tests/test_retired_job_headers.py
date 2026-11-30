@@ -5,15 +5,14 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import text
-
 import test_durable_job_history as history
 import test_normal_archive_generation as ordinary
 import test_normal_task_windows as windows
-from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.job_system import JobStorage, retention
+from sqlalchemy import text
 from ultima_scraper_backend.database import job_history
 from ultima_scraper_backend.database import threads as database_threads
+from ultima_scraper_backend.job_system import JobStorage, retention
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = history.postgres_engine
 store = history.store

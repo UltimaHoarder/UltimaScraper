@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -35,7 +35,7 @@ class _Session:
     def __enter__(self) -> _Session:
         return self
 
-    def __exit__(self, *_args: Any) -> None:
+    def __exit__(self, *_args: object) -> None:
         return None
 
     def exec(self, _statement: Any) -> _Result:
@@ -69,12 +69,12 @@ async def _save(
 
 
 def _renewed(row: SimpleNamespace) -> bool:
-    return row.active is True and row.expires_at > datetime.now(timezone.utc) + timedelta(days=29)
+    return row.active is True and row.expires_at > datetime.now(UTC) + timedelta(days=29)
 
 
 @pytest.mark.asyncio
 async def test_a_subscribed_toast_renews_an_expired_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
-    row = SimpleNamespace(active=False, expires_at=datetime(2026, 8, 13, 21, 27, tzinfo=timezone.utc))
+    row = SimpleNamespace(active=False, expires_at=datetime(2026, 8, 13, 21, 27, tzinfo=UTC))
     session = _Session(SimpleNamespace(id=PERFORMER_ID), row)
 
     await _save(monkeypatch, session)
@@ -96,7 +96,7 @@ async def test_an_active_row_past_its_date_is_renewed_even_when_naive(monkeypatc
 
 @pytest.mark.asyncio
 async def test_a_current_subscription_keeps_its_real_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
-    expires_at = datetime.now(timezone.utc) + timedelta(days=200)
+    expires_at = datetime.now(UTC) + timedelta(days=200)
     row = SimpleNamespace(active=True, expires_at=expires_at)
     session = _Session(SimpleNamespace(id=PERFORMER_ID), row)
 
@@ -108,7 +108,7 @@ async def test_a_current_subscription_keeps_its_real_expiry(monkeypatch: pytest.
 
 @pytest.mark.asyncio
 async def test_a_subscribed_on_toast_renews_the_fans_expired_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
-    row = SimpleNamespace(active=False, expires_at=datetime(2026, 8, 13, 21, 27, tzinfo=timezone.utc))
+    row = SimpleNamespace(active=False, expires_at=datetime(2026, 8, 13, 21, 27, tzinfo=UTC))
     session = _Session(SimpleNamespace(id=PERFORMER_ID), row)
 
     await _save(monkeypatch, session, subscribed_by=False, subscribed_on=True)

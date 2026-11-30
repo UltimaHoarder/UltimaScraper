@@ -8,15 +8,20 @@ from contextvars import Context
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-import pytest
-from sqlalchemy import text
-
-import test_mps_job_edits as fixtures
-from ultima_scraper_backend.job_system import durable as mps_durable
-from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
-from ultima_scraper_backend.job_system import JobState, JobStorage, Task, TaskType
-from ultima_scraper_backend.job_system import mps_attempt, mps_state
 import legacy_redis_runtime as legacy
+import pytest
+import test_mps_job_edits as fixtures
+from sqlalchemy import text
+from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
+from ultima_scraper_backend.job_system import (
+    JobState,
+    JobStorage,
+    Task,
+    TaskType,
+    mps_attempt,
+    mps_state,
+)
+from ultima_scraper_backend.job_system import durable as mps_durable
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -316,7 +321,6 @@ async def test_api_reports_definition_conflict_from_real_cancellation(
         await asyncio.create_task(
             manager.update_job_by_id(job_id, tasks=[replacement]), context=Context()
         )
-        return None
 
     # Updates resolve routing too; restore the real method before doing the edit.
     resolve = manager._resolve_backend_assignment

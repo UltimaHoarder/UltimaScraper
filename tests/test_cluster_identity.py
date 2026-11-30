@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, event, text
-
 from ultima_scraper_backend import cluster
-from ultima_scraper_backend.ultima_control.backend_registry import BackendInfo, BackendRegistry
+from ultima_scraper_backend.ultima_control.backend_registry import (
+    BackendInfo,
+    BackendRegistry,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -151,7 +153,10 @@ class _PresenceRedis(_FakeRedis):
 async def test_presence_announces_cluster_members_outside_the_routing_registry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ultima_scraper_backend.api.routes.system import RemoteBackendInfo, _merge_presence
+    from ultima_scraper_backend.api.routes.system import (
+        RemoteBackendInfo,
+        _merge_presence,
+    )
 
     monkeypatch.setattr(cluster, "get_cluster_id", lambda: "c-1")
     redis = _PresenceRedis()

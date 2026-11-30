@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
-
 import ultima_scraper_backend.api.routes.files as files_module
 from ultima_scraper_backend.api.routes.files import (
     UsernameDirectoryResult,

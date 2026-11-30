@@ -1,6 +1,6 @@
 """Test BackendManager database integration."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.schema import CreateTable
 from sqlmodel import Session, create_engine, select
-
 from ultima_scraper_backend.manager import BackendManager
 from ultima_scraper_db_archive import (
     BoughtContentModel,
@@ -114,7 +113,7 @@ class _FakePost:
         self.text = text
         self.price = 0.0
         self.media = []
-        self.created_at = datetime.now(timezone.utc)
+        self.created_at = datetime.now(UTC)
         self.isArchived = False
         self.linkedUsers = linked_users or []
         self.linkedPosts = linked_posts or []
@@ -157,7 +156,7 @@ class _FakeMessage:
         self.price = 0.0
         self.paid = True
         self.media = media or []
-        self.created_at = created_at or datetime.now(timezone.utc)
+        self.created_at = created_at or datetime.now(UTC)
         self._author = _FakeAuthor(site)
         if response_type is not None:
             self.responseType = response_type
@@ -194,8 +193,8 @@ class _FakeMassMessage:
         self.text = text
         self.price = 0.0
         self.media_count = media_count
-        self.created_at = datetime.now(timezone.utc)
-        self.expires_at = datetime.now(timezone.utc)
+        self.created_at = datetime.now(UTC)
+        self.expires_at = datetime.now(UTC)
         self._author = _FakeAuthor(site)
 
     def get_author(self):
@@ -358,9 +357,9 @@ async def test_save_content_media_created_at_prefers_existing_earliest_and_falls
     creator_id = 10_401
     message_id = 10_402
     media_id = 10_403
-    content_created_at = datetime(2026, 3, 12, 18, 0, tzinfo=timezone.utc)
-    later_content_created_at = datetime(2026, 3, 12, 19, 0, tzinfo=timezone.utc)
-    earlier_media_created_at = datetime(2026, 3, 12, 17, 30, tzinfo=timezone.utc)
+    content_created_at = datetime(2026, 3, 12, 18, 0, tzinfo=UTC)
+    later_content_created_at = datetime(2026, 3, 12, 19, 0, tzinfo=UTC)
+    earlier_media_created_at = datetime(2026, 3, 12, 17, 30, tzinfo=UTC)
 
     onlyfans_db.create_or_update_user({"id": creator_id, "username": "media-created"})
 
@@ -1255,8 +1254,8 @@ async def test_save_content_keeps_existing_mass_message_queue_reference(
                 text="parent mass message",
                 price=19.99,
                 media_count=0,
-                expires_at=datetime.now(timezone.utc),
-                created_at=datetime.now(timezone.utc),
+                expires_at=datetime.now(UTC),
+                created_at=datetime.now(UTC),
             )
         )
         session.commit()

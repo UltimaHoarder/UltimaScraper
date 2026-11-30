@@ -492,7 +492,6 @@ def test_plugin_directory_resolves_to_repository_catalog(
 async def test_callback_body_limit_applies_while_streaming() -> None:
     from fastapi import HTTPException
     from starlette.requests import Request
-
     from ultima_scraper_backend.plugin_system.api_routes import (
         MAX_PLUGIN_CALLBACK_BODY_BYTES,
         _read_bounded_callback_body,

@@ -8,7 +8,10 @@ import pytest
 from test_guest_route_rate_limit import FakeSession
 from ultima_scraper_api.managers import session_manager as sm
 from ultima_scraper_api.managers.session_manager import AuthedSession
-from ultima_scraper_backend.job_system.guest_route_permits import GuestRoutePermits, permit_key
+from ultima_scraper_backend.job_system.guest_route_permits import (
+    GuestRoutePermits,
+    permit_key,
+)
 
 PROXY = "http://user:secret@10.0.0.9:8080"
 pytestmark = pytest.mark.asyncio

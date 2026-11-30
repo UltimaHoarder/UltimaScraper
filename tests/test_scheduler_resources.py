@@ -6,12 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
 from ultima_scraper_backend.config import ExecutionMode
 from ultima_scraper_backend.job_system import ledger as ledger_module
 from ultima_scraper_backend.job_system import ledger_runtime
-from ultima_scraper_backend.job_system.models import Job
 from ultima_scraper_backend.job_system.manager import JobManager
+from ultima_scraper_backend.job_system.models import Job
 from ultima_scraper_backend.workers import worker_pool
 
 

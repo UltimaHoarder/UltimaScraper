@@ -1,7 +1,15 @@
 import { createHttpClient } from './http';
-import type { DedupeCommand, DedupeState } from './types/dedupe';
+import type { DedupeCommand, DedupeMounts, DedupeState } from './types/dedupe';
 
-export type { DedupeCommand, DedupeFileState, DedupeGroup, DedupeReport, DedupeState } from './types/dedupe';
+export type {
+  DedupeCommand,
+  DedupeFileState,
+  DedupeGroup,
+  DedupeMount,
+  DedupeMounts,
+  DedupeReport,
+  DedupeState,
+} from './types/dedupe';
 
 const http = createHttpClient();
 
@@ -33,5 +41,17 @@ export async function commandDedupeApply(command: DedupeCommand): Promise<void> 
 
 export async function getDedupeStatus(): Promise<DedupeState> {
   const response = await http.get<DedupeState>('/api/v1/dedupe/status');
+  return response.data;
+}
+
+/** The backend's filesystems and the mounts or folders scans and runs leave alone. */
+export async function getDedupeMounts(): Promise<DedupeMounts> {
+  const response = await http.get<DedupeMounts>('/api/v1/dedupe/mounts');
+  return response.data;
+}
+
+/** Replace the ignore list; it applies from the next scan or run. */
+export async function setDedupeIgnoredMounts(paths: string[]): Promise<{ ignored: string[] }> {
+  const response = await http.put<{ ignored: string[] }>('/api/v1/dedupe/ignored-mounts', { paths });
   return response.data;
 }

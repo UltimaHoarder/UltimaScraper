@@ -4,8 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   commandDedupeApply,
   commandDedupeScan,
+  getDedupeMounts,
   getDedupeScan,
   getDedupeStatus,
+  setDedupeIgnoredMounts,
   startDedupeApply,
   startDedupeScan,
   type DedupeCommand,
@@ -30,6 +32,7 @@ const STATE_LABELS: Record<DedupeFileState, string> = {
   differs: 'Differs',
   missing: 'Not on this machine',
   recent: 'In use',
+  ignored: 'Ignored mount',
 };
 
 /** The categories a scan reports beside what it can free, and what each means. */
@@ -43,6 +46,7 @@ const REPORTED: Array<{ state: DedupeFileState; title: string; hint: string }> =
   { state: 'differs', title: 'Differ', hint: 'Copies whose size or content is not the same as the kept copy.' },
   { state: 'missing', title: 'Not on this machine', hint: 'Saved by another host, or no longer on disk.' },
   { state: 'recent', title: 'In use', hint: 'Changed in the last 10 minutes; a download may still be writing.' },
+  { state: 'ignored', title: 'Ignored mounts', hint: 'Copies on a mount or folder you chose to ignore; never read or linked.' },
 ];
 
 function formatTime(seconds?: number | null): string {
@@ -59,6 +63,133 @@ function bytes(report: DedupeReport | null | undefined, state: DedupeFileState):
 
 function plural(value: number, one: string, many = `${one}s`): string {
   return `${value.toLocaleString()} ${value === 1 ? one : many}`;
+}
+
+function sameList(left: string[] = [], right: string[] = []): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/** Mounts (or any folder) the scan and runs leave alone: never read, never linked. */
+function IgnoredMounts({
+  busy,
+  lastScan,
+  onError,
+}: {
+  busy: boolean;
+  lastScan: DedupeReport | null;
+  onError: (message: string | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [folder, setFolder] = useState('');
+  const [saving, setSaving] = useState(false);
+  const mountsQuery = useQuery({ queryKey: ['dedupe', 'mounts'], queryFn: getDedupeMounts });
+  const mounts = mountsQuery.data?.mounts ?? [];
+  const ignored = mountsQuery.data?.ignored ?? [];
+  const mountPaths = new Set(mounts.map((mount) => mount.path));
+  const folders = ignored.filter((path) => !mountPaths.has(path));
+  const usage = lastScan?.mounts ?? {};
+
+  const save = async (paths: string[]) => {
+    onError(null);
+    setSaving(true);
+    try {
+      await setDedupeIgnoredMounts(paths);
+      setFolder('');
+    } catch (failed) {
+      onError(requestErrorMessage(failed, 'Failed to save the ignored mounts'));
+    }
+    setSaving(false);
+    await queryClient.invalidateQueries({ queryKey: ['dedupe', 'mounts'] });
+  };
+  const toggle = (path: string, ignore: boolean) =>
+    void save(ignore ? [...ignored, path] : ignored.filter((value) => value !== path));
+  const addFolder = () => {
+    const path = folder.trim();
+    if (path) void save([...ignored, path]);
+  };
+  const disabled = busy || saving;
+
+  return (
+    <details className="dedupe-mounts">
+      <summary>
+        Ignored mounts{' '}
+        <span className="dedupe-muted">{ignored.length ? `${ignored.length} ignored` : 'none ignored'}</span>
+      </summary>
+      <p className="dedupe-muted">
+        Files on an ignored mount or folder are never read or hardlinked. Changes apply from the next scan or run.
+      </p>
+      {mountsQuery.error ? (
+        <p className="tools-alert error" role="alert">
+          {requestErrorMessage(mountsQuery.error, 'Failed to load the mounts')}
+        </p>
+      ) : (
+        <ul className="dedupe-mount-list" aria-label="Mounts">
+          {mounts.map((mount) => {
+            const seen = usage[mount.path];
+            return (
+              <li key={mount.path} className={`dedupe-mount${mount.ignored ? ' is-ignored' : ''}`}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={mount.ignored}
+                    // The root holds everything; an ignored parent folder covers this mount.
+                    disabled={disabled || mount.path === '/' || (mount.ignored && !ignored.includes(mount.path))}
+                    onChange={(event) => toggle(mount.path, event.target.checked)}
+                    aria-label={`Ignore ${mount.path}`}
+                  />
+                  <code className="dedupe-mount__path">{mount.path}</code>
+                </label>
+                <span className="dedupe-mount__meta">
+                  {mount.fstype} · {mount.source}
+                </span>
+                <span className="dedupe-mount__usage">
+                  {seen
+                    ? `${plural(seen.files, 'copy', 'copies')} · frees ${formatBytes(seen.reclaimable_bytes)}`
+                    : lastScan
+                      ? 'no copies in the last scan'
+                      : ''}
+                </span>
+              </li>
+            );
+          })}
+          {folders.map((path) => (
+            <li key={path} className="dedupe-mount is-ignored">
+              <label>
+                <input
+                  type="checkbox"
+                  checked
+                  disabled={disabled}
+                  onChange={() => toggle(path, false)}
+                  aria-label={`Ignore ${path}`}
+                />
+                <code className="dedupe-mount__path">{path}</code>
+              </label>
+              <span className="dedupe-mount__meta">folder</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="dedupe-mount-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          addFolder();
+        }}
+      >
+        <input
+          type="text"
+          value={folder}
+          onChange={(event) => setFolder(event.target.value)}
+          placeholder="/mnt/media/some/folder"
+          aria-label="Folder to ignore"
+          disabled={disabled}
+        />
+        <button type="submit" className="tools-btn tools-btn-secondary" disabled={disabled || !folder.trim()}>
+          Ignore folder
+        </button>
+      </form>
+    </details>
+  );
 }
 
 function GroupCard({
@@ -163,6 +294,11 @@ export function DuplicateMediaTool() {
   const scanIsStale = Boolean(result && run.finished_at && scan?.finished_at && run.finished_at > scan.finished_at);
   const scanCancelled = !scan?.running && scan?.cancelled_at && (scan.finished_at ?? 0) < scan.cancelled_at;
   const progress = scan?.progress;
+  const mountsQuery = useQuery({ queryKey: ['dedupe', 'mounts'], queryFn: getDedupeMounts });
+  // The ignore list changed after this scan, so its numbers include or leave out other mounts.
+  const ignoreChanged = Boolean(
+    result && mountsQuery.data && !sameList(scan?.ignored_mounts, mountsQuery.data.ignored),
+  );
 
   const toggle = (mediaId: number) =>
     setSelected((current) =>
@@ -222,6 +358,8 @@ export function DuplicateMediaTool() {
         )}
         <span className="dedupe-muted">Last scan: {formatTime(scan?.finished_at)}</span>
       </div>
+
+      <IgnoredMounts busy={busy} lastScan={result} onError={setActionError} />
 
       {scan?.running && (
         <div className="dedupe-progress" role="status">
@@ -304,6 +442,12 @@ export function DuplicateMediaTool() {
         </section>
       )}
 
+      {ignoreChanged && (
+        <div className="tools-alert warning">
+          The ignored mounts changed since this scan. Scan again before hardlinking all; a run skips the newly
+          ignored mounts either way.
+        </div>
+      )}
       {result && (
         <>
           <section className="dedupe-summary" aria-label="Scan results">
@@ -321,7 +465,7 @@ export function DuplicateMediaTool() {
                   <span className="dedupe-stat__title">{title}</span>
                   <strong>{count(result, state).toLocaleString()}</strong>
                   <span className="dedupe-stat__bytes">
-                    {state === 'missing' ? 'files' : formatBytes(bytes(result, state))}
+                    {state === 'missing' || state === 'ignored' ? 'files' : formatBytes(bytes(result, state))}
                   </span>
                 </li>
               ))}

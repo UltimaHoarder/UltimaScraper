@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   commandDedupeScan,
+  getDedupeMounts,
   getDedupeScan,
   getDedupeStatus,
+  setDedupeIgnoredMounts,
   startDedupeApply,
   startDedupeScan,
   type DedupeReport,
@@ -19,6 +21,8 @@ vi.mock('../../src/api/dedupe', () => ({
   startDedupeApply: vi.fn(),
   commandDedupeApply: vi.fn(),
   getDedupeStatus: vi.fn(),
+  getDedupeMounts: vi.fn(),
+  setDedupeIgnoredMounts: vi.fn(),
 }));
 
 const GB = 1024 ** 3;
@@ -33,6 +37,7 @@ const report: DedupeReport = {
   freed_bytes: 0,
   failed: [],
   failed_count: 0,
+  mounts: { '/mnt/a': { files: 12, reclaimable_bytes: 4 * GB } },
   top_groups: [
     {
       media_id: 501,
@@ -60,6 +65,15 @@ describe('DuplicateMediaTool', () => {
     vi.mocked(getDedupeStatus).mockResolvedValue({});
     vi.mocked(startDedupeApply).mockResolvedValue(undefined);
     vi.mocked(startDedupeScan).mockResolvedValue({ started: true });
+    vi.mocked(getDedupeMounts).mockResolvedValue({
+      mounts: [
+        { path: '/', fstype: 'ext4', source: '/dev/nvme0n1p2', ignored: false },
+        { path: '/mnt/a', fstype: 'nfs4', source: 'nas:/pool/a', ignored: false },
+        { path: '/mnt/b', fstype: 'nfs4', source: 'nas:/pool/b', ignored: true },
+      ],
+      ignored: ['/mnt/b'],
+    });
+    vi.mocked(setDedupeIgnoredMounts).mockResolvedValue({ ignored: [] });
   });
 
   it('says how much hardlinking frees and what it leaves alone', async () => {
@@ -91,7 +105,8 @@ describe('DuplicateMediaTool', () => {
 
     const selectedButton = await screen.findByRole('button', { name: /^Hardlink selected/ });
     expect(selectedButton).toBeDisabled();
-    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    const groups = screen.getByRole('region', { name: 'Media that can be hardlinked' });
+    fireEvent.click(within(groups).getAllByRole('checkbox')[1]);
     expect(selectedButton).toHaveTextContent('Hardlink selected (1 · 1.00 GB)');
     fireEvent.click(selectedButton);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hardlink' }));
@@ -124,5 +139,37 @@ describe('DuplicateMediaTool', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
 
     await waitFor(() => expect(startDedupeScan).toHaveBeenCalledWith('fansly'));
+  });
+
+  it('ignores a mount or a folder for the next scan', async () => {
+    vi.mocked(getDedupeScan).mockResolvedValue({
+      site_name: 'onlyfans',
+      running: false,
+      result: report,
+      finished_at: 1,
+      ignored_mounts: ['/mnt/b'],
+    });
+    renderWithProviders(<DuplicateMediaTool />);
+
+    const mounts = await screen.findByRole('list', { name: 'Mounts' });
+    expect((await within(mounts).findByText('/mnt/a')).closest('li')).toHaveTextContent('12 copies · frees 4.00 GB');
+    expect(within(mounts).getByRole('checkbox', { name: 'Ignore /' })).toBeDisabled();
+    expect(within(mounts).getByRole('checkbox', { name: 'Ignore /mnt/b' })).toBeChecked();
+    expect(screen.queryByText(/ignored mounts changed since this scan/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(mounts).getByRole('checkbox', { name: 'Ignore /mnt/a' }));
+    await waitFor(() => expect(setDedupeIgnoredMounts).toHaveBeenCalledWith(['/mnt/b', '/mnt/a']));
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Folder to ignore' }), {
+      target: { value: ' /mnt/a/tester/Stories ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ignore folder' }));
+    await waitFor(() => expect(setDedupeIgnoredMounts).toHaveBeenLastCalledWith(['/mnt/b', '/mnt/a/tester/Stories']));
+  });
+
+  it('warns when the ignored mounts changed after the scan', async () => {
+    renderWithProviders(<DuplicateMediaTool />);
+
+    expect(await screen.findByText(/ignored mounts changed since this scan/)).toBeInTheDocument();
   });
 });

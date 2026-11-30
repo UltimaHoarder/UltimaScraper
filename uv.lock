@@ -1815,14 +1815,14 @@ wheels = [
 
 [[package]]
 name = "ultima-scraper-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "platformdirs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9f/44/eb37f25ade06c0f477f96d16bc01f90d8a24408d64ba976d9f408c0faee0/ultima_scraper_core-0.1.0.tar.gz", hash = "sha256:647e409ecd9f2ae9ca15a030b42f397836d55baacc3428e15c7288034f44c34c", size = 12030, upload-time = "2026-11-05T13:55:36.326Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/2f/7bf35fdd0bc6ead43131f79f5b5195d7e4a76f0f4ad4f166e253b9de0f21/ultima_scraper_core-0.2.0.tar.gz", hash = "sha256:24ed03fb5ee792393d873ac4277b3b15cadb6c5189110741d8504d3e6eef66ac", size = 24121, upload-time = "2026-11-30T14:54:37.73Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/86/f5079c927a9669d912822e3a6c0ba00f455dacb45d5528195302a6777d31/ultima_scraper_core-0.1.0-py3-none-any.whl", hash = "sha256:de207a3deb4b7cb6976bb7659002159fd3c066d92140ef293b16f893273d5ad2", size = 16146, upload-time = "2026-11-05T13:55:35.05Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/50/e4969c0f71cf606a976622f7b8f6c103fe501f22ee0094487f9d2eb232b7/ultima_scraper_core-0.2.0-py3-none-any.whl", hash = "sha256:f467fe0a52fa823e34f2c5e798b19ea0273a17783fecf5dad214a7b53ab44300", size = 27953, upload-time = "2026-11-30T14:54:36.75Z" },
 ]
 
 [[package]]

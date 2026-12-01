@@ -2,10 +2,11 @@ import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getOrder, listOrders } from '../../src/api/orders';
-import type { OrderSummary } from '../../src/api/types/orders';
+import type { OrderItemInfo, OrderSummary } from '../../src/api/types/orders';
 import {
   combineSizeEstimates,
   formatSizeEstimate,
+  withSizeEstimates,
 } from '../../src/features/orders/lib/ordersUtils';
 import { OrdersPage } from '../../src/themes/ultima-atlas/views/orders/OrdersPage';
 import { renderWithProviders } from './testUtils';
@@ -46,6 +47,28 @@ describe('order size estimates', () => {
       size: 0,
       status: 'unknown',
     });
+  });
+
+  it('gives calculated items the sizes from the order detail', () => {
+    const item = (id: number, extra: Partial<OrderItemInfo> = {}): OrderItemInfo => ({
+      id,
+      user_id: id,
+      username: null,
+      price: 1,
+      status: 'pending',
+      spender_user_id: null,
+      spender_username: null,
+      error_message: null,
+      ...extra,
+    });
+    const calculated = [item(1, { spender_user_id: 9 }), item(2)];
+    const detail = [item(1, { estimated_size: 50, size_status: 'known' })];
+
+    const merged = withSizeEstimates(calculated, detail);
+
+    expect(merged[0]).toMatchObject({ spender_user_id: 9, estimated_size: 50, size_status: 'known' });
+    expect(merged[1].size_status).toBeUndefined();
+    expect(withSizeEstimates(calculated, undefined)).toEqual(calculated);
   });
 
   it('marks partial and unknown sizes', () => {

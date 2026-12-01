@@ -1,4 +1,8 @@
-import type { OrderSizeEstimate, OrderSizeStatus } from '../../../api/types/orders';
+import type {
+  OrderItemInfo,
+  OrderSizeEstimate,
+  OrderSizeStatus,
+} from '../../../api/types/orders';
 import { formatBytes, formatPrice as formatUsd } from '../../../shared/lib/format';
 
 export const ORDERS_LIVE_REFRESH_MS = 5000;
@@ -80,4 +84,22 @@ export function sizeEstimateHint(status: OrderSizeStatus | null | undefined): st
     default:
       return 'Not estimated yet';
   }
+}
+
+/**
+ * Items with their size estimates. Only the order detail response carries
+ * them, so items from elsewhere (a spender calculation) take theirs from it.
+ */
+export function withSizeEstimates(
+  items: readonly OrderItemInfo[],
+  sizedItems: readonly OrderItemInfo[] | undefined,
+): OrderItemInfo[] {
+  const sizes = new Map((sizedItems ?? []).map((item) => [item.id, item]));
+  return items.map((item) => {
+    const sized = sizes.get(item.id);
+    if (item.size_status || !sized?.size_status) {
+      return item;
+    }
+    return { ...item, estimated_size: sized.estimated_size, size_status: sized.size_status };
+  });
 }

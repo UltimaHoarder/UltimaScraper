@@ -27,6 +27,7 @@ import {
   formatPrice,
   ORDERS_LIVE_REFRESH_MS,
   statusOrder,
+  withSizeEstimates,
 } from '../lib/ordersUtils';
 
 function updateCalculatedSpenderAssignment(
@@ -361,8 +362,9 @@ export function useOrdersPageController() {
     ordersQuery.error instanceof Error ? ordersQuery.error.message : 'Failed to load orders';
 
   const effectiveCalcData = resolvedSelectedOrderId !== null ? calcData : null;
-  const displayItems: OrderItemInfo[] =
-    effectiveCalcData?.items ?? orderDetailQuery.data?.items ?? [];
+  const displayItems: OrderItemInfo[] = effectiveCalcData
+    ? withSizeEstimates(effectiveCalcData.items, orderDetailQuery.data?.items)
+    : (orderDetailQuery.data?.items ?? []);
   const spenders: SpenderAssignment[] = effectiveCalcData?.spenders ?? [];
 
   const handleAddUser = (event: FormEvent<HTMLFormElement>) => {

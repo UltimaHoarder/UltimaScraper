@@ -375,9 +375,6 @@ async def test_mps_compute_analysis_summary_with_discovery(
         "_query_missing_ranges_summary",
         AsyncMock(side_effect=fake_missing_summary),
     )
-    monkeypatch.setattr(
-        mps_module, "_query_ids_in_range", AsyncMock(return_value=[])
-    )
 
     request = mps_module.MPSAnalyzeRequest(
         site="OnlyFans",

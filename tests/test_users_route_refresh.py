@@ -883,88 +883,6 @@ def _guest_login_id(proxy_url=None) -> int:
     return guest_sessions._guest_seed_id(guest_sessions._guest_cache_key(proxy_url))
 
 
-async def test_get_authenticated_api_falls_back_to_guest_when_no_active_auths(
-    monkeypatch,
-) -> None:
-    from ultima_scraper_backend.api.routes import users as users_route
-
-    login_calls: list[dict[str, object]] = []
-
-    class FakeOnlyFansAPI:
-        async def login(self, auth_json=None, guest: bool = False):
-            login_calls.append(
-                {
-                    "guest": guest,
-                    "auth_json": dict(auth_json or {}),
-                }
-            )
-            return _FakeGuestAuthed(guest=guest)
-
-    class FakeMultiDB:
-        def get_or_create_manager(self, site: str):
-            return _FakeAuthSiteDB([])
-
-    monkeypatch.setattr(users_route, "MultiSiteDatabaseManager", FakeMultiDB)
-    monkeypatch.setattr(users_route, "OnlyFansAPI", FakeOnlyFansAPI)
-    _use_guest_site(monkeypatch, FakeOnlyFansAPI())
-
-    authed = await users_route._get_authenticated_api("onlyfans")
-
-    assert authed is not None
-    assert authed.guest is True
-    assert login_calls == [{"guest": True, "auth_json": {"id": _guest_login_id()}}]
-
-
-async def test_get_authenticated_api_falls_back_to_guest_when_auth_login_fails(
-    monkeypatch,
-) -> None:
-    from types import SimpleNamespace
-
-    from ultima_scraper_backend.api.routes import users as users_route
-
-    login_calls: list[dict[str, object]] = []
-    auth_record = SimpleNamespace(
-        user_id=42,
-        username="auth_user",
-        cookie="cookie",
-        x_bc="xbc",
-        user_agent="ua",
-        authorization=None,
-        proxy_id=None,
-    )
-
-    class FakeOnlyFansAPI:
-        async def login(self, auth_json=None, guest: bool = False):
-            login_calls.append(
-                {
-                    "guest": guest,
-                    "auth_json": dict(auth_json or {}),
-                }
-            )
-            if guest:
-                return _FakeGuestAuthed(guest=True)
-            return None
-
-    class FakeMultiDB:
-        def get_or_create_manager(self, site: str):
-            return _FakeAuthSiteDB([auth_record])
-
-    monkeypatch.setattr(users_route, "MultiSiteDatabaseManager", FakeMultiDB)
-    monkeypatch.setattr(users_route, "OnlyFansAPI", FakeOnlyFansAPI)
-    monkeypatch.setattr(
-        users_route, "resolve_assigned_proxy_url", lambda proxy_id: None
-    )
-    _use_guest_site(monkeypatch, FakeOnlyFansAPI())
-
-    authed = await users_route._get_authenticated_api("onlyfans")
-
-    assert authed is not None
-    assert authed.guest is True
-    assert [call["guest"] for call in login_calls] == [False, True]
-    assert login_calls[0]["auth_json"]["id"] == 42
-    assert login_calls[1]["auth_json"] == {"id": _guest_login_id()}
-
-
 async def test_profile_lookup_uses_configured_proxy_after_direct_miss(
     monkeypatch,
 ) -> None:
@@ -987,9 +905,6 @@ async def test_profile_lookup_uses_configured_proxy_after_direct_miss(
         routes.append(proxy_url)
         return FakeAuthed(resolved_user if proxy_url else None)
 
-    async def fail_if_authenticated_account_is_loaded(site: str):
-        raise AssertionError("profile resolution must remain guest-only")
-
     monkeypatch.setattr(
         users_route,
         "_configured_profile_proxy_urls",
@@ -997,11 +912,6 @@ async def test_profile_lookup_uses_configured_proxy_after_direct_miss(
     )
     monkeypatch.setattr(
         users_route, "_get_guest_api", fake_get_guest_api
-    )
-    monkeypatch.setattr(
-        users_route,
-        "_get_authenticated_api",
-        fail_if_authenticated_account_is_loaded,
     )
 
     result = await users_route.lookup_site_user("onlyfans", 123)

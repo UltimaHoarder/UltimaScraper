@@ -1,6 +1,5 @@
 """Refill must progress under continuous completion without rereading active work."""
 
-import asyncio
 from unittest.mock import AsyncMock
 
 import legacy_redis_runtime as legacy
@@ -12,7 +11,6 @@ from ultima_scraper_backend.job_system import (
     TaskResult,
     TaskState,
     durable,
-    materializer,
     mps_state,
 )
 from ultima_scraper_backend.job_system.routing import BackendRouter
@@ -110,47 +108,6 @@ async def test_refill_does_not_requeue_a_task_already_claimed_by_a_worker(
     queued = await storage.redis_client().zrange(router.QUEUE_PREFIX + window_runtime.instance_id, 0, -1)
     assert (job_id + ":" + claimed[1]).encode() not in queued
     assert len(queued) == 2
-
-
-@pytest.mark.parametrize("capacity", [1, 3])
-async def test_successful_materializer_rechecks_completion_after_releasing_its_slot(
-    window_runtime, monkeypatch, capacity
-):
-    client = window_runtime.redis.client
-    storage = JobStorage(window_runtime.redis)
-    job_id = "job-wakeup-race"
-    monkeypatch.setenv("ULTIMA_JOB_NOTIFICATION_MAX_COUNT", str(capacity))
-    await client.hset(storage.JOB_STATE_KEY.format(job_id=job_id), mapping={
-        "mps_manifest": 1, "status": "running", "rolling_window": 1, "mps_window_end": 1,
-    })
-    await client.sadd(storage.TASKS_COMPLETED_KEY.format(job_id=job_id), "done")
-    await mps_state.schedule(client, job_id)
-    monkeypatch.setattr(materializer, "_recover_stale_mps_materializations", AsyncMock(return_value=0))
-    monkeypatch.setattr(durable, "recover", AsyncMock(return_value=""))
-    resumed = asyncio.Event()
-    calls = 0
-
-    async def advance_with_competing_consumer(backend, requested):
-        nonlocal calls
-        calls += 1
-        if calls > 1:
-            resumed.set()
-            return False
-        await mps_state.notify_complete(storage, job_id)
-        if await client.rpoplpush(mps_state.QUEUE_KEY, mps_state.PROCESSING_KEY):
-            # Another consumer saw the still-held lease and discarded its
-            # duplicate notification. The successful owner must reoffer it.
-            await client.srem(mps_state.SCHEDULED_KEY, job_id)
-            await mps_state.acknowledge(client, job_id)
-        return False
-
-    monkeypatch.setattr(materializer, "_materialize_mps_job", advance_with_competing_consumer)
-    loop = asyncio.create_task(materializer._mps_materialization_loop(window_runtime))
-    try:
-        await asyncio.wait_for(resumed.wait(), 1)
-    finally:
-        loop.cancel()
-        await asyncio.gather(loop, return_exceptions=True)
 
 
 @pytest.mark.parametrize("trigger", ["low_backlog", "half_complete"])

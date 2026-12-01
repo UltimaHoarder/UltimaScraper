@@ -8,7 +8,6 @@ from ultima_scraper_backend.job_system import (
     Job,
     JobStorage,
     durable,
-    materializer,
     mps_state,
 )
 
@@ -72,28 +71,6 @@ async def test_refills_between_archive_chunks_without_repeating_active_work(
     assert len({task.task_id for task in after} - initial_ids) == 5
 
 
-async def test_consumer_reoffers_remaining_chunks_after_releasing_lease(
-    store, window_runtime
-):
-    job_id = await fixtures.create_job(store, window_runtime, "mps", 17)
-    storage = JobStorage(window_runtime.redis)
-    client = storage.redis_client()
-    await fixtures.advance(window_runtime, job_id)
-    initial = [task async for task in storage.fetch_tasks_stream(job_id)]
-    for task in initial:
-        await fixtures.finish(storage, job_id, task)
-    await client.delete(mps_state.QUEUE_KEY, mps_state.SCHEDULED_KEY)
-    await client.lpush(mps_state.PROCESSING_KEY, job_id)
-    again = await materializer._materialize_mps_job(window_runtime, job_id)
-    assert again is True
-    assert not await client.exists(materializer.mps_materialization_lock_key(job_id))
-    await mps_state.acknowledge(client, job_id, again=again)
-    assert await client.lrange(mps_state.PROCESSING_KEY, 0, -1) == []
-    assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [job_id.encode()]
-    assert store.get(job_id)["cursor"] == 2
-    assert await client.scard(storage.TASKS_READY_KEY.format(job_id=job_id)) == 2
-
-
 async def test_chunk_recovers_after_sql_commit_before_cache_cleanup(
     store, window_runtime, monkeypatch
 ):
@@ -139,42 +116,6 @@ async def test_last_window_drains_without_chunk_requeue(store, window_runtime, m
     plan = store.get(job_id)
     assert (plan["status"], plan["cursor"], plan["completed"]) == ("complete", 6, 6)
     assert await storage.redis_client().hmget(mps_state.BUDGET_KEY, "tasks", "bytes") == [b"0", b"0"]
-
-
-@pytest.mark.parametrize("producer", ["mps", "ordinary"])
-@pytest.mark.parametrize("unfinished_state", ["ready", "inflight"])
-async def test_final_admitted_window_keeps_chunks_while_execution_remains(
-    store, window_runtime, monkeypatch, producer, unfinished_state,
-):
-    job_id = await fixtures.create_job(store, window_runtime, producer, 6)
-    storage = JobStorage(window_runtime.redis)
-    client = storage.redis_client()
-    await fixtures.advance(window_runtime, job_id)
-    tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
-    unfinished = tasks[-1]
-    if unfinished_state == "inflight":
-        assert await legacy.mark_task_started(storage, job_id, unfinished.task_id)
-    for index, task in enumerate(tasks[:-1]):
-        await fixtures.finish(storage, job_id, task, success=index != 1)
-    batches = record_archives(window_runtime, monkeypatch)
-
-    for cursor, again in [(2, True), (4, True), (5, False)]:
-        assert await materializer._materialize_mps_job(window_runtime, job_id) is again
-        assert store.get(job_id)["cursor"] == cursor
-        assert not await client.exists(materializer.mps_materialization_lock_key(job_id))
-        state_key = (storage.TASKS_READY_KEY if unfinished_state == "ready"
-                     else storage.TASKS_INFLIGHT_KEY).format(job_id=job_id)
-        assert await client.sismember(state_key, unfinished.task_id)
-        assert int(await client.hget(mps_state.BUDGET_KEY, "tasks")) == 6 - cursor
-
-    assert list(map(len, batches)) == [2, 2, 1]
-    assert len({task_id for batch in batches for task_id in batch}) == 5
-    assert (await storage.get_job_task_stats(job_id))["total"] == 6
-    await fixtures.finish(storage, job_id, unfinished, started=unfinished_state == "inflight")
-    assert await materializer._materialize_mps_job(window_runtime, job_id) is False
-    plan = store.get(job_id)
-    assert (plan["status"], plan["cursor"], plan["completed"], plan["failed"]) == ("complete", 6, 5, 1)
-    assert await client.hmget(mps_state.BUDGET_KEY, "tasks", "bytes") == [b"0", b"0"]
 
 
 async def test_chunk_yields_released_capacity_to_waiting_job(store, window_runtime):

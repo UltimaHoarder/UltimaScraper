@@ -16,7 +16,7 @@ from test_execution_ledger import (  # noqa: F401
 from test_mps_manifest import postgres_engine  # noqa: F401
 from ultima_scraper_backend.job_system.ledger import Claim, Limits, compact_json
 from ultima_scraper_backend.job_system.ledger_batches import (
-    _requests,
+    _encoded_requests,
     completion_request,
 )
 from ultima_scraper_backend.job_system.models import Task, TaskResult, TaskState
@@ -91,9 +91,9 @@ def test_lifecycle_budget_counts_escaping_and_retry_payload():
     ]
     rows = [{**request, "ordinal": i} for i, request in enumerate(requests)]
     exact = len(compact_json(rows))
-    assert _requests(SimpleNamespace(limits=Limits(result_bytes=exact)), requests) == rows
+    assert _encoded_requests(SimpleNamespace(limits=Limits(result_bytes=exact)), requests)[0] == rows
     with pytest.raises(ValueError, match="Lifecycle batch exceeds its byte budget"):
-        _requests(SimpleNamespace(limits=Limits(result_bytes=exact - 1)), requests)
+        _encoded_requests(SimpleNamespace(limits=Limits(result_bytes=exact - 1)), requests)
     assert "ordinal" not in requests[0]
 
 

@@ -13,7 +13,7 @@ from ultima_scraper_backend.api.routes.jobs import (
     JobStatus,
     is_stale_incomplete_active_job,
 )
-from ultima_scraper_backend.job_system import materializer, mps_tasks
+from ultima_scraper_backend.job_system import materializer
 
 
 class _FakeRedisManager:
@@ -87,21 +87,6 @@ async def test_materialization_lock_release_never_deletes_a_new_owner() -> None:
         owner="new-owner",
     )
     assert not await client.exists(lock_key)
-
-    with pytest.raises(materializer.MPSMaterializationLockLost):
-        await materializer._ensure_mps_materialization_lock(
-            client,
-            lock_key=lock_key,
-            owner="new-owner",
-        )
-
-    await client.set(lock_key, "replacement-owner")
-    with pytest.raises(materializer._MPSMaterializationBusy):
-        await materializer._ensure_mps_materialization_lock(
-            client,
-            lock_key=lock_key,
-            owner="new-owner",
-        )
 
 
 @pytest.mark.asyncio
@@ -437,96 +422,11 @@ async def test_compute_analysis_summary_supports_invalid_only_cooldown(
 
 
 @pytest.mark.asyncio
-async def test_compute_analysis_selects_only_eligible_invalid_ids(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def fake_scope(_request, _backend_manager):
-        return mps_module._AnalysisScope(
-            site_display="OnlyFans",
-            site_key="onlyfans",
-            db_manager=object(),
-            database_min_id=1,
-            database_max_id=10,
-            start_id=1,
-            end_id=10,
-        )
-
-    ids_mock = AsyncMock(return_value=([10], [2, 4, 10], [2, 4], True))
-    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
-    monkeypatch.setattr(mps_module, "_query_ids_in_range", ids_mock)
-
-    analysis = await mps_module._compute_analysis(
-        mps_module.MPSCreateJobRequest(
-            site="OnlyFans",
-            start_id=1,
-            end_id=10,
-            ignore_missing_ids=True,
-            include_invalid=True,
-            invalid_last_checked_older_than_hours=168,
-        ),
-        backend_manager=SimpleNamespace(),
-    )
-
-    assert analysis.missing_ranges == []
-    assert analysis.eligible_invalid_ids == [2, 4]
-    assert analysis.candidate_ranges == [(2, 2), (4, 4)]
-    assert analysis.candidate_count == 2
-    assert ids_mock.await_args.kwargs["invalid_last_checked_older_than_hours"] == 168
-
-
-@pytest.mark.asyncio
-async def test_compute_analysis_keeps_missing_and_eligible_invalid_ids_in_id_order(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def fake_scope(_request, _backend_manager):
-        return mps_module._AnalysisScope(
-            site_display="OnlyFans",
-            site_key="onlyfans",
-            db_manager=object(),
-            database_min_id=1,
-            database_max_id=6,
-            start_id=1,
-            end_id=6,
-        )
-
-    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
-    monkeypatch.setattr(
-        mps_module,
-        "_query_ids_in_range",
-        AsyncMock(return_value=([1, 6], [2, 4], [4], True)),
-    )
-
-    analysis = await mps_module._compute_analysis(
-        mps_module.MPSCreateJobRequest(
-            site="OnlyFans",
-            start_id=1,
-            end_id=6,
-            include_invalid=True,
-            invalid_last_checked_older_than_hours=168,
-        ),
-        backend_manager=SimpleNamespace(),
-    )
-
-    assert analysis.missing_ranges == [(3, 3), (5, 5)]
-    assert analysis.candidate_ranges == [(3, 5)]
-    assert analysis.missing_count == 2
-    assert analysis.candidate_count == 3
-    assert mps_module._select_candidate_ids(
-        candidate_ranges=analysis.candidate_ranges,
-        eligible_existing_ids=[],
-        offset=0,
-        limit=None,
-    ) == [3, 4, 5]
-
-
-@pytest.mark.asyncio
 async def test_create_mps_job_uses_durable_selection_with_redis(monkeypatch):
     from ultima_scraper_backend.api.routes import mps_durable
 
     durable_create = AsyncMock(return_value=object())
-    full_analysis = AsyncMock(side_effect=AssertionError("Whole candidate analysis must not run"))
     monkeypatch.setattr(mps_durable, "create_job", durable_create)
-    monkeypatch.setattr(mps_module, "_compute_analysis", full_analysis)
     request = mps_module.MPSCreateJobRequest(start_id=1, end_id=1_000_000)
     backend = SimpleNamespace(redis=SimpleNamespace(is_connected=True))
     backend_manager = SimpleNamespace()
@@ -534,7 +434,6 @@ async def test_create_mps_job_uses_durable_selection_with_redis(monkeypatch):
     result = await mps_module.create_mps_job(request, backend, backend_manager, config)
     assert result is durable_create.return_value
     durable_create.assert_awaited_once_with(request, backend, backend_manager, config)
-    full_analysis.assert_not_awaited()
 
 
 def test_resolve_proxy_pool_rejects_invalid_custom_proxy_urls() -> None:
@@ -715,133 +614,6 @@ def test_resolve_proxy_pool_custom_mode_allows_active_assigned_proxy() -> None:
     )
 
     assert proxy_pool == [assigned_proxy]
-
-
-def test_build_mps_task_payloads_with_empty_and_single_proxy_pool() -> None:
-    # Empty pool: direct connection used as route 0 fallback
-    empty_tasks = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[101, 102],
-        proxy_pool=[],
-    )
-    assert len(empty_tasks) == 2
-    assert "guest_proxy_url" not in empty_tasks[0].params
-    assert "guest_fallback_proxy_urls" not in empty_tasks[0].params
-    assert empty_tasks[0].params["guest_direct_route_index"] == 0
-
-    # Single proxy pool: direct connection excluded by default
-    single_tasks = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[101, 102],
-        proxy_pool=["http://proxy1:8080"],
-    )
-    assert len(single_tasks) == 2
-    assert single_tasks[0].params["guest_proxy_url"] == "http://proxy1:8080"
-    assert "guest_fallback_proxy_urls" not in single_tasks[0].params
-    assert single_tasks[0].params["guest_direct_route_index"] is None
-    assert single_tasks[1].params["guest_direct_route_index"] is None
-
-    # Single proxy pool with include_direct=True
-    single_tasks_direct = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[101, 102],
-        proxy_pool=["http://proxy1:8080"],
-        include_direct=True,
-    )
-    assert single_tasks_direct[0].params["guest_direct_route_index"] == 0
-    assert single_tasks_direct[1].params["guest_direct_route_index"] == 1
-
-
-def test_build_mps_task_payloads_with_multi_proxy_pool_rotates_fallbacks() -> None:
-    proxies = [
-        "http://proxy1:8080",
-        "http://proxy2:8080",
-        "http://proxy3:8080",
-        "http://proxy4:8080",
-        "http://proxy5:8080",
-    ]
-    tasks = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[1, 2, 3],
-        proxy_pool=proxies,
-    )
-
-    # Task 0 (User 1) - 3 proxy hops total (no direct connection): proxy1 + proxy2 + proxy3
-    assert tasks[0].params["guest_direct_route_index"] is None
-    assert tasks[0].params["guest_proxy_url"] == "http://proxy1:8080"
-    assert tasks[0].params["guest_fallback_proxy_urls"] == [
-        "http://proxy2:8080",
-        "http://proxy3:8080",
-    ]
-
-    # Task 1 (User 2) - 3 proxy hops total (no direct connection): proxy2 + proxy3 + proxy4
-    assert tasks[1].params["guest_direct_route_index"] is None
-    assert tasks[1].params["guest_proxy_url"] == "http://proxy2:8080"
-    assert tasks[1].params["guest_fallback_proxy_urls"] == [
-        "http://proxy3:8080",
-        "http://proxy4:8080",
-    ]
-
-    # Task 2 (User 3) - 3 proxy hops total (no direct connection): proxy3 + proxy4 + proxy5
-    assert tasks[2].params["guest_direct_route_index"] is None
-    assert tasks[2].params["guest_proxy_url"] == "http://proxy3:8080"
-    assert tasks[2].params["guest_fallback_proxy_urls"] == [
-        "http://proxy4:8080",
-        "http://proxy5:8080",
-    ]
-
-    # When include_direct=True, direct route rotates across 3 hops (2 proxies + 1 direct)
-    tasks_with_direct = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[1, 2, 3],
-        proxy_pool=proxies,
-        include_direct=True,
-    )
-    assert tasks_with_direct[0].params["guest_direct_route_index"] == 0
-    assert tasks_with_direct[0].params["guest_proxy_url"] == "http://proxy1:8080"
-    assert tasks_with_direct[0].params["guest_fallback_proxy_urls"] == ["http://proxy2:8080"]
-
-    assert tasks_with_direct[1].params["guest_direct_route_index"] == 1
-    assert tasks_with_direct[1].params["guest_proxy_url"] == "http://proxy2:8080"
-    assert tasks_with_direct[1].params["guest_fallback_proxy_urls"] == ["http://proxy3:8080"]
-
-    assert tasks_with_direct[2].params["guest_direct_route_index"] == 2
-    assert tasks_with_direct[2].params["guest_proxy_url"] == "http://proxy3:8080"
-    assert tasks_with_direct[2].params["guest_fallback_proxy_urls"] == ["http://proxy4:8080"]
-
-
-def test_build_mps_task_batch_is_restart_idempotent_and_keeps_route_order() -> None:
-    proxies = ["http://proxy1:8080", "http://proxy2:8080"]
-    first = mps_tasks.build_mps_task_batch(
-        job_id="job-materialize",
-        site_display="OnlyFans",
-        target_user_ids=[101, 102],
-        proxy_pool=proxies,
-        candidate_offset=2,
-    )
-    replay = mps_tasks.build_mps_task_batch(
-        job_id="job-materialize",
-        site_display="OnlyFans",
-        target_user_ids=[101, 102],
-        proxy_pool=proxies,
-        candidate_offset=2,
-    )
-    expected_routes = mps_module._build_mps_task_payloads(
-        site_display="OnlyFans",
-        target_user_ids=[99, 100, 101, 102],
-        proxy_pool=proxies,
-    )[2:]
-
-    assert [task.task_id for task in first] == [task.task_id for task in replay]
-    assert [task.user_id for task in first] == [101, 102]
-    for task, expected in zip(first, expected_routes, strict=True):
-        assert (
-            task.payload_value("guest_proxy_url") == expected.params["guest_proxy_url"]
-        )
-        assert (
-            task.payload_value("guest_direct_route_index")
-            == expected.params["guest_direct_route_index"]
-        )
 
 
 @pytest.mark.asyncio

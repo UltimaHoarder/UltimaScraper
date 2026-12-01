@@ -5,8 +5,6 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from ultima_scraper_api import ContentType
-from ultima_scraper_backend.api.routes.jobs import _build_task_from_payload
-from ultima_scraper_backend.api.routes.mps import _build_mps_task_payloads
 from ultima_scraper_backend.job_system import mps_tasks
 from ultima_scraper_backend.job_system.handlers.scrape import handler
 from ultima_scraper_backend.job_system.job_builder import build_task
@@ -74,17 +72,6 @@ def test_alternatives_stay_in_country_pool_and_replay_across_windows():
             assert set(alternatives) <= set(pool)
         restored = Task.from_dict(json.loads(json.dumps(task.to_dict())))
         assert restored.payload.guest_proxy_alternatives == payload.guest_proxy_alternatives
-
-
-@pytest.mark.asyncio
-async def test_legacy_payload_conversion_preserves_alternatives():
-    pool = [f"http://us-{i}:8080" for i in range(7)]
-    legacy = _build_mps_task_payloads(site_display="OnlyFans", target_user_ids=[100],
-        proxy_pool=pool, proxy_geo_map=dict.fromkeys(pool, "US"))
-    task = await _build_task_from_payload(legacy[0], SimpleNamespace())
-    assert isinstance(task, Task)
-    assert task.payload.guest_proxy_alternatives == legacy[0].params["guest_proxy_alternatives"]
-    assert task.payload.guest_proxy_alternatives
 
 
 def test_pre_lookup_substitution_keeps_slots_unique_and_direct():

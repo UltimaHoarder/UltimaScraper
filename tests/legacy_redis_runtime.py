@@ -159,7 +159,7 @@ async def mark_task_started(
         from ultima_scraper_backend.job_system.routing import BackendRouter
 
         router = BackendRouter(storage.redis)
-        route_queue_key = router._queue_key(backend_id)
+        route_queue_key = router.queue_key(backend_id)
         route_reservations_key, route_owners_key = router._ready_claim_keys(
             backend_id
         )
@@ -552,7 +552,7 @@ if ARGV[3] == '0' then redis.call('ZREM', KEYS[1], ARGV[1]) end
 return 1
 """,
         3,
-        router._queue_key(backend_id),
+        router.queue_key(backend_id),
         reservations_key,
         owners_key,
         member,

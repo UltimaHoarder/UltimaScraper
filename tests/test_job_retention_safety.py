@@ -395,7 +395,7 @@ async def test_retirement_composes_with_mps_definition_guard(
     await fake_redis.lpush(router.UNCLAIMED_JOBS_KEY, old.job_id)
     await fake_redis.lpush(router.claimed_jobs_key("backend"), old.job_id)
     await fake_redis.sadd(router._backend_jobs_key("backend"), old.job_id)
-    await fake_redis.zadd(router._queue_key("backend"), {f"{old.job_id}:task": 1})
+    await fake_redis.zadd(router.queue_key("backend"), {f"{old.job_id}:task": 1})
 
     async def archive(*args, **kwargs):
         if changed:
@@ -411,7 +411,7 @@ async def test_retirement_composes_with_mps_definition_guard(
         )
         == changed
     )
-    assert bool(await fake_redis.zcard(router._queue_key("backend"))) == changed
+    assert bool(await fake_redis.zcard(router.queue_key("backend"))) == changed
     assert mps_attempt.current() is None
 
 

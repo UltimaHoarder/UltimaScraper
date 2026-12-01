@@ -170,7 +170,7 @@ async def test_header_yield_fences_queue_cleanup_before_any_removal(
     await client.xadd(event_key, {"event": "retained until safe retirement"})
     await client.set(key, "other-owner" if guard == "lost-owner" else "test-owner")
     monkeypatch.setattr(JobManager, "resolve_backend_assignment", AsyncMock(return_value="fixture"))
-    queue = JobManager(window_runtime.redis).router._queue_key("fixture")
+    queue = JobManager(window_runtime.redis).router.queue_key("fixture")
     member = f"{job_id}:old-reference"
     await client.zadd(queue, {member: 1, "another-job:ready": 2})
     if guard == "replacement":

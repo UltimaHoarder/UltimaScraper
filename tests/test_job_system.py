@@ -3020,6 +3020,9 @@ class TestCentralJobStatusSync:
             rowcount = self._update_rowcounts.pop(0) if self._update_rowcounts else 0
             return SimpleNamespace(rowcount=rowcount)
 
+        def exec(self, statement: object, **_kwargs: Any) -> Any:
+            return self.execute(statement)
+
         def commit(self) -> None:
             self.committed = True
 

@@ -1598,13 +1598,13 @@ async def test_guest_auth_observes_shared_login_and_cache_reuse(monkeypatch):
         return authed
     api = SimpleNamespace(login=AsyncMock(side_effect=login))
     observations = []
-    token = handler._guest_auth_observer.set(lambda name, ms: observations.append((name, ms)))
+    token = handler.guest_auth_observer.set(lambda name, ms: observations.append((name, ms)))
     try:
         results = await asyncio.gather(*(handler.resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") for _ in range(5)))
         assert all(result is authed for result in results)
         assert await handler.resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") is authed
     finally:
-        handler._guest_auth_observer.reset(token)
+        handler.guest_auth_observer.reset(token)
     names = [name for name, _ in observations]
     assert api.login.await_count == 1
     assert names.count("guest_auth_login_success") == 1
@@ -1619,11 +1619,11 @@ async def test_failed_guest_login_records_reason_and_releases_lock(monkeypatch):
     monkeypatch.setattr(guest_sessions, "_iter_site_auths", lambda api: [])
     api = SimpleNamespace(login=AsyncMock(side_effect=TimeoutError("fixture")))
     observations = []
-    token = handler._guest_auth_observer.set(lambda name, ms: observations.append(name))
+    token = handler.guest_auth_observer.set(lambda name, ms: observations.append(name))
     try:
         assert await handler.resolve_guest_auth(api, proxy_url="http://failure:8080", worker_id="test") is None
     finally:
-        handler._guest_auth_observer.reset(token)
+        handler.guest_auth_observer.reset(token)
     assert "guest_auth_login_timeout" in observations
     assert "guest_auth_login_wall" in observations
     assert not api._guest_auth_locks["http://failure:8080"].locked()
@@ -1663,11 +1663,11 @@ async def test_shared_login_deadline_cleans_up_and_allows_retry(monkeypatch):
         await asyncio.Event().wait()
     api = SimpleNamespace(login=login)
     observations = []
-    token = handler._guest_auth_observer.set(lambda name, ms: observations.append(name))
+    token = handler.guest_auth_observer.set(lambda name, ms: observations.append(name))
     try:
         assert await handler.resolve_guest_auth(api, proxy_url=None, worker_id="test") is None
     finally:
-        handler._guest_auth_observer.reset(token)
+        handler.guest_auth_observer.reset(token)
     assert "guest_auth_shared_init_timeout" in observations
     assert not api._guest_auth_pending
     assert all(not lock.locked() for lock in api._guest_auth_locks.values())

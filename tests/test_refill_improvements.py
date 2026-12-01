@@ -192,6 +192,6 @@ def test_refill_reads_the_proxy_pool_only_when_it_changes(ledger):
         source, digest = session.execute(
             select(MPSPlanModel, func.md5(MPSPlanModel.proxy_pool_json)).where(MPSPlanModel.job_id == "job-pool")
         ).one()
-        full = planner.manifests._snapshot(source)
+        full = planner.manifests.plan_snapshot(source)
         cached = planner._planner_snapshot(session, source, digest)
     assert {**cached, "proxy_pool": list(cached["proxy_pool"])} == full

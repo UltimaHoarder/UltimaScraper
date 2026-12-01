@@ -119,7 +119,7 @@ async def test_shutdown_during_backoff_does_not_restart(monkeypatch):
 @pytest.mark.asyncio
 async def test_failed_listener_cannot_prevent_remaining_runtime_teardown(tmp_path):
     platform = PluginPlatform(tmp_path)
-    platform._runtime_started = True
+    platform.runtime_started = True
     cancelled = asyncio.Event()
 
     async def failed():
@@ -140,7 +140,7 @@ async def test_failed_listener_cannot_prevent_remaining_runtime_teardown(tmp_pat
     assert cancelled.is_set()
     assert failed_task.done() and running_task.cancelled()
     assert platform.runtime_tasks() == []
-    assert not platform._runtime_started
+    assert not platform.runtime_started
 
 
 @pytest.mark.asyncio
@@ -148,7 +148,7 @@ async def test_shutdown_closes_all_websockets_even_when_session_persistence_fail
     tmp_path,
 ):
     platform = PluginPlatform(tmp_path)
-    platform._runtime_started = True
+    platform.runtime_started = True
     closed = []
 
     class Socket:
@@ -191,14 +191,14 @@ async def test_ownership_sql_does_not_block_event_loop(tmp_path):
         release_runtime_owner=lambda *_args: None,
         release_lease=lambda *_args: None,
     )
-    platform = SimpleNamespace(repository=repository, _runtime_started=False)
+    platform = SimpleNamespace(repository=repository, runtime_started=False)
 
     async def start_runtime():
-        platform._runtime_started = True
+        platform.runtime_started = True
         started.set()
 
     async def stop_runtime():
-        platform._runtime_started = False
+        platform.runtime_started = False
         stopped.set()
 
     platform.start_runtime = start_runtime
@@ -244,12 +244,12 @@ async def test_primary_failure_survives_cleanup_and_backend_is_closed(
         load_all=lambda: None,
         attach_backend=lambda _backend: None,
         runtime_tasks=lambda: [task],
-        _runtime_started=True,
+        runtime_started=True,
     )
 
     class Coordinator:
         def __init__(self, *_args):
-            self._task = None
+            self.task = None
 
         def start(self):
             pass

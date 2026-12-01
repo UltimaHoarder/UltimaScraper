@@ -56,8 +56,8 @@ def patch_sql_writer(monkeypatch, write):
         def add(self, *args):
             pass
 
-        def execute(self, statement, rows):
-            write(tasks=rows)
+        def exec(self, statement, *, params):
+            write(tasks=params)
 
         def commit(self):
             pass

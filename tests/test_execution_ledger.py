@@ -763,8 +763,8 @@ def test_mps_geo_refresh_uses_planner_connection_with_one_connection_pool(
         raise AssertionError("Geo refresh borrowed another database connection")
 
     monkeypatch.setattr(global_db, "get_global_session", forbid_nested_checkout)
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP", {})
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+    monkeypatch.setattr(mps_tasks, "_geo_map_cache", {})
+    monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
     engine = create_engine(
         ledger_engine.url, pool_size=1, max_overflow=0, pool_timeout=0.1
     )
@@ -813,7 +813,7 @@ def test_mps_geo_refresh_uses_planner_connection_with_one_connection_pool(
                 children=[task("task-child", user_id=9)] if index == 0 else (),
             )
         # Expiry must also be safe while archiving and refilling an active run.
-        monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+        monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
         checkouts.clear()
         geo_queries.clear()
         assert planner.tick() == job.job_id
@@ -825,7 +825,7 @@ def test_mps_geo_refresh_uses_planner_connection_with_one_connection_pool(
         # A hybrid retry rebuilds candidate tasks inside another locked SQL
         # transaction and must follow the same connection ownership rule.
         retry = planner.retry(job.job_id)
-        monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+        monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
         checkouts.clear()
         geo_queries.clear()
         assert planner.tick() == retry["job_id"]
@@ -1761,15 +1761,15 @@ def test_attempt_cursor_does_not_skip_a_second_attempt_for_the_same_task(ledger)
 
 
 def test_late_outbox_commit_is_not_skipped_by_sequence_cursor(ledger):
-    from ultima_scraper_backend.job_system.ledger import _event
+    from ultima_scraper_backend.job_system.ledger import record_outbox_event
 
     submit(ledger, [task()])
     ledger.relay(lambda event: None)
     with ledger.session_factory() as slow:
-        _event(slow, "job-test", "slow_event")
+        record_outbox_event(slow, "job-test", "slow_event")
         slow.flush()
         with ledger.session_factory() as fast:
-            _event(fast, "job-test", "fast_event")
+            record_outbox_event(fast, "job-test", "fast_event")
             fast.commit()
         ledger.relay(lambda event: None)
         head = ledger.event_head()
@@ -2288,7 +2288,7 @@ def test_sql_archive_rows_equal_the_python_rows(ledger):
     from ultima_scraper_backend.job_system.ledger import (
         _LOCK_ARCHIVE_ROWS,
         _archive_history_row,
-        _dump,
+        compact_json,
         _python_history_row,
     )
 
@@ -2303,7 +2303,7 @@ def test_sql_archive_rows_equal_the_python_rows(ledger):
     # Workers finish a task decoded from its claimed payload, so a finished
     # payload is the canonical encoding of a decoded task.
     payloads = {
-        item.task_id: _dump(Task.from_dict(item.to_dict()).to_dict()) for item in finished
+        item.task_id: compact_json(Task.from_dict(item.to_dict()).to_dict()) for item in finished
     }
     # Written another way (separators, an untyped payload), a row keeps its
     # own encoding; it restores to the same task.

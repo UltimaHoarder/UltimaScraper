@@ -22,7 +22,7 @@ def test_account_request_context_does_not_open_api_session(
         }
     )
     login = MagicMock()
-    monkeypatch.setattr(manager, "_find_account", find_account)
+    monkeypatch.setattr(manager, "find_account", find_account)
     monkeypatch.setattr(manager, "build_auth_payload", build_payload)
     monkeypatch.setattr(manager, "_login_with_account", login)
 

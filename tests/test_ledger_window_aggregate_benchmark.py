@@ -40,8 +40,8 @@ def test_full_window_accounting_comparison(ledger, ledger_engine, monkeypatch, o
         proxy: ("US", "GB", "DE", "JP")[index % 4]
         for index, proxy in enumerate(proxies)
     }
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP", geo)
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", time.monotonic())
+    monkeypatch.setattr(mps_tasks, "_geo_map_cache", geo)
+    monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", time.monotonic())
     job = Job.create(name="Owned archive benchmark", created_by="test", tasks=[])
     job.job_id = "job-archive-bench"
     ledger.manifests.create(

@@ -181,7 +181,7 @@ def test_hot_directory_keeps_existing_archive_path(ledger, ledger_engine, monkey
 
 def test_ownership_claim_after_prefetch_still_rolls_back(ledger, ledger_engine, monkeypatch):
     from ultima_scraper_backend.job_system.models import Job, Task
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
     from ultima_scraper_db_archive.global_db import CentralTaskModel
 
     job = completed_range(ledger, 1024)
@@ -201,7 +201,7 @@ def test_ownership_claim_after_prefetch_still_rolls_back(ledger, ledger_engine, 
             "SELECT payload_json FROM management.execution_work_payloads WHERE run_id=:job AND task_id=:task"
         ), {"job": job, "task": ids[0]})))
         with ledger.session_factory() as competing:
-            competing.execute(CentralTaskModel.__table__.insert(), _task_to_central_row(item, other.job_id))
+            competing.execute(CentralTaskModel.__table__.insert(), task_to_central_row(item, other.job_id))
             competing.commit()
         chosen.append(ids[0])
 

@@ -328,7 +328,7 @@ class TestDeclarativeRuntimePlatform:
 
         manager._site_session = fake_site_session  # type: ignore[method-assign]
 
-        account = manager._find_account("onlyfans", 77)
+        account = manager.find_account("onlyfans", 77)
 
         assert account is not None
         assert account.user_id == 77
@@ -430,7 +430,7 @@ class TestDeclarativeRuntimePlatform:
             proxy_id = None
 
         class FakeBackendManager:
-            def _find_account(self, site: str, account_id: int) -> FakeAccount | None:
+            def find_account(self, site: str, account_id: int) -> FakeAccount | None:
                 assert site == "onlyfans"
                 assert account_id == 77
                 return FakeAccount()
@@ -1549,7 +1549,7 @@ class TestRemoteAdapterRobustness:
         rec.external_job_id = "ext-stale-1"
         rec.status = "in_progress"
         rec.updated_at = old_time
-        platform._submissions["corr-stale"] = rec
+        platform.submissions["corr-stale"] = rec
         platform._external_id_index["ext-stale-1"] = "corr-stale"
 
         stale_ids = asyncio.run(
@@ -1591,7 +1591,7 @@ class TestRemoteAdapterRobustness:
         )
         rec1.status = "completed"
         rec1.updated_at = (datetime.now(UTC) - timedelta(hours=5)).isoformat()
-        platform._submissions["corr-done"] = rec1
+        platform.submissions["corr-done"] = rec1
 
         # Fresh in-progress submission (should skip)
         rec2 = RemoteSubmissionRecord(
@@ -1602,15 +1602,15 @@ class TestRemoteAdapterRobustness:
         )
         rec2.status = "in_progress"
         rec2.updated_at = datetime.now(UTC).isoformat()
-        platform._submissions["corr-fresh"] = rec2
+        platform.submissions["corr-fresh"] = rec2
 
         stale_ids = asyncio.run(
             platform._detect_stale_submissions("skip-test", stale_threshold_seconds=60)
         )
 
         assert stale_ids == []
-        assert platform._submissions["corr-done"].status == "completed"
-        assert platform._submissions["corr-fresh"].status == "in_progress"
+        assert platform.submissions["corr-done"].status == "completed"
+        assert platform.submissions["corr-fresh"].status == "in_progress"
 
     def test_remote_delegation_overview_aggregates_submission_data(
         self,
@@ -1640,7 +1640,7 @@ class TestRemoteAdapterRobustness:
             )
             rec.status = status
             rec.last_error = error
-            platform._submissions[f"corr-{i}"] = rec
+            platform.submissions[f"corr-{i}"] = rec
 
         overview = platform.get_remote_delegation_overview()
 

@@ -53,14 +53,14 @@ def test_get_config_observes_canonical_revisions_instead_of_disk(
     monkeypatch.setattr(config_settings_sync, "get_global_session", session)
 
     first = dependencies.get_config()
-    assert first._settings_version == 3
+    assert first.settings_version == 3
     assert first.settings.worker_pool.size == 5
     row.version = 4
     row.value = json.dumps(
         {"configuration_schema_version": 2, "settings": {"worker_pool": {"size": 9}}}
     )
     second = dependencies.get_config()
-    assert second._settings_version == 4
+    assert second.settings_version == 4
     assert second.settings.worker_pool.size == 9
 
 
@@ -70,7 +70,7 @@ def test_runtime_reload_resolves_the_shared_scope(monkeypatch) -> None:
 
     config = UltimaScraperCollectionConfig()
     config.settings.backend.backend_id = "individual-host"
-    config._settings_backend = "shared-workers"
+    config.settings_backend = "shared-workers"
     monkeypatch.setattr(
         UltimaScraperCollectionConfig,
         "load_or_create_default_config",

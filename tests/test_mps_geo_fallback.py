@@ -1123,10 +1123,10 @@ async def test_scrape_handler_recovers_via_geo_diverse_fallback_on_geoblock(
 
 def test_get_cached_proxy_geo_map_caching(monkeypatch: pytest.MonkeyPatch) -> None:
     # Reset in-memory cache
-    original_map = mps_tasks._CACHED_GEO_MAP
-    original_at = mps_tasks._CACHED_GEO_MAP_AT
-    mps_tasks._CACHED_GEO_MAP = {}
-    mps_tasks._CACHED_GEO_MAP_AT = 0.0
+    original_map = mps_tasks._geo_map_cache
+    original_at = mps_tasks._geo_map_cached_at
+    mps_tasks._geo_map_cache = {}
+    mps_tasks._geo_map_cached_at = 0.0
 
     try:
         mock_service = Mock()
@@ -1150,13 +1150,13 @@ def test_get_cached_proxy_geo_map_caching(monkeypatch: pytest.MonkeyPatch) -> No
         assert geo_map2 == geo_map1
         assert mock_service.get_all_cached_geolocations.call_count == 1
     finally:
-        mps_tasks._CACHED_GEO_MAP = original_map
-        mps_tasks._CACHED_GEO_MAP_AT = original_at
+        mps_tasks._geo_map_cache = original_map
+        mps_tasks._geo_map_cached_at = original_at
 
 
 def test_empty_proxy_geo_map_is_cached_until_expiry(monkeypatch):
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP", {})
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+    monkeypatch.setattr(mps_tasks, "_geo_map_cache", {})
+    monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
     now = [100.0]
     monkeypatch.setattr(mps_tasks.time, "monotonic", lambda: now[0])
     service = Mock()
@@ -1176,17 +1176,17 @@ def test_empty_proxy_geo_map_is_cached_until_expiry(monkeypatch):
 def test_shared_geo_lookup_failure_does_not_cache_an_empty_result(monkeypatch):
     from ultima_scraper_backend.helpers.ip_geolocation import IPGeolocationService
 
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP", {})
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+    monkeypatch.setattr(mps_tasks, "_geo_map_cache", {})
+    monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
     session = Mock()
-    session.execute.side_effect = RuntimeError("Database lookup failed")
+    session.scalars.side_effect = RuntimeError("Database lookup failed")
     monkeypatch.setattr(
         "ultima_scraper_backend.helpers.ip_geolocation.get_geolocation_service",
         lambda: IPGeolocationService(),
     )
     with pytest.raises(RuntimeError, match="Database lookup failed"):
         mps_tasks.get_cached_proxy_geo_map(db_session=session)
-    assert mps_tasks._CACHED_GEO_MAP_AT == 0.0
+    assert mps_tasks._geo_map_cached_at == 0.0
     session.rollback.assert_not_called()
     session.close.assert_not_called()
 

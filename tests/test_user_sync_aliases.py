@@ -1,5 +1,6 @@
 """Regression coverage for username aliases discovered during user resolution."""
 
+from contextlib import nullcontext
 import logging
 from types import SimpleNamespace
 
@@ -23,6 +24,12 @@ class _Result:
 
 
 class _Session:
+    # Session.no_autoflush; these doubles never autoflush.
+    no_autoflush = nullcontext()
+
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="test-double"))
+
     def __init__(self, existing_user: UserModel | None = None):
         self.user = existing_user
         self.added: list[object] = []

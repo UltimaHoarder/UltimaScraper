@@ -15,7 +15,7 @@ from ultima_scraper_backend.database.write_queue import DatabaseWriteOperation
 from ultima_scraper_backend.job_system import JobManager, JobStorage, Task, TaskResult
 from ultima_scraper_backend.job_system import durable as mps_durable
 from ultima_scraper_backend.job_system.models import TaskRegistry, TaskType
-from ultima_scraper_backend.job_system.storage import _task_to_central_row
+from ultima_scraper_backend.job_system.storage import task_to_central_row
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -225,7 +225,7 @@ async def test_committed_children_survive_lost_reply_and_empty_redis(
         case.job_id,
         start=0,
         end=1,
-        rows=[_task_to_central_row(case.parent, case.job_id)],
+        rows=[task_to_central_row(case.parent, case.job_id)],
         manifest_id=committed["selection"].get("task_manifest_id"),
     )
     assert replay["total"] == 2
@@ -435,7 +435,7 @@ async def test_replacement_retires_discovered_range_children(
             case.job_id,
             start=0,
             end=1,
-            rows=[_task_to_central_row(case.parent, case.job_id)],
+            rows=[task_to_central_row(case.parent, case.job_id)],
         )
 
 

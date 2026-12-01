@@ -46,9 +46,9 @@ async def commit(runtime, job_id, manifest_id, total, **kwargs):
 
 
 def archive_row(job_id, definition, status="completed"):
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
 
-    row = _task_to_central_row(definition, job_id)
+    row = task_to_central_row(definition, job_id)
     row["status"] = status
     return row
 

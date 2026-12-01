@@ -69,6 +69,9 @@ class FakeSession:
             self.state["truncated"].append(sql.split("management.")[1])
         return SimpleNamespace()
 
+    def connection(self):
+        return self
+
     def commit(self):
         pass
 
@@ -153,6 +156,9 @@ def test_active_execution_shrinks_the_batch_instead_of_pausing(monkeypatch):
     class Session(ScalarSession):
         def execute(self, statement, params=None):
             return None
+
+        def connection(self):
+            return self
 
     @contextmanager
     def factory():

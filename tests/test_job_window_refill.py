@@ -15,7 +15,7 @@ from ultima_scraper_backend.job_system import (
     durable,
     mps_state,
 )
-from ultima_scraper_backend.job_system.storage import _task_to_central_row
+from ultima_scraper_backend.job_system.storage import task_to_central_row
 from ultima_scraper_db_archive.global_db import CentralTaskModel
 
 postgres_engine = fixtures.postgres_engine
@@ -150,7 +150,7 @@ async def test_terminal_history_alone_does_not_skip_the_durable_checkpoint(
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     await finish(storage, job_id, tasks[-1])
     with store.session_factory() as session:
-        session.execute(insert(CentralTaskModel), [_task_to_central_row(tasks[-1], job_id)])
+        session.execute(insert(CentralTaskModel), [task_to_central_row(tasks[-1], job_id)])
         session.commit()
     assert store.get(job_id)["cursor"] == 0
     await advance(window_runtime, job_id)

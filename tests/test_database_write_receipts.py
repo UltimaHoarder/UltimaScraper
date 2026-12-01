@@ -264,18 +264,18 @@ async def test_production_writer_delivers_uncached_result_from_postgresql(
 def test_receipt_contention_defers_and_releases_partial_batch_locks(postgres_engine):
     first_id, busy_id = "a-" + str(uuid4()), "z-" + str(uuid4())
     with Session(postgres_engine) as owner:
-        write_receipts._lock(owner, [busy_id])
+        write_receipts.lock_receipts(owner, [busy_id])
         with Session(postgres_engine) as contender:
             contender.execute(text("SET LOCAL lock_timeout='50ms'"))
             with pytest.raises(write_receipts.DatabaseWriteReceiptBusy):
-                write_receipts._lock(contender, [first_id,busy_id], defer_if_busy=True)
+                write_receipts.lock_receipts(contender, [first_id,busy_id], defer_if_busy=True)
             contender.rollback()
         with Session(postgres_engine) as other:
-            write_receipts._lock(other, [first_id], defer_if_busy=True)
+            write_receipts.lock_receipts(other, [first_id], defer_if_busy=True)
             other.rollback()
         owner.rollback()
     with Session(postgres_engine) as retry:
-        write_receipts._lock(retry, [busy_id], defer_if_busy=True)
+        write_receipts.lock_receipts(retry, [busy_id], defer_if_busy=True)
         retry.rollback()
 
 

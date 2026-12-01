@@ -480,7 +480,7 @@ async def test_thumbnail_uses_remote_media_when_local_resolution_misses(
         "OnlyFans",
         128,
         config=config,
-        backend_manager=SimpleNamespace(),
+        backend_manager=SimpleNamespace(get_account_request_context=lambda *_args: None),
     )
 
     assert isinstance(response, FileResponse)
@@ -694,7 +694,7 @@ async def test_remote_thumbnail_skips_ffmpeg_when_head_probe_fails(
             "OnlyFans",
             129,
             config=config,
-            backend_manager=SimpleNamespace(),
+            backend_manager=SimpleNamespace(get_account_request_context=lambda *_args: None),
         )
 
     assert exc_info.value.status_code == 404
@@ -759,7 +759,7 @@ async def test_remote_only_thumbnail_generation_is_deferred_from_request(
         131,
         remote_only=True,
         config=config,
-        backend_manager=SimpleNamespace(),
+        backend_manager=SimpleNamespace(get_account_request_context=lambda *_args: None),
     )
 
     assert pending_response.status_code == 202
@@ -770,7 +770,7 @@ async def test_remote_only_thumbnail_generation_is_deferred_from_request(
         131,
         remote_only=True,
         config=config,
-        backend_manager=SimpleNamespace(),
+        backend_manager=SimpleNamespace(get_account_request_context=lambda *_args: None),
     )
     assert isinstance(ready_response, FileResponse)
     assert Path(str(ready_response.path)) == thumbnail_file

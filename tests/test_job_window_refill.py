@@ -55,7 +55,7 @@ async def test_first_straggler_does_not_hold_back_the_rest_of_the_job(
 ):
     job_id = await create_job(store, window_runtime, producer, 17)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await advance(window_runtime, job_id)
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     slow = tasks[0]
@@ -104,8 +104,8 @@ async def test_partial_archive_recovers_after_commit_reply_or_redis_loss(
             await advance(window_runtime, job_id)
     assert store.get(job_id)["cursor"] == 1
     await advance(window_runtime, job_id)
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
-    await storage._client().flushdb()
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
+    await storage.redis_client().flushdb()
     await advance(window_runtime, job_id)
     recovered = [task async for task in storage.fetch_tasks_stream(job_id)]
     recovered_ids = {task.task_id for task in recovered}
@@ -134,7 +134,7 @@ async def test_one_finished_task_refills_a_thousand_task_window(
     after_ids = {task.task_id for task in after}
     assert len(after) == 1000 and len(after_ids - before_ids) == 1
     assert before[1].task_id not in after_ids
-    assert await storage._client().sismember(
+    assert await storage.redis_client().sismember(
         storage.TASKS_INFLIGHT_KEY.format(job_id=job_id), before[0].task_id
     )
     assert store.get(job_id)["cursor"] == 1
@@ -166,7 +166,7 @@ async def test_shared_dependency_output_survives_until_its_last_active_consumer(
     first.depends_on = second.depends_on = [parent.task_id]
     job = await ordinary.admit(window_runtime, tasks=[slow, parent, first, second, filler])
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await advance(window_runtime, job.job_id)
     assert await legacy.mark_task_started(storage, job.job_id, slow.task_id)
     await finish(storage, job.job_id, parent)
@@ -198,7 +198,7 @@ async def test_range_retry_starts_fresh_after_out_of_order_completion(
     await advance(window_runtime, job_id)
     assert store.get(job_id)["cursor"] == 1
     retry = clone_retry(store, store.get(job_id))
-    await storage._client().flushdb()
+    await storage.redis_client().flushdb()
     completed = []
     for _ in range(5):
         await advance(window_runtime, retry["job_id"])
@@ -220,7 +220,7 @@ async def test_out_of_order_completion_remains_in_history_without_redis(
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     await finish(storage, job_id, tasks[-1])
     await advance(window_runtime, job_id)
-    await storage._client().flushdb()
+    await storage.redis_client().flushdb()
     page = await mps_history.task_page(None, job_id, offset=0, limit=5, state="completed")
     assert [task.task_id for task in page.tasks] == [tasks[-1].task_id]
 
@@ -236,7 +236,7 @@ async def test_byte_limited_refill_still_dispatches_existing_ready_tasks(
     assert await legacy.mark_task_started(storage, job_id, tasks[0].task_id)
     await finish(storage, job_id, tasks[-1])
     assert await durable.advance(window_runtime, job_id, activate=False)
-    occupied = int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes"))
+    occupied = int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes"))
     monkeypatch.setenv("ULTIMA_JOB_WINDOW_MAX_BYTES", str(occupied + 1))
     JobManager.activate_materialized_job.reset_mock()
     await durable.advance(window_runtime, job_id)

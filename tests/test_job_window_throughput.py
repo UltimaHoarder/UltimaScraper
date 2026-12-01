@@ -84,7 +84,7 @@ async def test_terminal_result_waits_for_worker_completion_before_archival(
     assert await durable.advance(window_runtime, job_id)
     assert store.get(job_id)["cursor"] == 1
     assert await storage.fetch_task(job_id, finishing.task_id) is not None
-    assert await storage._client().sismember(
+    assert await storage.redis_client().sismember(
         storage.TASKS_INFLIGHT_KEY.format(job_id=job_id), finishing.task_id
     )
 
@@ -107,7 +107,7 @@ async def test_refill_does_not_requeue_a_task_already_claimed_by_a_worker(
     # The first worker has popped its task and is still doing setup before
     # mark_task_started removes it from the per-job ready set.
     await fixtures.advance(window_runtime, job_id)
-    queued = await storage._client().zrange(router.QUEUE_PREFIX + window_runtime.instance_id, 0, -1)
+    queued = await storage.redis_client().zrange(router.QUEUE_PREFIX + window_runtime.instance_id, 0, -1)
     assert (job_id + ":" + claimed[1]).encode() not in queued
     assert len(queued) == 2
 

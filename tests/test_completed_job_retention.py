@@ -33,7 +33,7 @@ async def test_reconciler_retires_completed_headers_without_remaining_task_blobs
     reconciler = TerminalJobReconciler(window_runtime.redis)
     storage = reconciler.manager.storage
     storage.database_writes = mps_durable.DatabaseWriteClient(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     for job_id in completed:
         assert not await client.exists(storage.TASK_INDEX_KEY.format(job_id=job_id))
         assert await client.exists(storage.JOB_CONFIG_KEY.format(job_id=job_id))

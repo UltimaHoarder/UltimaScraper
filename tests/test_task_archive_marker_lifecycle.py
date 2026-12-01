@@ -83,16 +83,16 @@ async def test_finalize_then_header_retirement_preserves_task_results(
     )
     await finish(job.job_id)
     marker_key = storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
-    marker = json.loads(await storage._client().get(marker_key) or "null")
+    marker = json.loads(await storage.redis_client().get(marker_key) or "null")
     assert marker and marker["task_count"] == len(job.tasks)
     assert marker["generation"] == job.completed_at
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_INDEX_KEY.format(job_id=job.job_id)
     )
     await finish(job.job_id)  # Replays the successful task archive receipt.
     assert await storage.cleanup_completed_jobs(0, batch_size=10) == 1
     assert len(submitted) == 3 and submitted[-1].payload["archive_header"]
-    assert not await storage._client().exists(marker_key)
+    assert not await storage.redis_client().exists(marker_key)
     assert await storage.fetch_job(job.job_id, include_tasks=False) is None
     with database.connect() as connection:
         rows = connection.execute(
@@ -125,7 +125,7 @@ async def test_old_purged_job_recovers_from_exact_success_receipt_despite_failed
     )
     await legacy.finalize_job_completion(manager, job.job_id)
     # Reproduce the old bug after the successful, receipted SQL task archive.
-    await storage._client().delete(
+    await storage.redis_client().delete(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
     assert await storage.cleanup_completed_jobs(0, batch_size=10) == 1
@@ -153,7 +153,7 @@ async def test_receipt_recovery_refuses_incomplete_or_changed_archive(
     manager.database_writes, _, _ = writer_bridge(storage, job)
     await legacy.finalize_job_completion(manager, job.job_id)
     marker_key = storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
-    await storage._client().delete(marker_key)
+    await storage.redis_client().delete(marker_key)
     if change == "sql-count":
         with database.begin() as connection:
             connection.execute(
@@ -170,7 +170,7 @@ async def test_receipt_recovery_refuses_incomplete_or_changed_archive(
         await storage.persist_job(job)
     with pytest.raises(RuntimeError, match="incomplete|no matching completion marker"):
         await fixtures.execute(storage, fixtures.command(job))
-    assert not await storage._client().exists(marker_key)
+    assert not await storage.redis_client().exists(marker_key)
     assert await storage.fetch_job(job.job_id, include_tasks=False) is not None
 
 
@@ -184,7 +184,7 @@ async def test_zero_task_completion_proof_survives_finalization(
     manager = JobManager(storage.redis)
     manager.database_writes, _, _ = writer_bridge(storage, job)
     await legacy.finalize_job_completion(manager, job.job_id)
-    assert await storage._client().exists(
+    assert await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
     assert await storage.cleanup_completed_jobs(0, batch_size=10) == 1
@@ -203,13 +203,13 @@ async def test_legacy_sql_result_without_archive_proof_is_rejected_and_retained(
         await storage.archive_job_tasks_to_db(job.job_id)
         await storage.purge_job_task_blobs(job.job_id)
     marker_key = storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
-    await storage._client().delete(marker_key)
+    await storage.redis_client().delete(marker_key)
     with pytest.raises(DatabaseWriteRejected, match="retaining job and stored tasks"):
         await fixtures.execute(storage, fixtures.command(job))
     writer_bridge(storage, job)
     assert await storage.cleanup_completed_jobs(0, batch_size=10) == 0
     assert await storage.fetch_job(job.job_id, include_tasks=False) is not None
-    assert not await storage._client().exists(marker_key)
+    assert not await storage.redis_client().exists(marker_key)
     with database.connect() as connection:
         assert connection.scalar(text(
             "SELECT count(*) FROM management.job_tasks WHERE job_id=:job AND result_json IS NOT NULL"
@@ -258,6 +258,6 @@ async def test_failed_stale_or_invalid_receipt_cannot_certify_empty_archive(
             storage,
             fixtures.command(job, batch_size=batch_size, max_bytes=max_bytes),
         )
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )

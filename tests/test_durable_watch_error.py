@@ -25,7 +25,7 @@ async def test_advance_handles_watch_error_without_name_error():
 
     storage = MagicMock()
     client = MagicMock()
-    storage._client.return_value = client
+    storage.redis_client.return_value = client
 
     # Create mock pipeline that raises WatchError on execute
     pipe = AsyncMock()

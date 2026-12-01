@@ -27,7 +27,7 @@ async def retired(store, runtime, *, ordinary):
     storage = JobStorage(runtime.redis)
     storage.database_writes = runtime.writes
     assert await storage.cleanup_completed_jobs(0, batch_size=1) == 1
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.JOB_CONFIG_KEY.format(job_id=job_id)
     )
     return job_id, storage
@@ -68,7 +68,7 @@ async def test_rename_after_retirement_preserves_work_and_counters(
         "ordinary" if ordinary else None
     )
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job_id)) == 0
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job_id)) == 0
     )
     with store.session_factory() as session:
         assert (
@@ -114,7 +114,7 @@ async def test_replacement_after_retirement_uses_existing_window_budgets(
     assert after["job_config"]["metadata"].get("durable_job_kind") == (
         "ordinary" if ordinary else None
     )
-    assert await storage._client().zcard(
+    assert await storage.redis_client().zcard(
         storage.TASK_INDEX_KEY.format(job_id=job_id)
     ) == 2
     definition = after["selection"]["task_manifest_id"]
@@ -154,7 +154,7 @@ async def test_retained_edit_header_budget_fails_before_mutation(
             )
         assert response.status_code == 413, response.text
     assert store.get(job_id) == before
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.JOB_CONFIG_KEY.format(job_id=job_id)
     )
 
@@ -168,7 +168,7 @@ async def test_noop_reads_retained_header_without_rehydrating_redis(
     assert restored.total_tasks == restored.completed_tasks == 7
     assert not restored.task_ids and not restored.tasks
     assert restored.state.value == "completed"
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.JOB_CONFIG_KEY.format(job_id=job_id)
     )
 
@@ -192,7 +192,7 @@ async def test_edit_lookup_does_not_expand_profile_ranges(
     restored = await manager.update_job_by_id(job_id)
     assert restored.total_tasks == total
     assert not restored.tasks and not restored.task_ids
-    client = manager.storage._client()
+    client = manager.storage.redis_client()
     assert not await client.exists(
         manager.storage.JOB_CONFIG_KEY.format(job_id=job_id),
         manager.storage.TASK_INDEX_KEY.format(job_id=job_id),
@@ -234,6 +234,6 @@ async def test_retained_header_read_failure_is_unavailable_without_publication(
     ) as http:
         response = await http.patch(f"/jobs/{job_id}", json={"job_name": "Unavailable"})
     assert response.status_code == 503, response.text
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.JOB_CONFIG_KEY.format(job_id=job_id)
     )

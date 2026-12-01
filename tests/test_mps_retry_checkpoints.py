@@ -274,7 +274,7 @@ async def test_materializer_resumes_after_redis_loss_without_exposing_partial_ta
     assert counts(store, plan["job_id"]) == (3, 2)
     storage = JobStorage(window_runtime.redis)
     assert not [task async for task in storage.fetch_tasks_stream(plan["job_id"])]
-    await storage._client().flushdb()  # This fixture owns its private Redis database.
+    await storage.redis_client().flushdb()  # This fixture owns its private Redis database.
     await mps_durable.recover(window_runtime)
     assert counts(store, plan["job_id"]) == (3, 2)
     assert await mps_durable.advance(window_runtime, plan["job_id"])

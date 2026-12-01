@@ -698,7 +698,7 @@ async def test_mps_execution_archives_each_window_and_keeps_total_counts(
     plan = prepare_runtime_plan(store, 8)
     job_id = plan["job_id"]
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, job_id)
     assert (await storage.get_job_task_stats(job_id))["total"] == 8
     assert await client.zcard(storage.TASK_INDEX_KEY.format(job_id=job_id)) == 3
@@ -759,13 +759,13 @@ async def test_route_reserves_survive_materialization_and_obey_byte_budget(
         proxy_pool=pool, site_session_factory=store.session_factory)
     storage = JobStorage(window_runtime.redis)
     await durable.advance(window_runtime, plan["job_id"])
-    task_ids = await storage._client().zrange(storage.TASK_INDEX_KEY.format(job_id=job.job_id), 0, -1)
+    task_ids = await storage.redis_client().zrange(storage.TASK_INDEX_KEY.format(job_id=job.job_id), 0, -1)
     assert len(task_ids) == 1
     task = await storage.fetch_task(job.job_id, task_ids[0].decode())
     assert task is not None
     assert len(task.payload.guest_fallback_proxy_urls) == 2
     assert len(task.payload.guest_proxy_alternatives[pool[0]]) == 3
-    occupied = int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes"))
+    occupied = int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes"))
     assert len(json.dumps(task.to_dict()).encode()) <= occupied <= 3200
     assert (await storage.get_job_task_stats(job.job_id))["total"] == 8
 
@@ -810,13 +810,13 @@ async def test_million_profile_job_only_materializes_configured_window(
     await mps_durable.advance(window_runtime, plan["job_id"])
     storage = JobStorage(window_runtime.redis)
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])
         )
         == 3
     )
-    assert await storage._client().dbsize() < 25
-    header = await storage._client().hgetall(
+    assert await storage.redis_client().dbsize() < 25
+    header = await storage.redis_client().hgetall(
         mps_durable.mps_state.PLAN_KEY.format(job_id=plan["job_id"])
     )
     assert header[b"window_budget_key"] == mps_durable.mps_state.BUDGET_KEY.encode()
@@ -833,7 +833,7 @@ async def test_multiple_jobs_share_the_global_window_and_wake_in_order(
     first = prepare_runtime_plan(store, 1_000_000)
     second = prepare_runtime_plan(store, 1_000_000)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, first["job_id"])
     await mps_durable.advance(window_runtime, second["job_id"])
     assert await client.hget(mps_state.BUDGET_KEY, "tasks") == b"3"
@@ -894,7 +894,7 @@ async def test_stale_purge_cannot_remove_a_new_window(store, window_runtime):
     tasks = [task.task_id async for task in storage.fetch_tasks_stream(job_id)]
     assert not await mps_durable._purge_archived_window(storage, store.get(job_id), old)
     assert [task.task_id async for task in storage.fetch_tasks_stream(job_id)] == tasks
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
 
 
 async def test_lost_lock_cannot_publish_or_purge(store, window_runtime):
@@ -904,7 +904,7 @@ async def test_lost_lock_cannot_publish_or_purge(store, window_runtime):
     plan = prepare_runtime_plan(store, 10)
     job_id = plan["job_id"]
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await client.set("test-lock", "new-owner")
     from ultima_scraper_backend.job_system import materializer
 
@@ -967,7 +967,7 @@ async def test_durable_window_recovers_after_redis_runtime_loss(store, window_ru
     await mps_durable.advance(window_runtime, job_id)
     await complete_window(storage, job_id)
     assert await mps_durable.advance(window_runtime, job_id) is True
-    await storage._client().flushall()
+    await storage.redis_client().flushall()
     await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, job_id)
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
@@ -1011,7 +1011,7 @@ async def test_api_submission_commits_manifest_before_runtime_admission(
     assert "target_user_ids" not in plan["selection"]
     storage = JobStorage(window_runtime.redis)
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=response.job.job_id)
         )
         == 0
@@ -1037,7 +1037,7 @@ async def test_partial_cancellation_archives_without_replacing_prior_evidence_an
     await mps_durable.advance(window_runtime, job_id)
     await storage.mark_job_cancelled(job_id, reason="fixture")
     await mps_durable.advance(window_runtime, job_id)
-    generation = await storage._client().hget(
+    generation = await storage.redis_client().hget(
         storage.JOB_STATE_KEY.format(job_id=job_id), "completed_at"
     )
     result = await window_runtime.writes.submit(
@@ -1058,10 +1058,10 @@ async def test_partial_cancellation_archives_without_replacing_prior_evidence_an
             == "completed"
         )
     assert await storage.purge_job_task_blobs(job_id, batch_pause=0) == 3
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "bytes") == b"0"
-    await mps_state.release_budget(storage._client(), job_id)
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes") == b"0"
+    await mps_state.release_budget(storage.redis_client(), job_id)
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
 
 
 async def test_aborted_publication_releases_only_unpublished_owned_reservations(
@@ -1080,7 +1080,7 @@ async def test_aborted_publication_releases_only_unpublished_owned_reservations(
     async def invalidate(self, tasks, *args, **kwargs):
         result = await reserve(self, tasks, *args, **kwargs)
         seen.extend(tasks)
-        await self._client().hset(
+        await self.redis_client().hset(
             self.JOB_STATE_KEY.format(job_id=job_id), "changed", 1
         )
         return result
@@ -1091,7 +1091,7 @@ async def test_aborted_publication_releases_only_unpublished_owned_reservations(
     assert seen
     for task in seen:
         assert (
-            await storage._client().get(storage.DEDUPE_KEY.format(dedup=task.dedup_key))
+            await storage.redis_client().get(storage.DEDUPE_KEY.format(dedup=task.dedup_key))
             is None
         )
         assert await storage.fetch_task(job_id, task.task_id) is None
@@ -1122,14 +1122,14 @@ async def test_window_and_deferred_indexes_publish_in_one_transaction(
     assert len(tasks) == 3
     for task in tasks:
         assert task.state == TaskState.DEFERRED
-        assert await storage._client().sismember(
+        assert await storage.redis_client().sismember(
             storage.DEFERRED_TASKS_KEY.format(dedup_key=task.dedup_key),
             f"{job_id}:{task.task_id}",
         )
     assert (await storage.get_job_task_stats(job_id))["deferred"] == 3
     activate.side_effect = None
     await mps_durable.advance(window_runtime, job_id)
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
 
 
 async def test_mps_restore_preserves_terminal_window_members_without_expiry(
@@ -1166,7 +1166,7 @@ async def test_mps_restore_preserves_terminal_window_members_without_expiry(
         1,
     )
     for key in (storage.TASKS_COMPLETED_KEY, storage.TASKS_READY_KEY):
-        assert await storage._client().ttl(key.format(job_id=job_id)) == -1
+        assert await storage.redis_client().ttl(key.format(job_id=job_id)) == -1
 
 
 async def test_mps_shared_deferred_index_survives_normal_job_ttl_refresh_and_cleans_up(
@@ -1185,14 +1185,14 @@ async def test_mps_shared_deferred_index_survives_normal_job_ttl_refresh_and_cle
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     for task in tasks:
         key = storage.DEFERRED_TASKS_KEY.format(dedup_key=task.deferred_dedup_key)
-        assert await storage._client().ttl(key) == -1
-        await storage._client().sadd(key, "ordinary-job:ordinary-task")
+        assert await storage.redis_client().ttl(key) == -1
+        await storage.redis_client().sadd(key, "ordinary-job:ordinary-task")
         await mps_state.retain_deferred(storage, "ordinary-job", key)
-        assert await storage._client().ttl(key) == -1
+        assert await storage.redis_client().ttl(key) == -1
         await mps_state.remove_deferred(storage, key, f"{job_id}:{task.task_id}")
-        assert await storage._client().exists(key) == 1
+        assert await storage.redis_client().exists(key) == 1
         await mps_state.remove_deferred(storage, key, "ordinary-job:ordinary-task")
-        assert await storage._client().exists(key) == 0
+        assert await storage.redis_client().exists(key) == 0
 
 
 async def test_materializer_refills_after_archive_without_requeue(store, window_runtime):
@@ -1208,9 +1208,9 @@ async def test_materializer_refills_after_archive_without_requeue(store, window_
         window_runtime, job_id, refill_after_archive=True
     ) is False
     assert store.get(job_id)["cursor"] == 3
-    assert await storage._client().scard(storage.TASKS_READY_KEY.format(job_id=job_id)) == 3
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
-    assert await storage._client().hget(mps_state.PLAN_KEY.format(job_id=job_id), "window_end") == b"6"
+    assert await storage.redis_client().scard(storage.TASKS_READY_KEY.format(job_id=job_id)) == 3
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"3"
+    assert await storage.redis_client().hget(mps_state.PLAN_KEY.format(job_id=job_id), "window_end") == b"6"
 
 
 async def test_same_pass_refill_preserves_running_task(store, window_runtime):
@@ -1231,7 +1231,7 @@ async def test_same_pass_refill_preserves_running_task(store, window_runtime):
     assert await mps_durable.advance(
         window_runtime, job_id, refill_after_archive=True
     ) is False
-    client = storage._client()
+    client = storage.redis_client()
     assert await client.sismember(storage.TASKS_INFLIGHT_KEY.format(job_id=job_id), tasks[2].task_id)
     assert await client.scard(storage.TASKS_READY_KEY.format(job_id=job_id)) == 2
     assert await client.zcard(storage.TASK_INDEX_KEY.format(job_id=job_id)) == 3

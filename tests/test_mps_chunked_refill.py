@@ -45,7 +45,7 @@ async def test_refills_between_archive_chunks_without_repeating_active_work(
 ):
     job_id = await fixtures.create_job(store, window_runtime, producer, 17)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await fixtures.advance(window_runtime, job_id)
     initial = [task async for task in storage.fetch_tasks_stream(job_id)]
     assert len(initial) == 6
@@ -77,7 +77,7 @@ async def test_consumer_reoffers_remaining_chunks_after_releasing_lease(
 ):
     job_id = await fixtures.create_job(store, window_runtime, "mps", 17)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await fixtures.advance(window_runtime, job_id)
     initial = [task async for task in storage.fetch_tasks_stream(job_id)]
     for task in initial:
@@ -119,8 +119,8 @@ async def test_chunk_recovers_after_sql_commit_before_cache_cleanup(
     after = [task async for task in storage.fetch_tasks_stream(job_id)]
     assert len(after) == 6
     assert not {task.task_id for task in initial}.intersection(task.task_id for task in after)
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 6
-    await storage._client().flushdb()
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 6
+    await storage.redis_client().flushdb()
     await fixtures.advance(window_runtime, job_id)
     recovered = [task async for task in storage.fetch_tasks_stream(job_id)]
     assert len(recovered) == 6
@@ -138,7 +138,7 @@ async def test_last_window_drains_without_chunk_requeue(store, window_runtime, m
     assert list(map(len, batches)) == [6]
     plan = store.get(job_id)
     assert (plan["status"], plan["cursor"], plan["completed"]) == ("complete", 6, 6)
-    assert await storage._client().hmget(mps_state.BUDGET_KEY, "tasks", "bytes") == [b"0", b"0"]
+    assert await storage.redis_client().hmget(mps_state.BUDGET_KEY, "tasks", "bytes") == [b"0", b"0"]
 
 
 @pytest.mark.parametrize("producer", ["mps", "ordinary"])
@@ -148,7 +148,7 @@ async def test_final_admitted_window_keeps_chunks_while_execution_remains(
 ):
     job_id = await fixtures.create_job(store, window_runtime, producer, 6)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await fixtures.advance(window_runtime, job_id)
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     unfinished = tasks[-1]
@@ -185,7 +185,7 @@ async def test_chunk_yields_released_capacity_to_waiting_job(store, window_runti
         selection={"start_id": 101, "end_id": 117}, proxy_pool=[],
         site_session_factory=store.session_factory)["job_id"]
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await fixtures.advance(window_runtime, first)
     await fixtures.advance(window_runtime, second)
     assert second.encode() in await client.lrange(mps_state.WAITING_KEY, 0, -1)

@@ -189,7 +189,7 @@ async def test_rejected_manager_edit_leaves_original_tasks_dispatchable(
     with pytest.raises(ValueError, match="cycle"):
         await manager.update_job_by_id(job_id, tasks=[first, second])
     assert store.get(job_id)["selection"] == plan["selection"]
-    assert not await storage._client().exists(lock_key(job_id))
+    assert not await storage.redis_client().exists(lock_key(job_id))
     assert await legacy.list_tasks_for_job(storage, job_id) == original
     assert await legacy.mark_task_started(storage, job_id, original[0])
 

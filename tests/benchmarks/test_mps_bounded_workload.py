@@ -43,7 +43,7 @@ async def test_100_profiles_complete_in_reclaimed_windows(
         monkeypatch.setenv(name, str(value))
 
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     native_redis = request.node.callspec.params["redis_manager"] == "real"
     maximum_live_tasks = 0
     maximum_redis_bytes = 0

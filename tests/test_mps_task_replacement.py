@@ -39,7 +39,7 @@ async def test_edited_tasks_replace_selection_after_redis_loss(
     )
     assert await legacy.list_tasks_for_job(storage, job_id) == [replacement.task_id]
     assert store.get(job_id)["total"] == 1
-    await storage._client().flushall()
+    await storage.redis_client().flushall()
     await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, job_id)
     assert await legacy.list_tasks_for_job(storage, job_id) == [replacement.task_id]
@@ -79,7 +79,7 @@ async def test_mixed_dependencies_cross_windows_and_survive_redis_loss(
     else:
         await legacy.mark_task_completed(storage, job_id, parent.task_id)
     assert await mps_durable.advance(window_runtime, job_id)
-    await storage._client().flushall()
+    await storage.redis_client().flushall()
     await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, job_id)
     assert await legacy.list_tasks_for_job(storage, job_id) == [download.task_id]
@@ -162,7 +162,7 @@ async def test_committed_edit_recovers_when_response_is_lost(
     await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, job_id)
     assert await legacy.list_tasks_for_job(storage, job_id) == [replacement.task_id]
-    budget = await storage._client().hgetall(mps_durable.mps_state.BUDGET_KEY)
+    budget = await storage.redis_client().hgetall(mps_durable.mps_state.BUDGET_KEY)
     assert int(budget.get(b"tasks", budget.get("tasks", 0))) == 1
 
 
@@ -206,7 +206,7 @@ async def test_replacement_stream_respects_count_and_wire_byte_budgets(
     assert uploaded == consumed == 100
     assert max(batch_counts) < 3  # The actual JSON envelope is the binding budget.
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])
         )
         <= 3
@@ -225,7 +225,7 @@ async def test_future_replacement_schedule_holds_admission(store, window_runtime
         plan["job_id"], name="Edited", tasks=[task], schedule=schedule
     )
     assert await legacy.list_tasks_for_job(storage, plan["job_id"]) == []
-    await storage._client().flushall()
+    await storage.redis_client().flushall()
     await mps_durable.recover(window_runtime)
     job = await storage.fetch_job(plan["job_id"], include_tasks=False)
     assert job is None
@@ -314,7 +314,7 @@ async def test_dependency_outputs_are_included_in_window_byte_budget(
         "data": "x" * 35_000
     }
     assert await storage.get_task_output(job_id, parents[1].task_id) is None
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes")) <= 60_000
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes")) <= 60_000
     await fixtures.fixtures.complete_window(storage, job_id)
     assert await mps_durable.advance(window_runtime, job_id)
     await mps_durable.advance(window_runtime, job_id)

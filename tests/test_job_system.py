@@ -212,7 +212,7 @@ def storage(fake_redis: Any, no_ledger_runs: None):
 @pytest.mark.asyncio
 async def test_runtime_telemetry_aggregates_full_job_time_integrals(storage: Any):
     job_id = "job-runtime-telemetry"
-    await storage._client().hset(
+    await storage.redis_client().hset(
         storage.JOB_STATE_KEY.format(job_id=job_id), mapping={"ready_tasks": 50}
     )
 
@@ -300,7 +300,7 @@ async def test_runtime_telemetry_aggregates_full_job_time_integrals(storage: Any
         writer_receipt_fallbacks=1,
     )
 
-    await storage._client().hset(
+    await storage.redis_client().hset(
         storage.JOB_RUNTIME_TELEMETRY_KEY.format(job_id=job_id),
         mapping={
             "ready_queue_recovery_count": 1,
@@ -1860,7 +1860,7 @@ class TestJobManagerCancellation:
         )
         from ultima_scraper_backend.job_system.storage import JobStorage
 
-        storage._client = lambda: fake_redis
+        storage.redis_client = lambda: fake_redis
         for name in ("JOB_STATE_KEY", "JOB_CONFIG_KEY", "JOB_INDEX_KEY"):
             setattr(storage, name, getattr(JobStorage, name))
         await fake_redis.hset(storage.JOB_STATE_KEY.format(job_id="job-completed-1"), mapping={
@@ -1925,7 +1925,7 @@ class TestJobManagerCancellation:
         )
         from ultima_scraper_backend.job_system.storage import JobStorage
 
-        storage._client = lambda: fake_redis
+        storage.redis_client = lambda: fake_redis
         for name in ("JOB_STATE_KEY", "JOB_CONFIG_KEY", "JOB_INDEX_KEY"):
             setattr(storage, name, getattr(JobStorage, name))
         await fake_redis.hset(storage.JOB_STATE_KEY.format(job_id="job-completed-2"), mapping={
@@ -3769,14 +3769,14 @@ class TestRedisMemoryOptimisations:
 async def test_runtime_telemetry_omits_unreached_drain_boundary(storage: Any):
     job_id = "running-boundaries"
     key = storage.JOB_RUNTIME_TELEMETRY_KEY.format(job_id=job_id)
-    await storage._client().hset(key, mapping={
+    await storage.redis_client().hset(key, mapping={
         "task_count": 5, "first_started_ms": 1000, "last_finished_ms": 6000,
         "steady_first_finished_ms": 2000,
     })
     telemetry = await storage.get_job_runtime_telemetry(job_id)
     assert telemetry["ramp_window_ms"] == 1000
     assert telemetry["drain_window_ms"] is None
-    await storage._client().hset(key, "steady_last_finished_ms", 5000)
+    await storage.redis_client().hset(key, "steady_last_finished_ms", 5000)
     telemetry = await storage.get_job_runtime_telemetry(job_id)
     assert telemetry["drain_window_ms"] == 1000
 

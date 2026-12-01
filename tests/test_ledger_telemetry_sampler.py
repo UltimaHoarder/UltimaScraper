@@ -31,7 +31,7 @@ async def test_sampler_discovers_ledger_run_without_redis_backend_assignments(
     )
     sampler = JobRuntimeTelemetrySampler(SimpleNamespace())
     sampler.storage = SimpleNamespace(
-        _client=lambda: client,
+        redis_client=lambda: client,
         JOB_STATE_KEY="state:{job_id}",
         get_job_task_stats=AsyncMock(
             return_value={
@@ -86,7 +86,7 @@ async def test_sampler_stamps_before_slow_stats_read_and_keys_by_tick(monkeypatc
     )
     sampler = JobRuntimeTelemetrySampler(SimpleNamespace())
     sampler.storage = SimpleNamespace(
-        _client=lambda: client,
+        redis_client=lambda: client,
         JOB_STATE_KEY="state:{job_id}",
         get_job_task_stats=slow_stats,
         append_job_runtime_samples=AsyncMock(),

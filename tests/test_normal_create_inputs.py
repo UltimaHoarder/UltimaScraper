@@ -105,9 +105,9 @@ async def test_http_creation_never_builds_a_full_task_list(store, window_runtime
     assert [row["payload"]["args"]["marker"] for row in rows] == ["é" * 500] * count
     assert all(row["result"] is None and row["state"] == "pending" for row in rows)
     storage = JobStorage(window_runtime.redis)
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=result["job_id"])) == 0
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=result["job_id"])) == 0
     await mps_durable.advance(window_runtime, result["job_id"])
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=result["job_id"])) == 2
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=result["job_id"])) == 2
     schema = app.openapi()["paths"]["/jobs"]["post"]["requestBody"]["content"]["application/json"]["schema"]
     assert "tasks" in schema["required"] and schema["properties"]["tasks"]["type"] == "array"
 

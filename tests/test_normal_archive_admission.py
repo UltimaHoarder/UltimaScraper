@@ -58,7 +58,7 @@ async def test_byte_limited_pages_preserve_order_without_skipping_the_unread_pre
 ):
     storage = storage_for(redis_manager)
     job = await saved_job(storage)
-    client = storage._client()
+    client = storage.redis_client()
     lengths = [
         await client.strlen(
             storage.TASK_KEY.format(job_id=job.job_id, task_id=task.task_id)
@@ -103,7 +103,7 @@ async def test_oversized_first_value_is_rejected_before_task_decode(
         await storage.fetch_task_page(job.job_id, max_bytes=2000)
     assert error.value.task_id == job.tasks[0].task_id
     assert error.value.required_bytes > 100000
-    assert await storage._client().exists(
+    assert await storage.redis_client().exists(
         storage.TASK_KEY.format(job_id=job.job_id, task_id=job.tasks[0].task_id)
     )
 
@@ -112,7 +112,7 @@ async def test_oversized_first_value_is_rejected_before_task_decode(
 async def test_growth_before_atomic_read_is_rechecked(redis_manager, monkeypatch):
     storage = storage_for(redis_manager)
     job = await saved_job(storage, count=1, size=10)
-    client = storage._client()
+    client = storage.redis_client()
     evaluate = client.eval
 
     async def grow(script, key_count, *args):
@@ -150,7 +150,7 @@ async def test_filtered_stream_continues_past_empty_bounded_scan_pages(
 async def test_missing_prefix_members_advance_the_byte_cursor(redis_manager):
     storage = storage_for(redis_manager)
     job = await saved_job(storage, count=5, size=1)
-    await storage._client().delete(
+    await storage.redis_client().delete(
         *[
             storage.TASK_KEY.format(job_id=job.job_id, task_id=task.task_id)
             for task in job.tasks[:4]
@@ -175,7 +175,7 @@ async def test_archive_bounds_redis_and_sql_batches_and_preserves_all_results(
     monkeypatch.setenv("ULTIMA_JOB_TASK_ARCHIVE_MAX_BYTES", "25000")
     storage = JobStorage(window_runtime.redis)
     job = await saved_job(storage, count=21, size=10000)
-    client = storage._client()
+    client = storage.redis_client()
     evaluate, insert = client.eval, storage._insert_central_tasks_sync
     reads, writes = [], []
 
@@ -231,14 +231,14 @@ async def test_sql_output_expansion_cannot_exceed_the_archive_byte_budget(
     task = job.tasks[0]
     task.result = TaskResult(success=True, output={"payload": "😀" * 2000})
     key = storage.TASK_KEY.format(job_id=job.job_id, task_id=task.task_id)
-    await storage._client().set(key, json.dumps(task.to_dict(), ensure_ascii=False))
-    assert await storage._client().strlen(key) < 14000
+    await storage.redis_client().set(key, json.dumps(task.to_dict(), ensure_ascii=False))
+    assert await storage.redis_client().strlen(key) < 14000
     with pytest.raises(storage_module.TaskPayloadBudgetExceeded, match="SQL archive"):
         await storage.archive_job_tasks_to_db(job.job_id, max_bytes=14000)
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
-    assert await storage._client().exists(key)
+    assert await storage.redis_client().exists(key)
     assert await storage.archive_job_tasks_to_db(job.job_id, max_bytes=30000) == 1
 
 
@@ -317,7 +317,7 @@ async def test_larger_configured_budget_does_not_replay_the_previous_rejection(
     manager.database_writes = SimpleNamespace(submit=submit)
     await legacy.finalize_job_completion(manager, job.job_id)
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 3
     )
     monkeypatch.setenv("ULTIMA_JOB_TASK_ARCHIVE_MAX_BYTES", "30000")
@@ -326,7 +326,7 @@ async def test_larger_configured_budget_does_not_replay_the_previous_rejection(
     assert commands[0][0] != commands[1][0]
     assert [payload["max_bytes"] for _, payload in commands] == [2000, 30000]
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 0
     )
     with store.session_factory() as session:

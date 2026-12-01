@@ -212,7 +212,7 @@ async def test_committed_children_survive_lost_reply_and_empty_redis(
     )
     if fault == "empty_redis":
         monkeypatch.setattr(mps_durable, "_purge_archived_window", purge)
-        await case.storage._client().flushall()  # This test owns the fixture server.
+        await case.storage.redis_client().flushall()  # This test owns the fixture server.
         await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, case.job_id)
     assert await legacy.list_tasks_for_job(case.storage, case.job_id) == [
@@ -383,7 +383,7 @@ async def test_descendant_chain_uses_one_window_as_history_grows(
         assert len(tasks) <= 1
         if tasks:
             await case.worker._execute_ready_task(case.job_id, tasks[0].task_id)
-        peak_keys = max(peak_keys, await case.storage._client().dbsize())
+        peak_keys = max(peak_keys, await case.storage.redis_client().dbsize())
     plan = store.get(case.job_id)
     assert (plan["total"], plan["cursor"], plan["completed"]) == (
         depth + 1,
@@ -407,7 +407,7 @@ async def test_replacement_retires_discovered_range_children(
     assert await mps_durable.advance(window_runtime, case.job_id)
     manager = JobManager(window_runtime.redis)
     manager.database_writes = window_runtime.writes
-    await case.storage._client().hset(
+    await case.storage.redis_client().hset(
         case.storage.JOB_STATE_KEY.format(job_id=case.job_id), "status", "paused"
     )
     replacement = Task(task_type=TaskType.SCRAPE, user_id=2, site_name="OnlyFans")

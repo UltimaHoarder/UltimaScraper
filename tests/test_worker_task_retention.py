@@ -34,16 +34,16 @@ async def test_late_result_update_does_not_recreate_purged_task(redis_storage):
     task = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     await storage.persist_task("retention-job", task)
     key = storage.TASK_KEY.format(job_id="retention-job", task_id=task.task_id)
-    await storage._client().delete(key)
+    await storage.redis_client().delete(key)
     task.result = TaskResult(success=True, message="finished")
     await legacy.persist_task_result(storage, "retention-job", task)
-    assert not await storage._client().exists(key)
+    assert not await storage.redis_client().exists(key)
 
 
 @pytest.mark.usefixtures("no_ledger_runs")
 async def test_result_update_preserves_index_order_and_existing_expiry(redis_storage):
     storage = redis_storage
-    client = storage._client()
+    client = storage.redis_client()
     task = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     await storage.persist_task("retention-job", task)
     key = storage.TASK_KEY.format(job_id="retention-job", task_id=task.task_id)
@@ -62,7 +62,7 @@ async def test_state_update_does_not_recreate_task_purged_after_read(
     redis_storage, monkeypatch
 ):
     storage = redis_storage
-    client = storage._client()
+    client = storage.redis_client()
     task = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     await storage.persist_task("retention-job", task)
     key = storage.TASK_KEY.format(job_id="retention-job", task_id=task.task_id)
@@ -80,7 +80,7 @@ async def test_state_update_does_not_recreate_task_purged_after_read(
 
 async def test_worker_accepts_own_materializer_reservation(redis_storage):
     storage = redis_storage
-    client = storage._client()
+    client = storage.redis_client()
     task = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     key = storage.DEDUPE_KEY.format(dedup=task.dedup_key)
     assert await storage.reserve_dedup_many([task]) == [task.task_id]
@@ -95,7 +95,7 @@ async def test_worker_accepts_own_materializer_reservation(redis_storage):
 
 async def test_late_worker_cleanup_preserves_new_dedup_owner(redis_storage):
     storage = redis_storage
-    client = storage._client()
+    client = storage.redis_client()
     old = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     new = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=1)
     key = storage.DEDUPE_KEY.format(dedup=old.dedup_key)

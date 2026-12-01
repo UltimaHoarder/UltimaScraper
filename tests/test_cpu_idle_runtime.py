@@ -222,7 +222,7 @@ async def test_empty_sampler_discovery_backs_off_and_wakes(monkeypatch):
         pipeline=Mock(return_value=pipeline),
     )
     sampler = module.JobRuntimeTelemetrySampler(SimpleNamespace())
-    sampler.storage = SimpleNamespace(_client=lambda: client)
+    sampler.storage = SimpleNamespace(redis_client=lambda: client)
     await sampler._sample_active_jobs(1000)
     clock[0] = 4
     await sampler._sample_active_jobs(1004)

@@ -339,7 +339,7 @@ async def test_http_upload_uses_durable_batches_and_preserves_invalid_edit(
             == 17
         )
     assert len(await legacy.list_tasks_for_job(storage, job_id)) == 3
-    await storage._client().flushall()  # Only the disposable fixture Redis.
+    await storage.redis_client().flushall()  # Only the disposable fixture Redis.
     await mps_durable.recover(window_runtime)
     await mps_durable.advance(window_runtime, job_id)
     assert store.get(job_id)["total"] == 17

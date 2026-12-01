@@ -35,7 +35,7 @@ async def deferred(
     dedup="fixture",
     mps=False,
 ):
-    client = storage._client()
+    client = storage.redis_client()
     task = Task(
         task_id=task_id,
         user_id=9007199254740993,
@@ -66,7 +66,7 @@ async def deferred(
 
 @pytest.mark.asyncio
 async def test_requeue_commits_state_counter_and_queue_atomically(storage, monkeypatch):
-    client = storage._client()
+    client = storage.redis_client()
     task_key, key, member = await deferred(storage, mps=True)
     await client.set(
         storage.JOB_CONFIG_KEY.format(job_id="job"),
@@ -105,7 +105,7 @@ async def test_requeue_commits_state_counter_and_queue_atomically(storage, monke
     "state", ["completed", "failed", "cancelled", "running", "pending"]
 )
 async def test_stale_deferred_members_never_resurrect_tasks(storage, state):
-    client = storage._client()
+    client = storage.redis_client()
     task_key, key, member = await deferred(storage, state=state)
     before = await client.get(task_key)
     assert await storage.requeue_deferred_tasks_for_dedup("fixture") == 0
@@ -118,10 +118,10 @@ async def test_stale_deferred_members_never_resurrect_tasks(storage, state):
 @pytest.mark.asyncio
 async def test_missing_task_is_not_reconstructed_from_a_marker(storage):
     task_key, key, member = await deferred(storage)
-    await storage._client().delete(task_key)
+    await storage.redis_client().delete(task_key)
     assert await storage.requeue_deferred_tasks_for_dedup("fixture") == 0
-    assert not await storage._client().sismember(key, member)
-    assert not await storage._client().exists(task_key)
+    assert not await storage.redis_client().sismember(key, member)
+    assert not await storage.redis_client().exists(task_key)
 
 
 @pytest.mark.asyncio
@@ -129,7 +129,7 @@ async def test_missing_task_is_not_reconstructed_from_a_marker(storage):
 async def test_requeue_rechecks_state_and_ownership_at_mutation(
     storage, monkeypatch, race
 ):
-    client = storage._client()
+    client = storage.redis_client()
     task_key, key, member = await deferred(storage)
     original = client.eval
     mutated = False
@@ -188,7 +188,7 @@ async def test_requeue_rechecks_state_and_ownership_at_mutation(
 async def test_redeferred_marker_survives_successful_atomic_requeue(
     storage, monkeypatch
 ):
-    client = storage._client()
+    client = storage.redis_client()
     task_key, key, member = await deferred(storage)
     original = client.eval
 
@@ -212,7 +212,7 @@ async def test_deferred_scan_never_collects_the_whole_set(
         await deferred(storage, task_id=str(index))
     monkeypatch.setattr(storage, "DEFAULT_WRITE_BATCH_SIZE", 3)
     monkeypatch.setattr(
-        storage._client(), "smembers", AsyncMock(side_effect=AssertionError("SMEMBERS"))
+        storage.redis_client(), "smembers", AsyncMock(side_effect=AssertionError("SMEMBERS"))
     )
     requeued = await storage.requeue_deferred_tasks_for_dedup("fixture")
     if request.node.callspec.params["redis_manager"] == "real":
@@ -224,7 +224,7 @@ async def test_deferred_scan_never_collects_the_whole_set(
         for _ in range(3):
             requeued += await storage.requeue_deferred_tasks_for_dedup("fixture")
         assert requeued == 12
-    assert await storage._client().zcard(BackendRouter.QUEUE_PREFIX + "backend") == 12
+    assert await storage.redis_client().zcard(BackendRouter.QUEUE_PREFIX + "backend") == 12
 
 
 @pytest.mark.asyncio

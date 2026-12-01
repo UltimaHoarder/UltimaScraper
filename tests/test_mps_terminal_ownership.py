@@ -98,12 +98,12 @@ async def test_cleanup_request_after_replacement_leaves_current_window_alone(
     replacement = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=8)
     await manager.update_job_by_id(job.job_id, tasks=[replacement])
     dedup_key = storage.DEDUPE_KEY.format(dedup=replacement.dedup_key)
-    await storage._client().set(dedup_key, replacement.task_id)
+    await storage.redis_client().set(dedup_key, replacement.task_id)
     await manager.finalize_job_cancellation(job.job_id)
     assert await legacy.list_tasks_for_job(storage, job.job_id) == [replacement.task_id]
     assert (await storage.get_job_task_stats(job.job_id))["ready"] == 1
     assert store.get(job.job_id)["status"] == "ready"
-    assert await storage._client().get(dedup_key) == replacement.task_id.encode()
+    assert await storage.redis_client().get(dedup_key) == replacement.task_id.encode()
 
 
 async def test_cancel_racing_replacement_does_not_cancel_the_new_definition(
@@ -216,7 +216,7 @@ async def test_old_archive_cannot_write_rows_or_marker_after_edit(
         release.set()
         outcome = await asyncio.wait_for(archive, 5)
         assert outcome == {"archived_tasks": 0, "stale": True}
-        assert not await storage._client().exists(
+        assert not await storage.redis_client().exists(
             storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
         )
         assert await legacy.list_tasks_for_job(storage, job.job_id) == [replacement.task_id]
@@ -237,7 +237,7 @@ async def test_archive_retries_instead_of_waiting_on_an_edit_in_its_writer_lane(
     store, window_runtime
 ):
     job, storage, _manager = await cancelled_window(store, window_runtime)
-    client = storage._client()
+    client = storage.redis_client()
     lock = mps_attempt.lock_key(job.job_id)
     await client.set(lock, "mps-edit:fixture", ex=30)
     command_id = uuid4().hex
@@ -269,14 +269,14 @@ async def test_expired_cleanup_lease_does_not_delete_successor_lease(
     class ExpireDuringArchive:
         async def submit(self, *args, **kwargs):
             result = await window_runtime.writes.submit(*args, **kwargs)
-            await storage._client().set(key, "successor-owner", ex=30)
+            await storage.redis_client().set(key, "successor-owner", ex=30)
             return result
 
     manager.database_writes = ExpireDuringArchive()
     await manager.finalize_job_cancellation(job.job_id)
-    assert await storage._client().get(key) == b"successor-owner"
+    assert await storage.redis_client().get(key) == b"successor-owner"
     assert await legacy.list_tasks_for_job(storage, job.job_id) == []
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") == b"0"
 
 
 async def test_dedup_cleanup_does_not_release_a_new_owner_between_read_and_delete(
@@ -284,7 +284,7 @@ async def test_dedup_cleanup_does_not_release_a_new_owner_between_read_and_delet
 ):
     job, storage, manager = await cancelled_window(store, window_runtime)
     task = [task async for task in storage.fetch_tasks_stream(job.job_id)][0]
-    client = storage._client()
+    client = storage.redis_client()
     key = storage.DEDUPE_KEY.format(dedup=task.dedup_key)
     await client.set(key, task.task_id)
     mget = client.mget

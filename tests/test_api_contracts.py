@@ -119,7 +119,7 @@ class _FakeDBManager:
 class _OrdinaryJobStorage:
     JOB_STATE_KEY = job_system_module.JobStorage.JOB_STATE_KEY
 
-    def _client(self) -> object:
+    def redis_client(self) -> object:
         return SimpleNamespace(hget=AsyncMock(return_value=None))
 
 

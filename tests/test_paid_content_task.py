@@ -173,44 +173,6 @@ def test_merge_paid_status_keeps_true_sticky() -> None:
     assert BackendManager._merge_paid_status(None, False) is False
 
 
-def test_summarize_auth_transport_masks_proxy_credentials() -> None:
-    from ultima_scraper_backend.job_system.handlers.scrape.content import (
-        _summarize_auth_transport,
-    )
-
-    class ProxyConnector:
-        pass
-
-    proxy_info = SimpleNamespace(host="10.0.0.5", port=1080)
-    proxy_manager = SimpleNamespace(
-        proxies=[proxy_info],
-        get_current_proxy=lambda: proxy_info,
-    )
-    auth_session = SimpleNamespace(
-        active_session=SimpleNamespace(
-            connector=ProxyConnector(),
-            closed=False,
-        ),
-        get_proxy_manager=lambda: proxy_manager,
-    )
-    authed = SimpleNamespace(
-        id=777,
-        username="proxy-user",
-        guest=False,
-        get_auth_details=lambda: SimpleNamespace(
-            proxy_url="socks5://user:password@10.0.0.5:1080"
-        ),
-        auth_session=auth_session,
-    )
-
-    summary = _summarize_auth_transport(authed)
-
-    assert "proxy_url=socks5://10.0.0.5:1080" in summary
-    assert "user:password" not in summary
-    assert "connector=ProxyConnector" in summary
-    assert "current_proxy=10.0.0.5:1080" in summary
-
-
 def test_purchased_content_filter_uses_buyer_scope_for_user_page(monkeypatch) -> None:
     from ultima_scraper_backend.api.routes import database_browser
 

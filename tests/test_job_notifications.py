@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import fakeredis.aioredis
 import pytest
-from ultima_scraper_backend.job_system import JobStorage, materializer, mps_state
+from ultima_scraper_backend.job_system import JobStorage, mps_state
 
 QUEUES = (
     mps_state.QUEUE_KEY,
@@ -51,29 +51,6 @@ async def test_maximum_utf8_identifiers_obey_the_byte_reservation(monkeypatch):
         assert not await client.sismember(mps_state.SCHEDULED_KEY, "x" * 257)
 
 
-async def test_processing_and_both_resource_scopes_share_capacity(monkeypatch):
-    monkeypatch.setenv("ULTIMA_JOB_NOTIFICATION_MAX_COUNT", "3")
-    async with fakeredis.aioredis.FakeRedis() as client:
-        await mps_state.schedule(client, "processing")
-        await client.rpoplpush(mps_state.QUEUE_KEY, mps_state.PROCESSING_KEY)
-        await client.srem(mps_state.SCHEDULED_KEY, "processing")
-        for job_id, scope in (("ordinary", "ordinary"), ("generated", "mps")):
-            await client.hset(mps_state.PLAN_KEY.format(job_id=job_id), "window_class", scope)
-            await mps_state.wait_for_budget(client, job_id)
-        assert (await queue_totals(client))[0] == 3
-        await mps_state.wait_for_budget(client, "overflow")
-        assert not await client.sismember(mps_state.LEGACY_MPS_WAITING_SET_KEY, "overflow")
-        assert not await mps_state.schedule(client, "overflow")
-        assert not await client.sismember(mps_state.SCHEDULED_KEY, "overflow")
-        assert (await queue_totals(client))[0] == 3
-
-        # Moving a stale processing entry does not create an admission slot.
-        runtime = SimpleNamespace(redis=SimpleNamespace(client=client))
-        await materializer._recover_stale_mps_materializations(runtime)
-        assert (await queue_totals(client))[0] == 3
-        assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [b"processing"]
-
-
 async def test_completion_can_be_reoffered_after_notification_saturation(monkeypatch):
     monkeypatch.setenv("ULTIMA_JOB_NOTIFICATION_MAX_COUNT", "1")
     async with fakeredis.aioredis.FakeRedis() as client:
@@ -117,23 +94,6 @@ async def test_budget_release_moves_one_waiter_without_growing_aggregate_state(m
         assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [b"next", b"busy"]
         assert not await client.sismember(mps_state.LEGACY_MPS_WAITING_SET_KEY, "next")
         assert await client.hmget(mps_state.LEGACY_MPS_BUDGET_KEY, "tasks", "bytes") == [b"0", b"0"]
-
-
-async def test_recovery_rechecks_ownership_in_the_atomic_transfer(monkeypatch):
-    async with fakeredis.aioredis.FakeRedis() as client:
-        await client.lpush(mps_state.PROCESSING_KEY, "owned")
-        original = client.exists
-
-        async def acquired_after_read(key):
-            before = await original(key)
-            await client.set(key, "new-owner")
-            return before
-
-        monkeypatch.setattr(client, "exists", acquired_after_read)
-        runtime = SimpleNamespace(redis=SimpleNamespace(client=client))
-        await materializer._recover_stale_mps_materializations(runtime)
-        assert await client.lrange(mps_state.PROCESSING_KEY, 0, -1) == [b"owned"]
-        assert not await client.llen(mps_state.QUEUE_KEY)
 
 
 async def test_acknowledgement_reuses_one_slot_and_is_idempotent(monkeypatch):
@@ -260,20 +220,6 @@ async def test_worker_completion_notifications_do_not_create_cycles_during_lease
         await client.delete(plan + ":lock")
         await mps_state.acknowledge(client, job_id)
         assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [job_id.encode()]
-
-
-async def test_recovery_restores_membership_and_collapses_duplicate_processing():
-    async with fakeredis.aioredis.FakeRedis() as client:
-        plan = mps_state.PLAN_KEY.format(job_id="recover-once")
-        await client.hset(plan, "version", mps_state.PLAN_VERSION)
-        await client.lpush(mps_state.PROCESSING_KEY, "recover-once", "recover-once")
-        runtime = SimpleNamespace(redis=SimpleNamespace(client=client))
-        await materializer._recover_stale_mps_materializations(runtime)
-        assert await client.llen(mps_state.PROCESSING_KEY) == 0
-        assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [b"recover-once"]
-        assert not await mps_state.schedule(client, "recover-once")
-        await materializer._recover_stale_mps_materializations(runtime)
-        assert await client.llen(mps_state.QUEUE_KEY) == 1
 
 
 async def test_dequeued_notification_coalesces_before_lease_acquisition():

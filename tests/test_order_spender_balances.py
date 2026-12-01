@@ -49,7 +49,9 @@ async def test_refresh_prices_refreshes_every_spender_balance(
     now = datetime.now(timezone.utc)
     order = orders_module.OrderModel(id=85, site_id=3, status="pending", total_price=0.0, created_at=now)
     site = orders_module.SiteModel(id=3, name="onlyfans", created_at=now)
-    session = _Session([_Result("onlyfans"), _Result(order), _Result(site), _Result(values=[])])
+    session = _Session(
+        [_Result("onlyfans"), _Result(values=[]), _Result(order), _Result(site), _Result(values=[])]
+    )
     sessions = {1: object(), 2: object()}
     open_during_refresh: list[bool] = []
 
@@ -72,6 +74,7 @@ async def test_refresh_prices_refreshes_every_spender_balance(
         lambda site_name, price=None: [(1, "paid"), (3, "all"), (2, "free")],
     )
     monkeypatch.setattr(orders_module, "refresh_spender_balance_after_purchase", refresh_mock)
+    monkeypatch.setattr(orders_module, "_get_any_active_auth_id", lambda site_name: 1)
 
     response = await orders_module.check_order(
         order_id=order.id,
@@ -280,3 +283,115 @@ def test_a_spender_that_cant_cover_the_tax_is_not_chosen(
     )
 
     assert selection is None
+
+
+def _item(item_id: int, price: float, **fields: Any) -> Any:
+    return orders_module.OrderedPerformerModel(
+        id=item_id,
+        order_id=85,
+        site_id=3,
+        user_id=7000 + item_id,
+        username=f"performer{item_id}",
+        price=price,
+        status=fields.pop("status", "pending"),
+        created_at=datetime.now(timezone.utc),
+        **fields,
+    )
+
+
+def _price_session(items: list[Any]) -> tuple[_Session, Any]:
+    now = datetime.now(timezone.utc)
+    order = orders_module.OrderModel(
+        id=85, site_id=3, status="incomplete", total_price=sum(i.price for i in items), created_at=now
+    )
+    site = orders_module.SiteModel(id=3, name="onlyfans", created_at=now)
+    open_items = [
+        i for i in items if i.post_id is None and i.status not in ("completed", "processing")
+    ]
+    session = _Session(
+        [_Result("onlyfans"), _Result(values=open_items), _Result(order), _Result(site), _Result(values=items)]
+    )
+    return session, order
+
+
+def _performer(price: float | None) -> Any:
+    return SimpleNamespace(subscription_price=AsyncMock(return_value=price))
+
+
+@pytest.mark.asyncio
+async def test_refresh_updates_the_prices_of_items_not_yet_bought(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    promoted = _item(1, 30.0, spender_user_id=111)
+    unchanged = _item(2, 10.0)
+    bought = _item(3, 20.0, status="completed")
+    ppv = _item(4, 15.0, post_id=999)
+    session, order = _price_session([promoted, unchanged, bought, ppv])
+    open_during_lookup: list[bool] = []
+    looked_up: list[tuple[str, str]] = []
+    prices = {"performer1": 6.0, "performer2": 10.0}
+
+    def session_for(name: str) -> Any:
+        async def get_user(identifier: str) -> Any:
+            open_during_lookup.append(session.in_transaction)
+            looked_up.append((name, identifier))
+            return _performer(prices[identifier])
+
+        return SimpleNamespace(get_user=get_user)
+
+    async def get_authed_session(site_name: str, auth_id: int) -> Any:
+        return session_for(f"auth{auth_id}")
+
+    monkeypatch.setattr(orders_module, "ensure_orders_schema", lambda: None)
+    monkeypatch.setattr(orders_module, "create_orders_session", lambda: session)
+    monkeypatch.setattr(orders_module, "_refresh_spender_balances", AsyncMock())
+    monkeypatch.setattr(orders_module, "_get_any_active_auth_id", lambda site_name: 222)
+
+    response = await orders_module.check_order(
+        order_id=85,
+        backend_manager=SimpleNamespace(get_authed_session=get_authed_session),
+    )
+
+    assert response.success is True
+    assert response.prices_updated == 1
+    # The assigned spender sees the promotion it would pay; others use any account.
+    assert looked_up == [("auth111", "performer1"), ("auth222", "performer2")]
+    assert open_during_lookup == [False, False]
+    assert promoted.price == 6.0
+    assert (unchanged.price, bought.price, ppv.price) == (10.0, 20.0, 15.0)
+    assert order.total_price == pytest.approx(51.0)
+    assert response.order is not None
+    assert response.order.total_price == pytest.approx(51.0)
+    assert response.order.remaining_price == pytest.approx(31.0)
+
+
+@pytest.mark.asyncio
+async def test_refresh_falls_back_and_keeps_the_price_when_no_lookup_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    falls_back = _item(1, 30.0, spender_user_id=111)
+    not_found = _item(2, 10.0)
+    session, order = _price_session([falls_back, not_found])
+
+    async def get_user(identifier: str) -> Any:
+        return _performer(8.0) if identifier == "performer1" else None
+
+    async def get_authed_session(site_name: str, auth_id: int) -> Any:
+        # The assigned spender has no live session.
+        return None if auth_id == 111 else SimpleNamespace(get_user=get_user)
+
+    monkeypatch.setattr(orders_module, "ensure_orders_schema", lambda: None)
+    monkeypatch.setattr(orders_module, "create_orders_session", lambda: session)
+    monkeypatch.setattr(orders_module, "_refresh_spender_balances", AsyncMock())
+    monkeypatch.setattr(orders_module, "_get_any_active_auth_id", lambda site_name: 222)
+
+    response = await orders_module.check_order(
+        order_id=85,
+        backend_manager=SimpleNamespace(get_authed_session=get_authed_session),
+    )
+
+    assert response.success is True
+    assert response.prices_updated == 1
+    assert falls_back.price == 8.0
+    assert not_found.price == 10.0
+    assert order.total_price == pytest.approx(18.0)

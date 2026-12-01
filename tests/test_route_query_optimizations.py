@@ -143,6 +143,94 @@ async def test_subscriptions_single_site_uses_ranked_sql(monkeypatch) -> None:
     assert "created_at DESC" in paged_sql
 
 
+async def test_subscriptions_active_filter_can_list_expired_rows(monkeypatch) -> None:
+    from ultima_scraper_backend.api.routes import subscriptions
+
+    def capture(**kwargs: Any) -> list[str]:
+        captured_sql: list[str] = []
+
+        def handle_statement(statement: Any) -> _FakeResult:
+            compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
+            captured_sql.append(compiled)
+            if "count(*) AS count_1" in compiled:
+                return _FakeResult(one_value=1)
+            return _FakeResult(all_value=[])
+
+        class FakeSiteDB:
+            def get_session(self) -> _FakeContextSession:
+                return _FakeContextSession(handle_statement)
+
+        class FakeMultiDB:
+            def get_or_create_manager(self, site: str) -> FakeSiteDB:
+                return FakeSiteDB()
+
+        monkeypatch.setattr(subscriptions, "MultiSiteDatabaseManager", FakeMultiDB)
+        subscriptions.list_subscriptions(
+            BackgroundTasks(),
+            site="onlyfans", search=None, active_only=False, auth_id=None, sex=None,
+            order_by="id", order_dir="desc", limit=30, offset=0, **kwargs,
+        )
+        return [sql for sql in captured_sql if "LIMIT 30" in sql]
+
+    def where_clause(sql: str) -> str:
+        # The joined rows' own filter follows the last join, before ranking.
+        joined = sql.split("LEFT OUTER JOIN", 1)[1]
+        return joined.split("WHERE", 1)[1].split(") AS anon", 1)[0]
+
+    legacy = capture()[0]
+    assert "expires_at >" in where_clause(legacy)
+    assert "is_current =" not in legacy
+
+    expired = capture(active="exclude")[0]
+    assert "expires_at >" not in where_clause(expired)
+    assert "is_current = 0" in expired
+
+    active = capture(active="include")[0]
+    assert "is_current = 1" in active
+
+    both = capture(active="none")[0]
+    assert "expires_at >" not in where_clause(both)
+    assert "is_current =" not in both
+
+
+async def test_subscriptions_search_by_current_or_past_bio(monkeypatch) -> None:
+    from ultima_scraper_backend.api.routes import subscriptions
+
+    captured_sql: list[str] = []
+
+    def handle_statement(statement: Any) -> _FakeResult:
+        compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        captured_sql.append(compiled)
+        if "count(*) AS count_1" in compiled:
+            return _FakeResult(one_value=1)
+        return _FakeResult(all_value=[])
+
+    class FakeSiteDB:
+        def get_session(self) -> _FakeContextSession:
+            return _FakeContextSession(handle_statement)
+
+    class FakeMultiDB:
+        def get_or_create_manager(self, site: str) -> FakeSiteDB:
+            return FakeSiteDB()
+
+    monkeypatch.setattr(subscriptions, "MultiSiteDatabaseManager", FakeMultiDB)
+    subscriptions.list_subscriptions(
+        BackgroundTasks(),
+        site="onlyfans", search=None, search_description='cosplay "red hair"',
+        active_only=False, auth_id=None, sex=None,
+        order_by="id", order_dir="desc", limit=30, offset=0,
+    )
+
+    page = next(sql for sql in captured_sql if "LIMIT 30" in sql)
+    count = next(sql for sql in captured_sql if "count(*) AS count_1" in sql)
+    for sql in (page, count):
+        # Each word or quoted phrase must match, in the current bio or a past one.
+        assert "lower(user_infos.description) LIKE lower('%cosplay%')" in sql
+        assert "lower(user_infos.description) LIKE lower('%red hair%')" in sql
+        assert "lower(histo_user_infos.description) LIKE lower('%red hair%')" in sql
+        assert "UNION ALL" in sql
+
+
 async def test_users_list_batches_related_page_lookups(monkeypatch) -> None:
     from ultima_scraper_backend.api.routes import orders, users
 

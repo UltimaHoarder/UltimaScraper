@@ -10,8 +10,8 @@ import time
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-import pytest
 from fastapi import BackgroundTasks
+import pytest
 import test_content_write_resources as database_fixtures
 from anyio import CancelScope, to_thread
 from sqlalchemy import event, text

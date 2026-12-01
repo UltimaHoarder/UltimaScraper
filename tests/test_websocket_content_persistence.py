@@ -150,7 +150,7 @@ async def test_list_chats_spawns_sync_inside_event_loop(monkeypatch: pytest.Monk
     spawned: list[Any] = []
     monkeypatch.setattr(chats, "_get_db_engine", lambda backend, site: object())
     monkeypatch.setattr(chats, "_get_auth_ids_for_site", lambda engine, site, auth_id: [AUTH_ID])
-    monkeypatch.setattr(chats, "_get_chats_from_db", lambda engine, ids, limit: [])
+    monkeypatch.setattr(chats, "_get_chats_from_db", lambda *_args, **_kwargs: chats.ChatPage())
     monkeypatch.setattr(chats, "_sync_on_cooldown", lambda key, last: False)
     chats._active_chat_syncs.clear()
 

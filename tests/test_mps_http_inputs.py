@@ -19,7 +19,7 @@ import test_mps_job_edits as fixtures
 from fastapi import FastAPI
 from sqlalchemy import text
 from ultima_scraper_backend.api.routes import jobs
-from ultima_scraper_backend.job_system import Job, Task, TaskType
+from ultima_scraper_backend.job_system import Job, JobStorage, Task, TaskType
 
 postgres_engine = fixtures.postgres_engine
 store = fixtures.store
@@ -57,7 +57,10 @@ def manager():
         metadata={"mps_manifest": "fixture"},
     )
     manager = SimpleNamespace(
-        storage=SimpleNamespace(fetch_job=AsyncMock(return_value=job)),
+        storage=SimpleNamespace(
+            fetch_job=AsyncMock(return_value=job),
+            DEFAULT_WRITE_BATCH_SIZE=JobStorage.DEFAULT_WRITE_BATCH_SIZE,
+        ),
         fetch_job_for_update=AsyncMock(return_value=job),
         database_writes=SimpleNamespace(max_command_bytes=32768, max_queue_bytes=32768),
         seen=0,

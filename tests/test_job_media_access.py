@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
+from sqlmodel import Session as SQLModelSession
 
 import test_fresh_install_migrations as migrations
 from ultima_scraper_backend.database import download_budget
@@ -343,7 +344,8 @@ def _manager():
 def _finalize(engine, *, media_ids, job_id=None, auth=None, media_bytes=None):
     """What the writer does for FINALIZE_DOWNLOAD."""
     newly: list[int] = []
-    with Session(engine) as session:
+    # The writer hands over a SQLModel session, whose .exec the manager uses.
+    with SQLModelSession(engine) as session:
         BaseDatabaseManager.mark_media_downloaded(
             _manager(), media_ids, session=session, newly_downloaded=newly
         )

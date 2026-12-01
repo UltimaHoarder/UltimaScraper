@@ -94,7 +94,7 @@ async def test_sampled_windows_recover_at_large_ordinals(
         store, window_runtime, total=total, prefix=prefix, shape=shape,
     )
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     budget = mps_state.BUDGET_KEY
     returned_rows = []
     with store.session_factory() as session:

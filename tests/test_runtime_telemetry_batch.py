@@ -134,7 +134,7 @@ async def _replay(storage: JobStorage, job_id: str, *, completed: bool) -> None:
     state_key = storage.JOB_STATE_KEY.format(job_id=job_id)
     index = 0
     for worker, ready, count in SEGMENTS:
-        await storage._client().hset(state_key, "ready_tasks", ready)
+        await storage.redis_client().hset(state_key, "ready_tasks", ready)
         for _ in range(count):
             await storage.record_task_runtime_telemetry(
                 job_id,
@@ -185,10 +185,10 @@ async def test_batched_telemetry_matches_per_task_path(
 
     for key in (per_task.JOB_RUNTIME_TELEMETRY_KEY, per_task.JOB_RUNTIME_WORKERS_KEY):
         name = key.format(job_id=job_id)
-        assert _decoded_hash(await batched._client().hgetall(name)) == _decoded_hash(
-            await per_task._client().hgetall(name)
+        assert _decoded_hash(await batched.redis_client().hgetall(name)) == _decoded_hash(
+            await per_task.redis_client().hgetall(name)
         )
-        assert await batched._client().ttl(name) > 0
+        assert await batched.redis_client().ttl(name) > 0
 
 
 async def test_batched_telemetry_flushes_on_its_interval(

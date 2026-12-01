@@ -189,7 +189,7 @@ async def test_terminal_sql_manifest_cannot_be_restarted_by_stale_redis_notifica
     assert not await mps_durable.advance(window_runtime, source["job_id"])
     storage = JobStorage(window_runtime.redis)
     assert await storage.fetch_job(source["job_id"], include_tasks=False) is None
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_INDEX_KEY.format(job_id=source["job_id"])
     )
     assert store.get(source["job_id"])["status"] == status
@@ -220,7 +220,7 @@ async def test_retry_materialization_honors_auth_and_retires_source_before_activ
 
     async def retire(storage, plan):
         assert plan["job_config"]["metadata"]["retry_of"] == source["job_id"]
-        assert not await storage._client().exists(
+        assert not await storage.redis_client().exists(
             storage.TASK_INDEX_KEY.format(job_id=retried["job_id"])
         )
         events.append("retired")
@@ -274,7 +274,7 @@ async def test_retry_route_uses_bounded_live_window_and_durable_failed_history(
     assert retire.await_count == 1
     storage = JobStorage(window_runtime.redis)
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=result.job_id)
         )
         == 0

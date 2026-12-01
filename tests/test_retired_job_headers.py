@@ -31,7 +31,7 @@ async def test_runtime_metadata_survives_retirement(
         storage = JobStorage(window_runtime.redis)
     else:
         storage, job = await ordinary.seed(window_runtime.redis, count=3)
-    client = storage._client()
+    client = storage.redis_client()
     config_key = storage.JOB_CONFIG_KEY.format(job_id=job.job_id)
     config = json.loads(await client.get(config_key))
     config["metadata"].update(run_count=9, last_ran_at="2026-09-08T10:00:00+00:00")
@@ -70,7 +70,7 @@ async def test_header_archive_failure_or_change_prevents_removal(
         storage = JobStorage(window_runtime.redis)
     else:
         storage, job = await ordinary.seed(window_runtime.redis, count=2)
-    client = storage._client()
+    client = storage.redis_client()
     config_key = storage.JOB_CONFIG_KEY.format(job_id=job.job_id)
     config = json.loads(await client.get(config_key))
     config["metadata"]["run_count"] = 7
@@ -155,7 +155,7 @@ async def test_archive_merges_runtime_without_replacing_sql_controls(
         storage = JobStorage(window_runtime.redis)
     else:
         storage, job = await ordinary.seed(window_runtime.redis, count=2)
-    client = storage._client()
+    client = storage.redis_client()
     table = "mps_plans" if durable else "jobs"
     with store.session_factory() as session:
         config = json.loads(
@@ -192,7 +192,7 @@ async def test_oversized_header_is_retained(store, window_runtime, monkeypatch, 
     job = await windows.admit(window_runtime, count=1)
     await history.complete_job(store, window_runtime, job.job_id)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     key = storage.JOB_CONFIG_KEY.format(job_id=job.job_id)
     config = json.loads(await client.get(key))
     allowance = len(json.dumps(config).encode()) + 1024
@@ -224,7 +224,7 @@ async def test_header_and_task_archive_budgets_are_independent(store, window_run
     await history.complete_job(store, window_runtime, job.job_id)
     storage = JobStorage(window_runtime.redis)
     config_key = storage.JOB_CONFIG_KEY.format(job_id=job.job_id)
-    raw = await storage._client().get(config_key)
+    raw = await storage.redis_client().get(config_key)
     allowance = len(raw.encode() if isinstance(raw, str) else raw) + 2048
     monkeypatch.setenv("ULTIMA_JOB_TASK_ARCHIVE_MAX_BYTES", "128")
     monkeypatch.setenv("ULTIMA_JOB_HEADER_ARCHIVE_MAX_BYTES", str(allowance))
@@ -232,7 +232,7 @@ async def test_header_and_task_archive_budgets_are_independent(store, window_run
     assert retention.header_byte_limit(storage) == allowance
     assert storage.task_archive_limits()[1] == 128
     assert await storage.cleanup_completed_jobs(0, batch_size=1) == 1
-    assert not await storage._client().exists(config_key)
+    assert not await storage.redis_client().exists(config_key)
 
 
 async def test_queued_header_allowance_remains_authoritative(store, window_runtime, monkeypatch):
@@ -243,4 +243,4 @@ async def test_queued_header_allowance_remains_authoritative(store, window_runti
     monkeypatch.setenv("ULTIMA_JOB_HEADER_ARCHIVE_MAX_BYTES", "invalid-later-setting")
     result = await ordinary.execute(storage, item)
     assert result["archived_tasks"] == 2 and not result.get("stale")
-    assert await storage._client().exists(storage.JOB_CONFIG_KEY.format(job_id=job.job_id))
+    assert await storage.redis_client().exists(storage.JOB_CONFIG_KEY.format(job_id=job.job_id))

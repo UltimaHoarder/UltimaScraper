@@ -70,7 +70,7 @@ async def persist_task_result(storage, job_id: str, task: Task) -> None:
 
 
 async def list_tasks_for_job(storage, job_id: str) -> list[str]:
-    raw_tasks = await storage._client().zrange(
+    raw_tasks = await storage.redis_client().zrange(
         storage.TASK_INDEX_KEY.format(job_id=job_id), 0, -1
     )
     tasks = cast(Sequence[Any], raw_tasks)
@@ -165,7 +165,7 @@ async def mark_task_started(
         )
         route_member = router._encode_ready_member(job_id, task_id)
 
-    client = storage._client()
+    client = storage.redis_client()
     # Worker attempts already carry the MPS identity in a ContextVar. Use
     # it to avoid a Redis read on every MPS claim; retain the state lookup
     # for callers that enter this method outside an attempt context.
@@ -241,7 +241,7 @@ async def mark_task_completed(
     completed_key = storage.TASKS_COMPLETED_KEY.format(job_id=job_id)
     inflight_key = storage.TASKS_INFLIGHT_KEY.format(job_id=job_id)
 
-    client = storage._client()
+    client = storage.redis_client()
     if await client.hget(storage.JOB_STATE_KEY.format(job_id=job_id), "mps_manifest") in (b"1", "1"):
         from ultima_scraper_backend.job_system.mps_state import terminal_task
 
@@ -304,7 +304,7 @@ return #ARGV
 
 
 async def mark_task_failed(storage, job_id: str, task_id: str) -> None:
-    if await storage._client().hget(storage.JOB_STATE_KEY.format(job_id=job_id), "mps_manifest") in (b"1", "1"):
+    if await storage.redis_client().hget(storage.JOB_STATE_KEY.format(job_id=job_id), "mps_manifest") in (b"1", "1"):
         from ultima_scraper_backend.job_system.mps_state import terminal_task
 
         await terminal_task(storage, job_id, task_id, success=False)
@@ -312,10 +312,10 @@ async def mark_task_failed(storage, job_id: str, task_id: str) -> None:
     inflight_key = storage.TASKS_INFLIGHT_KEY.format(job_id=job_id)
     removed = await ordinary_edit.control_mutation(storage, job_id, "return redis.call('SREM',KEYS[1],ARGV[1])", [inflight_key], [task_id])
     if removed:
-        if await storage._client().hget(storage.JOB_STATE_KEY.format(job_id=job_id), 'mps_manifest') in (b'1', '1'):
+        if await storage.redis_client().hget(storage.JOB_STATE_KEY.format(job_id=job_id), 'mps_manifest') in (b'1', '1'):
             from ultima_scraper_backend.job_system.mps_state import FAILED_KEY
 
-            await storage._client().sadd(FAILED_KEY.format(job_id=job_id), task_id)
+            await storage.redis_client().sadd(FAILED_KEY.format(job_id=job_id), task_id)
         stats = await storage._apply_task_stat_deltas(
             job_id,
             inflight_delta=-1,
@@ -375,7 +375,7 @@ async def acquire_task_lock(
 ) -> bool:
     lock_key = storage.TASK_EXEC_LOCK_KEY.format(task_id=task_id)
     lock_ttl = ttl or storage.TASK_EXEC_LOCK_TTL
-    result = await storage._client().set(lock_key, worker_id, nx=True, ex=lock_ttl)
+    result = await storage.redis_client().set(lock_key, worker_id, nx=True, ex=lock_ttl)
     return bool(result)
 
 
@@ -388,7 +388,7 @@ async def _dependencies_satisfied(storage, job_id: str, task_id: str) -> bool:
 
     completed_key = storage.TASKS_COMPLETED_KEY.format(job_id=job_id)
     for dep in task.depends_on:
-        if await storage._client().sismember(completed_key, dep):
+        if await storage.redis_client().sismember(completed_key, dep):
             continue
         dep_task = await storage.fetch_task(job_id, dep)
         if dep_task is None:
@@ -473,7 +473,7 @@ async def initialize_task_state(
     inflight_key = storage.TASKS_INFLIGHT_KEY.format(job_id=job.job_id)
     outputs_key = storage.TASK_OUTPUTS_KEY.format(job_id=job.job_id)
 
-    client = storage._client()
+    client = storage.redis_client()
     await client.delete(
         ready_key, blocked_key, completed_key, inflight_key, outputs_key
     )

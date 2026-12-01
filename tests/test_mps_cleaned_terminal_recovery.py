@@ -13,7 +13,7 @@ from ultima_scraper_backend.job_system import JobState, durable
 async def test_recovery_closes_cleaned_terminal_window_without_reading_task_evidence(state, replacement, index_present):
     backend = SimpleNamespace(redis=MagicMock())
     storage = MagicMock()
-    client = storage._client.return_value
+    client = storage.redis_client.return_value
     client.exists = AsyncMock(return_value=index_present)
     client.hgetall = AsyncMock(side_effect=AssertionError("Cleaned terminal windows must not be drained"))
     storage.fetch_job = AsyncMock(return_value=SimpleNamespace(

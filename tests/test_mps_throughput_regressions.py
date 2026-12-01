@@ -277,7 +277,7 @@ async def test_handoff_refills_without_waiting_for_the_active_window_to_drain(
 ):
     job_id = await window_fixtures.create_job(store, window_runtime, "mps", 10)
     storage = JobStorage(window_runtime.redis)
-    redis = storage._client()
+    redis = storage.redis_client()
     await window_fixtures.advance(window_runtime, job_id)
     # The first window has been published; only a worker completion can now
     # produce the notification that starts the consumer's next refill pass.

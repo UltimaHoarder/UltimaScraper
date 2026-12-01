@@ -75,8 +75,8 @@ async def test_delete_removes_durable_plan_and_releases_window(
     assert store.get(job_id) is None
     assert await storage.fetch_job(job_id, include_tasks=False) is None
     assert await storage.list_task_ids_window(job_id, offset=0, limit=10) == []
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks") or 0) == 0
-    assert not await storage._client().exists(mps_state.PLAN_KEY.format(job_id=job_id))
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") or 0) == 0
+    assert not await storage.redis_client().exists(mps_state.PLAN_KEY.format(job_id=job_id))
     assert await mps_durable.recover(route_runtime) == ""
     assert await storage.fetch_job(job_id, include_tasks=False) is None
 
@@ -102,7 +102,7 @@ async def test_delete_rejects_active_edit_without_removing_sql(store, route_runt
     )
     job_id = plan["job_id"]
     lock_key = mps_attempt.lock_key(job_id)
-    await storage._client().set(lock_key, "mps-edit:other", ex=30)
+    await storage.redis_client().set(lock_key, "mps-edit:other", ex=30)
     try:
         with pytest.raises(HTTPException) as error:
             await jobs.delete_job(job_id, backend=route_runtime)
@@ -110,11 +110,11 @@ async def test_delete_rejects_active_edit_without_removing_sql(store, route_runt
         assert store.get(job_id) is not None
         assert await storage.get_total_task_count(job_id) == 1_000_000
         assert (
-            await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job_id))
+            await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job_id))
             == 3
         )
     finally:
-        await storage._client().delete(lock_key)
+        await storage.redis_client().delete(lock_key)
 
 
 async def test_stale_publication_cannot_recreate_deleted_job(store, route_runtime):
@@ -127,7 +127,7 @@ async def test_stale_publication_cannot_recreate_deleted_job(store, route_runtim
     except mps_attempt.StaleTaskDefinition:
         pass
     assert await storage.fetch_job(plan["job_id"], include_tasks=False) is None
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         mps_state.PLAN_KEY.format(job_id=plan["job_id"])
     )
 
@@ -195,12 +195,12 @@ async def test_sql_failure_does_not_remove_runtime(store, route_runtime, monkeyp
     assert error.value.status_code == 503
     assert store.get(plan["job_id"]) is not None
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])
         )
         == 3
     )
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
 
 
 async def test_retry_after_sql_commit_finishes_runtime_cleanup(
@@ -226,14 +226,14 @@ async def test_retry_after_sql_commit_finishes_runtime_cleanup(
     assert await mps_durable.recover(route_runtime) == ""
     await jobs.delete_job(plan["job_id"], backend=route_runtime)
     assert await storage.fetch_job(plan["job_id"], include_tasks=False) is None
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 0
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 0
 
 
 async def test_delete_sql_only_plan_after_redis_loss(store, route_runtime):
     plan, storage, _manager = await fixtures.prepared_window(
         store, route_runtime, archived=False
     )
-    await storage._client().flushall()  # This fixture owns the empty Redis server.
+    await storage.redis_client().flushall()  # This fixture owns the empty Redis server.
     await jobs.delete_job(plan["job_id"], backend=route_runtime)
     assert store.get(plan["job_id"]) is None
     assert await storage.fetch_job(plan["job_id"], include_tasks=False) is None

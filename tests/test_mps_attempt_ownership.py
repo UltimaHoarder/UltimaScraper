@@ -119,7 +119,7 @@ async def test_running_worker_discards_result_after_replacement(
         await asyncio.wait_for(entered.wait(), 5)
         # Inject the supported paused state while a claimed handler is still
         # unwinding; replacement uses the public manager's normal edit path.
-        await storage._client().hset(
+        await storage.redis_client().hset(
             storage.JOB_STATE_KEY.format(job_id=job_id), "status", "paused"
         )
         replacement = Task(
@@ -134,11 +134,11 @@ async def test_running_worker_discards_result_after_replacement(
         await manager.update_job_by_id(job_id, tasks=[replacement])
         current = await storage.fetch_task(job_id, replacement.task_id)
         before_task = current.to_dict()
-        before_state = await storage._client().hgetall(
+        before_state = await storage.redis_client().hgetall(
             storage.JOB_STATE_KEY.format(job_id=job_id)
         )
         dedup_key = storage.DEDUPE_KEY.format(dedup=current.dedup_key)
-        assert await storage._client().get(dedup_key) in (
+        assert await storage.redis_client().get(dedup_key) in (
             current.task_id,
             current.task_id.encode(),
         )
@@ -148,17 +148,17 @@ async def test_running_worker_discards_result_after_replacement(
             await storage.fetch_task(job_id, current.task_id)
         ).to_dict() == before_task
         assert (
-            await storage._client().hgetall(storage.JOB_STATE_KEY.format(job_id=job_id))
+            await storage.redis_client().hgetall(storage.JOB_STATE_KEY.format(job_id=job_id))
             == before_state
         )
         assert await legacy.list_tasks_for_job(storage, job_id) == [current.task_id]
-        assert await storage._client().get(dedup_key) in (
+        assert await storage.redis_client().get(dedup_key) in (
             current.task_id,
             current.task_id.encode(),
         )
         assert await storage.get_task_output(job_id, current.task_id) is None
         registry = json.loads(
-            await storage._client().get(worker.worker_registry._worker_key())
+            await storage.redis_client().get(worker.worker_registry._worker_key())
         )
         assert registry["current_task"] is None
         assert registry["tasks_completed"] == 0
@@ -245,7 +245,7 @@ async def test_last_worker_window_archives_before_job_completion(
     worker = worker_for(window_runtime, storage, queued)
     assert await worker._execute_ready_task(job_id, task_id) == (True, False, None)
     registry = json.loads(
-        await storage._client().get(worker.worker_registry._worker_key())
+        await storage.redis_client().get(worker.worker_registry._worker_key())
     )
     assert registry["current_task"] is None
     assert registry["tasks_completed"] == int(succeeds)
@@ -278,7 +278,7 @@ async def test_last_worker_window_archives_before_job_completion(
         assert row.status == ("completed" if succeeds else "failed")
         assert json.loads(row.result_json)["message"] == "last window evidence"
     assert await storage.fetch_task(job_id, task_id) is None
-    assert await storage._client().hget(mps_state.BUDGET_KEY, "tasks") in (b"0", "0")
+    assert await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") in (b"0", "0")
 
 
 async def test_stale_sql_job_status_does_not_cancel_new_definition(
@@ -345,7 +345,7 @@ async def test_worker_cleanup_remains_fenced_if_its_finish_lease_is_lost(
     execution = asyncio.create_task(worker._execute_ready_task(job_id, old.task_id))
     try:
         await asyncio.wait_for(entered.wait(), 5)
-        client = storage._client()
+        client = storage.redis_client()
         # Deterministically inject an expired/stolen materialization lease.
         assert await client.get(mps_attempt.lock_key(job_id))
         await client.delete(mps_attempt.lock_key(job_id))

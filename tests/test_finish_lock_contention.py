@@ -14,7 +14,7 @@ async def finish_context(redis_manager):
     storage = JobStorage(redis_manager)
     job = SimpleNamespace(job_id="job-finish-contention", metadata={"mps_manifest": True})
     task = SimpleNamespace(mps_task_manifest="definition-one")
-    await storage._client().hset(
+    await storage.redis_client().hset(
         storage.JOB_STATE_KEY.format(job_id=job.job_id),
         mapping={"mps_manifest": 1, "mps_task_manifest": task.mps_task_manifest, "status": "running"},
     )
@@ -26,7 +26,7 @@ async def test_finish_backoff_remains_bounded_across_owner_handoffs(
     redis_manager, monkeypatch, handoff
 ):
     storage, job, task = await finish_context(redis_manager)
-    client = storage._client()
+    client = storage.redis_client()
     key = mps_attempt.lock_key(job.job_id)
     await client.set(key, "materializer:first", ex=90)
     sleeper = asyncio.sleep
@@ -54,7 +54,7 @@ async def test_finish_backoff_remains_bounded_across_owner_handoffs(
 
 async def test_finishing_workers_can_complete_concurrently(redis_manager):
     storage, job, task = await finish_context(redis_manager)
-    client = storage._client()
+    client = storage.redis_client()
     key = mps_attempt.lock_key(job.job_id)
     first_entered, both_entered, release_first, release_second = (
         asyncio.Event(),
@@ -132,7 +132,7 @@ async def test_waiting_finisher_cannot_release_another_owner_or_enter_a_replacem
     redis_manager, monkeypatch, action
 ):
     storage, job, task = await finish_context(redis_manager)
-    client = storage._client()
+    client = storage.redis_client()
     key = mps_attempt.lock_key(job.job_id)
     await client.set(key, "materializer:existing-owner", ex=90)
     waiting = asyncio.Event()

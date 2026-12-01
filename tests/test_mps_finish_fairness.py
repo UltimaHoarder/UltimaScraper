@@ -253,7 +253,7 @@ async def test_archive_chunks_commit_a_blocked_workers_result_before_next_pass(
     windows = fixtures.window_fixtures
     job_id = await windows.create_job(store, window_runtime, "mps", 17)
     storage = fixtures.JobStorage(window_runtime.redis)
-    redis = storage._client()
+    redis = storage.redis_client()
     await windows.advance(window_runtime, job_id)
     tasks = [task async for task in storage.fetch_tasks_stream(job_id)]
     job = await storage.fetch_job(job_id, include_tasks=False)

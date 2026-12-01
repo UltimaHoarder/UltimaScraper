@@ -52,7 +52,7 @@ async def test_admission_keeps_total_inputs_in_sql_and_only_a_window_in_redis(
     monkeypatch.setenv("ULTIMA_JOB_WINDOW_MAX_BYTES", "100000")
     job = await admit(window_runtime, count=count)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     assert job.total_tasks == count and job.tasks == [] and job.task_ids == []
     assert await client.zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id)) == 0
     with store.session_factory() as session:
@@ -95,7 +95,7 @@ async def test_normal_and_mps_windows_share_capacity_and_release_it_on_completio
     second = await admit(window_runtime, tasks=[inputs.task(99, width=10)])
     mps = fixtures.prepare_runtime_plan(store, 5)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, first.job_id)
     await mps_durable.advance(window_runtime, second.job_id)
     assert await client.sismember(mps_state.WAITING_SET_KEY, second.job_id)
@@ -147,7 +147,7 @@ async def test_mps_and_normal_windows_share_the_global_byte_budget(
 ):
     mps = fixtures.prepare_runtime_plan(store, 5)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, mps["job_id"])
     occupied = int(await client.hget(mps_state.BUDGET_KEY, "bytes"))
     monkeypatch.setenv("ULTIMA_JOB_GLOBAL_WINDOW_MAX_TASKS", "100")
@@ -171,7 +171,7 @@ async def test_existing_mps_reservations_drain_before_switching_to_shared_capaci
 ):
     legacy = fixtures.prepare_runtime_plan(store, 5)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, legacy["job_id"])
     plan_key = mps_state.PLAN_KEY.format(job_id=legacy["job_id"])
     occupied = int(await client.hget(mps_state.BUDGET_KEY, "bytes"))
@@ -230,7 +230,7 @@ async def test_dependencies_receive_archived_outputs_across_normal_windows(
     loaded = [task async for task in storage.fetch_tasks_stream(job.job_id)]
     assert [task.task_id for task in loaded] == [child.task_id]
     assert loaded[0].depends_on == [parent.task_id]
-    output = await storage._client().hget(
+    output = await storage.redis_client().hget(
         storage.TASK_OUTPUTS_KEY.format(job_id=job.job_id), parent.task_id
     )
     assert json.loads(output)["items_processed"] == 1
@@ -377,7 +377,7 @@ async def test_normal_read_rows_can_be_lower_than_the_execution_window(
     storage = JobStorage(window_runtime.redis)
     await mps_durable.advance(window_runtime, job.job_id)
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 2
     )
 

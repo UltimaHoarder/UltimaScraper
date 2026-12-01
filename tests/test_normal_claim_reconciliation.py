@@ -21,7 +21,7 @@ async def test_unrunnable_claim_does_not_reactivate_or_recreate_a_window(
 
     job = await windows.admit(window_runtime, count=1)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await mps_durable.advance(window_runtime, job.job_id, activate=False)
     [task] = [task async for task in storage.fetch_tasks_stream(job.job_id)]
     plan_key = mps_state.PLAN_KEY.format(job_id=job.job_id)

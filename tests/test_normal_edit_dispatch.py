@@ -87,7 +87,7 @@ def sql_snapshot(database, job_id):
 
 
 async def assert_no_edit(storage, job_id):
-    client = storage._client()
+    client = storage.redis_client()
     assert not await client.get(ordinary_edit.record_key(job_id))
     assert not await client.get(ordinary_edit.lock_key(job_id))
     assert not await client.hget(
@@ -237,14 +237,14 @@ async def test_published_recovery_preserves_work_claimed_before_routing_failure(
         await edit(monkeypatch, backend, job, replacement=replacement)
     assert error.value.status_code == 503
     assert (
-        json.loads(await storage._client().get(ordinary_edit.record_key(job.job_id)))[
+        json.loads(await storage.redis_client().get(ordinary_edit.record_key(job.job_id)))[
             "phase"
         ]
         == "published"
     )
     route.side_effect = None
     await ordinary_edit.recover(manager, job.job_id)
-    assert await storage._client().sismember(
+    assert await storage.redis_client().sismember(
         storage.TASKS_INFLIGHT_KEY.format(job_id=job.job_id), replacement[0].task_id
     )
     assert await storage.get_ready_task_count(job.job_id) == 0
@@ -279,8 +279,8 @@ async def test_request_cancellation_drains_sql_and_leaves_a_recoverable_committe
             await asyncio.wait_for(work, 5)
         event.remove(database, "before_cursor_execute", pause)
     route.assert_not_awaited()
-    assert not await storage._client().get(ordinary_edit.lock_key(job.job_id))
-    assert await storage._client().get(ordinary_edit.record_key(job.job_id))
+    assert not await storage.redis_client().get(ordinary_edit.lock_key(job.job_id))
+    assert await storage.redis_client().get(ordinary_edit.record_key(job.job_id))
     assert len(sql_snapshot(database, job.job_id)[1]) == 1
     await ordinary_edit.recover(manager, job.job_id)
     assert (
@@ -429,7 +429,7 @@ async def test_lost_edit_owner_cannot_publish_over_recovered_inputs(
     async def lose(self, owner, descriptor, config):
         nonlocal lost_owner
         lost_owner = owner
-        await storage._client().delete(ordinary_edit.lock_key(job.job_id))
+        await storage.redis_client().delete(ordinary_edit.lock_key(job.job_id))
         raise RuntimeError("process lost its lease")
 
     monkeypatch.setattr(ordinary_edit, "_publish", lose)
@@ -503,7 +503,7 @@ async def test_stale_post_handler_mutations_preserve_replacement_runtime(
     ] == "new-input"
     assert await storage.get_ready_task_count(job.job_id) == 1
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 1
     )
 
@@ -514,7 +514,7 @@ async def test_lost_finish_lease_stops_cleanup_even_before_another_editor_runs(
     storage, job, _, _, _ = await fixture(monkeypatch, redis_manager)
     with mps_attempt.bind(job, job.tasks[0]):
         async with mps_attempt.finish_lock(storage, job, job.tasks[0]):
-            await storage._client().delete(ordinary_edit.lock_key(job.job_id))
+            await storage.redis_client().delete(ordinary_edit.lock_key(job.job_id))
             with pytest.raises(mps_attempt.StaleTaskDefinition):
                 await storage.clear_task_state(job.job_id)
     assert await storage.get_ready_task_count(job.job_id) == len(job.tasks)
@@ -533,11 +533,11 @@ async def test_stale_worker_release_preserves_replacement_dedup_and_exec_lock(
         await storage.release_dedup(task)
         assert not await legacy.release_task_lock(storage, task.task_id, "same-worker-id")
     assert (
-        await storage._client().get(storage.DEDUPE_KEY.format(dedup=task.dedup_key))
+        await storage.redis_client().get(storage.DEDUPE_KEY.format(dedup=task.dedup_key))
         == task.task_id.encode()
     )
     assert (
-        await storage._client().get(
+        await storage.redis_client().get(
             storage.TASK_EXEC_LOCK_KEY.format(task_id=task.task_id)
         )
         == b"same-worker-id"
@@ -545,7 +545,7 @@ async def test_stale_worker_release_preserves_replacement_dedup_and_exec_lock(
     with mps_attempt.bind(current, task):
         await storage.release_dedup(task)
         assert await legacy.release_task_lock(storage, task.task_id, "same-worker-id")
-    assert not await storage._client().get(
+    assert not await storage.redis_client().get(
         storage.DEDUPE_KEY.format(dedup=task.dedup_key)
     )
 
@@ -568,7 +568,7 @@ async def test_delayed_sql_call_cannot_commit_after_recovery_aborts_its_expired_
     )
     try:
         assert await asyncio.to_thread(entered.wait, 3)
-        await storage._client().delete(ordinary_edit.lock_key(job.job_id))
+        await storage.redis_client().delete(ordinary_edit.lock_key(job.job_id))
         assert await ordinary_edit.recover(manager, job.job_id) is None
         assert await legacy.mark_task_started(storage, job.job_id, job.tasks[0].task_id)
     finally:

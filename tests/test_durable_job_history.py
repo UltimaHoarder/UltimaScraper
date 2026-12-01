@@ -77,7 +77,7 @@ async def test_public_history_and_headers_survive_actual_retirement(
     )
     await complete_job(store, window_runtime, job.job_id)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     storage.database_writes = mps_durable.DatabaseWriteClient(window_runtime.redis)
     assert await storage.cleanup_completed_jobs(0, batch_size=1) == 1
     assert not await client.exists(
@@ -137,7 +137,7 @@ async def test_unmaterialized_definitions_remain_visible_after_redis_loss(
 ):
     job = await windows.admit(window_runtime, count=20)
     storage = JobStorage(window_runtime.redis)
-    await storage._client().flushdb()
+    await storage.redis_client().flushdb()
     with store.session_factory() as session:
         session.execute(
             text(
@@ -179,7 +179,7 @@ async def test_unmaterialized_definitions_remain_visible_after_redis_loss(
             )
             == "pending"
         )
-    assert await storage._client().dbsize() == 0
+    assert await storage.redis_client().dbsize() == 0
 
 
 @pytest.mark.parametrize("source", ["definition", "archive", "runtime"])
@@ -209,9 +209,9 @@ async def test_oversized_history_payloads_fail_before_transfer(
                 session.commit()
         else:
             key = storage.TASK_KEY.format(job_id=job.job_id, task_id=tasks[0].task_id)
-            raw = json.loads(await storage._client().get(key))
+            raw = json.loads(await storage.redis_client().get(key))
             raw["payload"]["args"]["marker"] = "x" * 20000
-            await storage._client().set(key, json.dumps(raw))
+            await storage.redis_client().set(key, json.dumps(raw))
     monkeypatch.setenv("ULTIMA_JOB_HISTORY_MAX_BYTES", "4096")
     app = app_for(monkeypatch, window_runtime)
     async with httpx.AsyncClient(
@@ -301,7 +301,7 @@ async def test_archived_retry_keeps_ordinary_budgets_and_routing(
             == "retry"
         )
     await mps_durable.advance(window_runtime, retry_id)
-    client = storage._client()
+    client = storage.redis_client()
     assert await client.zcard(storage.TASK_INDEX_KEY.format(job_id=retry_id)) == 2
     assert int(await client.hget(mps_state.BUDGET_KEY, "tasks")) == 2
     assert not await client.exists(mps_state.LEGACY_MPS_BUDGET_KEY)

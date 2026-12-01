@@ -133,7 +133,7 @@ async def test_obsolete_command_is_discarded_before_any_archive_write(
             )
             == 0
         )
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
     assert await execute(storage, item) == result  # The stale verdict is receipted.
@@ -179,10 +179,10 @@ async def test_replacement_between_committed_batches_preserves_only_new_sql_rows
     assert batches == [2]
     assert_replacement_retained(database, job)
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 5
     )
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
 
@@ -229,7 +229,7 @@ async def test_replacement_before_marker_publication_keeps_its_redis_header(
     assert (
         await storage.fetch_job(job.job_id, include_tasks=False)
     ).name == "Replacement"
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
 
@@ -243,7 +243,7 @@ async def test_old_marker_cannot_certify_equal_sized_current_archive(
     if kind != "legacy-count-only":
         marker.update(generation=job.completed_at, task_definition_id=job.job_id)
         marker["generation" if kind == "old-run" else "task_definition_id"] = "old"
-    await storage._client().set(
+    await storage.redis_client().set(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id), json.dumps(marker)
     )
     assert await execute(storage, command(job)) == {"archived_tasks": len(job.tasks)}
@@ -254,7 +254,7 @@ async def test_old_marker_cannot_certify_equal_sized_current_archive(
             )
         ) == len(job.tasks)
     published = json.loads(
-        await storage._client().get(
+        await storage.redis_client().get(
             storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
         )
     )
@@ -274,9 +274,9 @@ async def test_missing_runtime_inputs_require_a_matching_verified_marker(
     database, redis_manager, marker
 ):
     storage, job = await seed(redis_manager)
-    await storage._client().delete(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+    await storage.redis_client().delete(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
     if marker is not None:
-        await storage._client().set(
+        await storage.redis_client().set(
             storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id),
             json.dumps(marker),
         )
@@ -292,7 +292,7 @@ async def test_matching_marker_survives_input_purge_but_rechecks_sql_definition(
     storage, job = await seed(redis_manager)
     assert await execute(storage, command(job)) == {"archived_tasks": 5}
     # Model interruption midway through runtime purge: keep the verified marker.
-    await storage._client().delete(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+    await storage.redis_client().delete(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
     assert await execute(storage, command(job)) == {"archived_tasks": 5}
     replace_sql(database, job)
     assert await execute(storage, command(job)) == {"archived_tasks": 0, "stale": True}
@@ -309,10 +309,10 @@ async def test_missing_durable_header_is_incomplete_not_a_successful_stale_recei
     with pytest.raises(RuntimeError, match="durable job header is missing"):
         await execute(storage, command(job))
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 5
     )
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
 
@@ -391,12 +391,12 @@ async def test_metadata_change_during_archive_can_retry_with_a_fresh_receipt(
     manager.database_writes = SimpleNamespace(submit=submit)
     await legacy.finalize_job_completion(manager, job.job_id)
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 5
     )
     await legacy.finalize_job_completion(manager, job.job_id)
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 0
     )
     assert len(commands) == 2
@@ -429,11 +429,11 @@ async def test_archive_refuses_marker_if_sql_has_an_unexpected_extra_task(
     )
     with pytest.raises(RuntimeError, match="database=2"):
         await execute(storage, command(job))
-    assert not await storage._client().exists(
+    assert not await storage.redis_client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
     assert (
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id))
         == 1
     )
 

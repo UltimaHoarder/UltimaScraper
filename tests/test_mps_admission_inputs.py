@@ -79,7 +79,7 @@ async def test_large_archived_fields_do_not_enter_python_before_admission(
         peak < 2 * 1024 * 1024
     ), f"Admission allocated {peak:,} bytes for a 32-KiB window"
     assert (
-        int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes") or 0) <= 32768
+        int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes") or 0) <= 32768
     )
     ids = await legacy.list_tasks_for_job(storage, job_id)
     assert ids == (
@@ -114,7 +114,7 @@ async def test_simultaneous_jobs_cannot_overspend_shared_budget(
         # Derive this fixture's byte cap from a real admitted window. Two such
         # windows fit the task cap but cannot both fit 1.5 windows' bytes.
         await mps_durable.advance(window_runtime, plans[0]["job_id"])
-        used = int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes"))
+        used = int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes"))
         await storage.delete_job(plans[0]["job_id"])
         monkeypatch.setenv("ULTIMA_JOB_GLOBAL_WINDOW_MAX_TASKS", "6")
         monkeypatch.setenv("ULTIMA_JOB_GLOBAL_WINDOW_MAX_BYTES", str(used * 3 // 2))
@@ -150,11 +150,11 @@ async def test_simultaneous_jobs_cannot_overspend_shared_budget(
         not isinstance(result, BaseException) or isinstance(result, WatchError)
         for result in results
     )
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
 
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes")) <= byte_cap
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes")) <= byte_cap
     counts = [
-        await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=p["job_id"]))
+        await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=p["job_id"]))
         for p in plans
     ]
     assert sorted(counts) == [0, 3]
@@ -164,12 +164,12 @@ async def test_simultaneous_jobs_cannot_overspend_shared_budget(
     assert await mps_durable.advance(window_runtime, winner["job_id"])
     await mps_durable.advance(window_runtime, loser["job_id"])
     assert (
-        await storage._client().zcard(
+        await storage.redis_client().zcard(
             storage.TASK_INDEX_KEY.format(job_id=loser["job_id"])
         )
         == 3
     )
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks")) == 3
 
 
 async def test_dependency_transfer_checks_growth_after_preflight(
@@ -204,7 +204,7 @@ async def test_dependency_transfer_checks_growth_after_preflight(
         tracemalloc.stop()
     assert peak < 2 * 1024 * 1024
     assert await legacy.list_tasks_for_job(storage, job_id) == []
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "tasks") or 0) == 0
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "tasks") or 0) == 0
 
 
 async def test_output_transfer_preserves_json_and_enforces_total_bytes(

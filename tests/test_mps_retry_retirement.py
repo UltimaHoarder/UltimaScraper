@@ -70,7 +70,7 @@ async def test_live_retry_releases_its_edit_lease_before_source_cleanup(
         await storage.fetch_job(source_id, include_tasks=False)
     ).state == JobState.CANCELLED
     assert await legacy.list_tasks_for_job(storage, source_id) == []
-    assert not await storage._client().exists(lock_key(source_id))
+    assert not await storage.redis_client().exists(lock_key(source_id))
     await mps_durable.advance(runtime, result.job_id)
     assert len(await legacy.list_tasks_for_job(storage, result.job_id)) == (
         1 if explicit else 3
@@ -154,13 +154,13 @@ async def test_committed_retry_recovers_after_publication_failure(
     retry_id = prepared["job_id"]
     assert store.get(retry_id)["total"] == 1_000_000
     assert store.get(source_id)["status"] == "cancelled"
-    assert not await storage._client().exists(lock_key(source_id))
+    assert not await storage.redis_client().exists(lock_key(source_id))
     replacement = None
     if recovery_case == "edited-source-empty-redis":
         replacement = Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=8)
         await manager.update_job_by_id(source_id, tasks=[replacement])
     if recovery_case != "retained-source":
-        await storage._client().flushdb()  # This fixture owns this Redis server.
+        await storage.redis_client().flushdb()  # This fixture owns this Redis server.
     await mps_durable.recover(runtime)
     await mps_durable.advance(runtime, retry_id)
     restored = JobStorage(runtime.redis)

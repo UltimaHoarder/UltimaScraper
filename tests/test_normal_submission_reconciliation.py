@@ -24,7 +24,7 @@ async def test_http_creation_survives_reconciliation_owning_publication(
 ):
     app = creation.app_for(monkeypatch, window_runtime)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     entered, release = asyncio.Event(), asyncio.Event()
     original_ensure = mps_durable.ensure_job
     original_activate = JobManager.activate_job
@@ -118,4 +118,4 @@ async def test_nonordinary_activation_keeps_its_publication_conflict(
             await JobManager(window_runtime.redis).activate_job(
                 Job.from_dict(plan["job_config"]), distributed_mode=True
             )
-    assert not await storage._client().exists(mps_state.QUEUE_KEY)
+    assert not await storage.redis_client().exists(mps_state.QUEUE_KEY)

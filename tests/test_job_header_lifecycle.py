@@ -69,7 +69,7 @@ async def test_header_retirement_reclaims_only_its_event_stream(
     plan = generated(store)
     job_id = plan["job_id"]
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await durable.advance(window_runtime, job_id)
     completed = await finish_window(storage, job_id)
     await durable.advance(window_runtime, job_id)
@@ -105,7 +105,7 @@ async def test_one_header_rotates_between_ordinary_and_generated_jobs(
     second = generated(store)
     assert ordinary.job_id < second["job_id"]  # ID order alone would starve the waiter.
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     waiting = await durable.publish(storage, second)
     assert waiting.total_tasks == 1_000_000 and not waiting.tasks
     await assert_budget(client, storage, 1)
@@ -158,7 +158,7 @@ async def test_header_yield_fences_queue_cleanup_before_any_removal(
     plan = generated(store, total=6)
     job_id = plan["job_id"]
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await durable.advance(window_runtime, job_id)
     if guard not in {"unarchived", "replacement"}:
         await finish_window(storage, job_id)
@@ -209,7 +209,7 @@ async def test_rename_waits_for_bytes_while_current_window_can_finish(
     first = generated(store, job_id="a-running", total=6)
     second = generated(store, job_id="z-other", total=6)
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await durable.publish(storage, first)
     await durable.publish(storage, second)
     await materializer._materialize_mps_job(window_runtime, first["job_id"])
@@ -268,7 +268,7 @@ async def test_future_sql_only_schedule_is_admitted_when_due(
     updated = await durable.update_job_config(manager, job, schedule=future)
     assert updated.schedule == future
     await durable.recover(window_runtime)
-    await assert_budget(storage._client(), storage, 0)
+    await assert_budget(storage.redis_client(), storage, 0)
     assert store.active_page(limit=1, due_only=True) == []
     past = JobSchedule(scheduled_for=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
     await durable.update_job_config(manager, updated, schedule=past)
@@ -280,8 +280,8 @@ async def test_future_sql_only_schedule_is_admitted_when_due(
     started = await durable.start_scheduled_job(manager, restored)
     assert not started.metadata["mps_schedule_pending"]
     await materializer._materialize_mps_job(window_runtime, job.job_id)
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id)) == 3
-    await assert_budget(storage._client(), storage, 1)
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id)) == 3
+    await assert_budget(storage.redis_client(), storage, 1)
 
 
 async def test_schedule_edit_under_byte_pressure_holds_claims_then_reactivates(
@@ -290,7 +290,7 @@ async def test_schedule_edit_under_byte_pressure_holds_claims_then_reactivates(
     first = generated(store, job_id="a-running")
     other = generated(store, job_id="z-other")
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     await durable.publish(storage, first)
     await durable.publish(storage, other)
     await materializer._materialize_mps_job(window_runtime, first["job_id"])
@@ -333,7 +333,7 @@ async def test_impossible_new_header_leaves_no_committed_preparation(
         for table in ("jobs", "mps_plans", "mps_task_definitions", "mps_candidate_ranges"):
             assert session.scalar(text(f"SELECT count(*) FROM management.{table}")) == 0
     storage = JobStorage(window_runtime.redis)
-    await assert_budget(storage._client(), storage, 0)
+    await assert_budget(storage.redis_client(), storage, 0)
 
 
 async def test_committed_window_is_released_after_interrupted_cache_purge(
@@ -351,10 +351,10 @@ async def test_committed_window_is_released_after_interrupted_cache_purge(
         with pytest.raises(RuntimeError, match="after SQL commit"):
             await materializer._materialize_mps_job(window_runtime, first["job_id"])
     assert store.get(first["job_id"])["cursor"] == 3
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=first["job_id"])) == 3
-    await assert_budget(storage._client(), storage, 1)
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=first["job_id"])) == 3
+    await assert_budget(storage.redis_client(), storage, 1)
     await materializer._materialize_mps_job(window_runtime, first["job_id"])
-    await assert_budget(storage._client(), storage, 0)
+    await assert_budget(storage.redis_client(), storage, 0)
     await durable.recover(window_runtime)
     assert await storage.fetch_job(second["job_id"], include_tasks=False) is not None
     with store.session_factory() as session:
@@ -378,7 +378,7 @@ async def test_waiting_job_can_be_cancelled_without_admitting_its_header(
         assert session.scalar(text("SELECT status FROM management.jobs WHERE job_id=:job"), {"job": second["job_id"]}) == "cancelled"
     await durable.recover(window_runtime)
     assert await storage.fetch_job(second["job_id"], include_tasks=False) is None
-    await assert_budget(storage._client(), storage, 1)
+    await assert_budget(storage.redis_client(), storage, 1)
 
 
 async def test_pressure_retires_only_one_completed_header_before_admission(
@@ -397,13 +397,13 @@ async def test_pressure_retires_only_one_completed_header_before_admission(
         await materializer._materialize_mps_job(window_runtime, plan["job_id"])
         await finish_window(storage, plan["job_id"])
         await materializer._materialize_mps_job(window_runtime, plan["job_id"])
-    await assert_budget(storage._client(), storage, 3)
+    await assert_budget(storage.redis_client(), storage, 3)
     waiting = generated(store)
     await durable.publish(storage, waiting)
     await durable.recover(window_runtime)
-    await assert_budget(storage._client(), storage, 3)
+    await assert_budget(storage.redis_client(), storage, 3)
     assert await storage.fetch_job(waiting["job_id"], include_tasks=False) is not None
-    assert sum([await storage._client().exists(storage.JOB_CONFIG_KEY.format(job_id=job_id)) for job_id in completed]) == 2
+    assert sum([await storage.redis_client().exists(storage.JOB_CONFIG_KEY.format(job_id=job_id)) for job_id in completed]) == 2
     with store.session_factory() as session:
         assert session.scalar(text("SELECT count(*) FROM management.job_tasks")) == 3
 
@@ -419,9 +419,9 @@ async def test_recovered_due_schedule_triggers_without_another_poll(
     await durable.recover(window_runtime)
     current = await storage.fetch_job(plan["job_id"], include_tasks=False)
     assert current is not None and current.metadata["mps_schedule_pending"] is False
-    assert await storage._client().zscore(storage.SCHEDULED_KEY, plan["job_id"]) is None
+    assert await storage.redis_client().zscore(storage.SCHEDULED_KEY, plan["job_id"]) is None
     await materializer._materialize_mps_job(window_runtime, plan["job_id"])
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 3
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 3
 
 
 async def test_future_replacement_releases_the_slot_with_its_old_header(
@@ -436,8 +436,8 @@ async def test_future_replacement_releases_the_slot_with_its_old_header(
     schedule = JobSchedule(scheduled_for=(datetime.now(UTC) + timedelta(days=1)).isoformat())
     replaced = await manager.update_job_by_id(first["job_id"], tasks=[task(99, width=10)], schedule=schedule)
     assert replaced.schedule == schedule
-    await assert_budget(storage._client(), storage, 0)
+    await assert_budget(storage.redis_client(), storage, 0)
     waiting = generated(store)
     await durable.publish(storage, waiting)
     assert await storage.fetch_job(waiting["job_id"], include_tasks=False) is not None
-    await assert_budget(storage._client(), storage, 1)
+    await assert_budget(storage.redis_client(), storage, 1)

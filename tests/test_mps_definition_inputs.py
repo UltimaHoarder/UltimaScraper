@@ -77,7 +77,7 @@ async def test_wide_download_definition_is_checked_before_transfer(
         task.task_id for task in tasks[:oversized_index]
     ]
     assert (
-        int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes") or 0) <= 32768
+        int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes") or 0) <= 32768
     )
     if oversized_index == 0:
         assert error is not None and "byte budget" in str(error)
@@ -154,16 +154,16 @@ async def test_definition_waits_for_shared_capacity_then_runs(
     monkeypatch.setenv("ULTIMA_JOB_WINDOW_MAX_BYTES", "32768")
     monkeypatch.setenv("ULTIMA_JOB_GLOBAL_WINDOW_MAX_BYTES", "32768")
     await mps_durable.advance(window_runtime, first_id)
-    used = int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes"))
+    used = int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes"))
     assert 16000 < used <= 32768
     assert await mps_durable.advance(window_runtime, second_id) is False
     assert await legacy.list_tasks_for_job(storage, second_id) == []
-    assert await storage._client().sismember(mps_state.WAITING_SET_KEY, second_id)
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes")) == used
+    assert await storage.redis_client().sismember(mps_state.WAITING_SET_KEY, second_id)
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes")) == used
     assert store.get(second_id)["status"] == "ready"
     await fixtures.fixtures.complete_window(storage, first_id)
     assert await mps_durable.advance(window_runtime, first_id)
     await mps_durable.advance(window_runtime, second_id)
     assert await legacy.list_tasks_for_job(storage, second_id) == [second_tasks[0].task_id]
-    assert not await storage._client().sismember(mps_state.WAITING_SET_KEY, second_id)
-    assert int(await storage._client().hget(mps_state.BUDGET_KEY, "bytes")) <= 32768
+    assert not await storage.redis_client().sismember(mps_state.WAITING_SET_KEY, second_id)
+    assert int(await storage.redis_client().hget(mps_state.BUDGET_KEY, "bytes")) <= 32768

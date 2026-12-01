@@ -151,7 +151,7 @@ async def test_lazy_pool_submission_commits_routing_before_publication(store, po
     storage = JobStorage(window_runtime.redis)
     cached = await storage.fetch_job(job.job_id, include_tasks=False)
     assert cached.total_tasks == 9 and cached.tasks == []
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id)) == 0
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=job.job_id)) == 0
     window_runtime.redis.disconnect.assert_awaited_once()
 
 
@@ -212,7 +212,7 @@ async def test_pool_returns_assignment_when_headers_are_full_or_job_is_future(st
         assert await pool.run_job(job) == "available"
         assert store.get(job.job_id)["total"] == 1
         assert bool(await storage.fetch_job(job.job_id, include_tasks=False)) is (index == 0)
-    assert await storage._client().zcard(storage.JOB_INDEX_KEY) == 1
+    assert await storage.redis_client().zcard(storage.JOB_INDEX_KEY) == 1
 
 
 @pytest.mark.parametrize("adapter", ["chats", "orders"])
@@ -242,9 +242,9 @@ async def test_purchase_adapters_prepare_sql_before_bounded_activation(store, wi
     assert plan["total"] == expected and plan["job_config"]["metadata"]["durable_job_kind"] == "ordinary"
     assert plan["job_config"]["metadata"].get("dispatch_backend_id") == (None if distributed else window_runtime.instance_id)
     storage = JobStorage(window_runtime.redis)
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 0
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 0
     await durable.advance(window_runtime, plan["job_id"])
-    assert await storage._client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 1
+    assert await storage.redis_client().zcard(storage.TASK_INDEX_KEY.format(job_id=plan["job_id"])) == 1
 
 
 async def test_prepared_adapter_preserves_explicit_routing_and_header_capabilities(store, window_runtime):

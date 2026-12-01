@@ -15,7 +15,7 @@ async def test_ensure_plan_rechecks_window_and_owner_after_watch_conflict(lose_o
     )
 
     storage = MagicMock()
-    client = storage._client.return_value
+    client = storage.redis_client.return_value
     pipe = MagicMock()
     pipe.__aenter__ = AsyncMock(return_value=pipe)
     pipe.__aexit__ = AsyncMock(return_value=None)

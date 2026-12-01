@@ -25,7 +25,7 @@ async def test_next_normal_window_routes_to_the_assigned_backend(
     child.depends_on = [parent.task_id]
     job = await windows.admit(window_runtime, tasks=[parent, child])
     storage = JobStorage(window_runtime.redis)
-    client = storage._client()
+    client = storage.redis_client()
     manager = JobManager(window_runtime.redis)
     router = manager.router
     backend_id = "owned-handoff"

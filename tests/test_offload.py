@@ -578,3 +578,76 @@ async def test_a_file_the_find_only_folder_lacks_goes_to_the_owners_new_folder(t
 
     assert path == "/mnt/new/OnlyFans/T/tester/Posts/clip.mp4"
     assert client.stored == [("/mnt/new", "OnlyFans/T/tester/Posts/clip.mp4")]
+
+
+# ---- reserved drive space ----------------------------------------------------------
+
+from ultima_scraper_backend.job_system import drive_reservations  # noqa: E402
+
+
+@pytest.mark.asyncio
+async def test_the_owner_reserves_space_for_a_callers_task_and_counts_it_down(
+    owner_side, monkeypatch, tmp_path
+) -> None:
+    server, drive = owner_side
+    asked: dict = {}
+    selected = UserDirectorySelection(root=drive, performer_relative_path=Path("OnlyFans/T/tester"))
+
+    def select(**kwargs):
+        asked.update(kwargs)
+        drive_reservations.reserve(kwargs["reservation_key"], drive, kwargs["required_space"])
+        return selected
+
+    monkeypatch.setattr(offload_routes, "select_user_destination", select)
+
+    async with OffloadClient(server.owner(), PEER) as client:
+        await client.destination(
+            site_name="onlyfans", user_id=7, usernames=["tester"], required_space=5000, reservation_key="task-1"
+        )
+        # Keyed by the calling backend, so two callers' task ids can't collide.
+        assert asked["reservation_key"] == "atlas-8be427:task-1"
+        assert drive_reservations.reserved_on(drive) == 5000
+
+        await client.reservation("task-1", written=3000)
+        assert drive_reservations.reserved_on(drive) == 2000
+        await client.reservation("task-1", release=True)
+        assert drive_reservations.reserved_on(drive) == 0
+
+
+@pytest.mark.asyncio
+async def test_a_download_task_reserves_its_space_and_releases_it_however_it_ends(monkeypatch, tmp_path) -> None:
+    from contextlib import asynccontextmanager
+
+    asked: dict = {}
+
+    def select(**kwargs):
+        asked.update(kwargs)
+        drive_reservations.reserve(kwargs["reservation_key"], tmp_path, kwargs["required_space"])
+        return UserDirectorySelection(root=tmp_path, performer_relative_path=Path("x"))
+
+    monkeypatch.setattr(streaming, "select_user_destination", select)
+
+    @asynccontextmanager
+    async def no_offload(config, redis):
+        yield None
+
+    monkeypatch.setattr("ultima_scraper_backend.offload.remote.open_offload", no_offload)
+
+    async def download(*, reservation, offload, **kwargs):
+        await streaming._destination(offload, reservation, site_name="onlyfans", user_id=7, usernames=["t"],
+                                     user_manager=None, config=None, required_space=9000,
+                                     ignore_space_requirements=False)
+        assert drive_reservations.reserved_on(tmp_path) == 9000
+        await reservation.consume(4000)
+        assert drive_reservations.reserved_on(tmp_path) == 5000
+        raise RuntimeError("the download stopped")
+
+    monkeypatch.setattr(streaming, "_download_selected_media", download)
+
+    with pytest.raises(RuntimeError):
+        await streaming.download_selected_media(
+            context=SimpleNamespace(redis=None), config=None, task=SimpleNamespace(task_id="task-9")
+        )
+
+    assert asked["reservation_key"] == "task-9"
+    assert drive_reservations.reserved_on(tmp_path) == 0

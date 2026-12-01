@@ -156,45 +156,66 @@ def test_select_download_destination_can_ignore_space_requirements(
     assert result.root == drive_root
 
 
-def test_select_download_destination_allows_overflow_drive_below_minimum(
+def test_an_overflow_drive_keeps_its_reserve_too(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     drive_root = tmp_path / "downloads"
     drive_root.mkdir()
 
     setup = DownloadPathSetup(
-        directory_format=Path(
-            "{site_name}/{model_username}/{api_type}/{value}/{media_type}"
-        ),
-        drives=[
-            Drive(
-                minimum_space=20 * 1024**3,
-                store=True,
-                overflow=True,
-                directories=[drive_root],
-            )
-        ],
+        drives=[Drive(minimum_space=20 * 1024**3, store=True, overflow=True, directories=[drive_root])],
     )
 
     monkeypatch.setattr(
         "ultima_scraper_backend.job_system.drive_selection.shutil.disk_usage",
-        lambda _: SimpleNamespace(
-            total=200 * 1024**3,
-            used=185 * 1024**3,
-            free=15 * 1024**3,
-        ),
+        lambda _: SimpleNamespace(total=200 * 1024**3, used=185 * 1024**3, free=15 * 1024**3),
     )
 
-    result = select_download_destination(
-        setup,
-        site_name="OnlyFans",
-        performer_username="tester",
-        api_type="Posts",
-        value="Images",
-        media_type="photo",
+    with pytest.raises(DriveSelectionError):
+        select_download_destination(
+            setup,
+            site_name="OnlyFans",
+            performer_username="tester",
+            api_type="Posts",
+            value="Images",
+            media_type="photo",
+        )
+
+
+def test_an_overflow_drive_is_used_only_when_no_other_drive_fits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    normal, overflow = tmp_path / "normal", tmp_path / "overflow"
+    normal.mkdir()
+    overflow.mkdir()
+    setup = _spill_setup(normal)
+    setup.drives.append(Drive(directories=[overflow], overflow=True))
+
+    _free_space(monkeypatch, {normal: 2000, overflow: 10**6})
+    assert _select_spill(setup, required_space=1000).root == normal
+
+    _free_space(monkeypatch, {normal: 500, overflow: 10**6})
+    assert _select_spill(setup, required_space=1000).root == overflow
+
+
+def test_a_new_performer_keeps_the_drive_reserve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    tight, roomy = tmp_path / "tight", tmp_path / "roomy"
+    tight.mkdir()
+    roomy.mkdir()
+    # The tight drive has the most free space, but not the run plus its reserve.
+    _free_space(monkeypatch, {tight: 2400, roomy: 1200})
+    setup = DownloadPathSetup(
+        drives=[
+            Drive(directories=[tight], minimum_space=1500, overflow=False),
+            Drive(directories=[roomy], overflow=False),
+        ]
     )
 
-    assert result.root == drive_root
+    result = _select_spill(setup, required_space=1000)
+
+    assert result.root == roomy
 
 
 def test_select_download_destination_uses_uppercase_first_letter(
@@ -1174,3 +1195,239 @@ def test_files_already_in_the_find_only_folder_do_not_count_against_free_space(
     )
 
     assert result.performer_relative_path == Path("OnlyFans/T/tester")
+
+
+def _spill_setup(*roots: Path, minimum_space: int = 0) -> DownloadPathSetup:
+    return DownloadPathSetup(
+        drives=[
+            Drive(directories=[root], minimum_space=minimum_space, overflow=False)
+            for root in roots
+        ]
+    )
+
+
+def _free_space(monkeypatch: pytest.MonkeyPatch, free: dict[Path, int]) -> None:
+    def disk_usage(path: str | Path) -> SimpleNamespace:
+        path = Path(path)
+        root = next(root for root in free if path == root or root in path.parents)
+        return SimpleNamespace(free=free[root])
+
+    monkeypatch.setattr(
+        "ultima_scraper_backend.job_system.drive_selection.shutil.disk_usage",
+        disk_usage,
+    )
+
+
+def _select_spill(setup: DownloadPathSetup, required_space: int) -> UserDirectorySelection:
+    return select_user_destination(
+        user_id=7,
+        usernames=["tester"],
+        site_name="OnlyFans",
+        user_manager=None,
+        config=_config_for(setup),
+        required_space=required_space,
+    )
+
+
+def test_a_performer_on_a_full_drive_spills_to_a_new_folder_on_a_drive_with_room(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    full, roomy = tmp_path / "full", tmp_path / "roomy"
+    (full / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomy.mkdir()
+    _free_space(monkeypatch, {full: 10, roomy: 10**6})
+
+    result = _select_spill(_spill_setup(full, roomy), required_space=1000)
+
+    assert result.root == roomy
+    assert result.performer_relative_path == Path("OnlyFans/T/tester")
+    assert result.kept_root == full
+    assert result.kept_relative_path == Path("OnlyFans/T/tester")
+
+
+def test_a_performer_whose_drive_has_room_stays_put(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home, roomy = tmp_path / "home", tmp_path / "roomy"
+    (home / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomy.mkdir()
+    _free_space(monkeypatch, {home: 2000, roomy: 10**6})
+
+    result = _select_spill(_spill_setup(home, roomy), required_space=1000)
+
+    assert result.root == home
+    assert result.kept_root is None
+
+
+def test_the_minimum_free_space_counts_against_a_performer_drive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home, roomy = tmp_path / "home", tmp_path / "roomy"
+    (home / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomy.mkdir()
+    _free_space(monkeypatch, {home: 2000, roomy: 10**6})
+
+    result = _select_spill(_spill_setup(home, roomy, minimum_space=1500), required_space=1000)
+
+    assert result.root == roomy
+    assert result.kept_root == home
+
+
+def test_an_earlier_spill_folder_is_written_to_and_the_full_one_still_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    full, spill, roomier = tmp_path / "full", tmp_path / "spill", tmp_path / "roomier"
+    (full / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    (spill / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomier.mkdir()
+    _free_space(monkeypatch, {full: 10, spill: 5000, roomier: 10**6})
+
+    for order in ((full, spill, roomier), (spill, full, roomier)):
+        result = _select_spill(_spill_setup(*order), required_space=1000)
+
+        assert result.root == spill
+        assert result.kept_root == full
+
+
+def test_a_performer_split_over_two_full_drives_reads_both_after_spilling_to_a_third(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first, second, roomy = tmp_path / "first", tmp_path / "second", tmp_path / "roomy"
+    for drive in (first, second):
+        (drive / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomy.mkdir()
+    _free_space(monkeypatch, {first: 10, second: 10, roomy: 10**6})
+
+    for order in ((first, second, roomy), (second, first, roomy)):
+        result = _select_spill(_spill_setup(*order), required_space=1000)
+
+        assert result.root == roomy
+        assert {folder.root for folder in result.kept_folders} == {first, second}
+        base = roomy / "OnlyFans" / "T" / "tester"
+        assert set(result.kept_directories_for(base / "Posts", base)) == {
+            first / "OnlyFans" / "T" / "tester" / "Posts",
+            second / "OnlyFans" / "T" / "tester" / "Posts",
+        }
+
+
+def test_a_spill_folder_with_room_reads_every_earlier_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first, second, spill = tmp_path / "first", tmp_path / "second", tmp_path / "spill"
+    for drive in (first, second, spill):
+        (drive / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    _free_space(monkeypatch, {first: 10, second: 10, spill: 10**6})
+
+    result = _select_spill(_spill_setup(first, second, spill), required_space=1000)
+
+    assert result.root == spill
+    assert {folder.root for folder in result.kept_folders} == {first, second}
+
+
+def test_no_drive_with_room_refuses_rather_than_filling_the_reserve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    full, other = tmp_path / "full", tmp_path / "other"
+    (full / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    other.mkdir()
+    _free_space(monkeypatch, {full: 10, other: 20})
+
+    with pytest.raises(DriveSelectionError, match="is full"):
+        _select_spill(_spill_setup(full, other), required_space=1000)
+
+
+def test_ignoring_space_requirements_never_spills(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    full, roomy = tmp_path / "full", tmp_path / "roomy"
+    (full / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    roomy.mkdir()
+    _free_space(monkeypatch, {full: 10, roomy: 10**6})
+
+    result = select_user_destination(
+        user_id=7,
+        usernames=["tester"],
+        site_name="OnlyFans",
+        user_manager=None,
+        config=_config_for(_spill_setup(full, roomy)),
+        required_space=1000,
+        ignore_space_requirements=True,
+    )
+
+    assert result.root == full
+
+
+@pytest.fixture
+def reservations_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    path = tmp_path / "reservations.json"
+    monkeypatch.setenv("ULTIMA_DRIVE_RESERVATIONS_FILE", str(path))
+    return path
+
+
+def test_running_tasks_reservations_count_against_a_drive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reservations_file: Path
+) -> None:
+    from ultima_scraper_backend.job_system import drive_reservations
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    _free_space(monkeypatch, {first: 10_000, second: 6_000})
+    setup = _spill_setup(first, second)
+
+    def pick(key: str, size: int) -> Path:
+        return select_user_destination(
+            user_id=7,
+            usernames=[key],
+            site_name="OnlyFans",
+            user_manager=None,
+            config=_config_for(setup),
+            required_space=size,
+            reservation_key=key,
+        ).root
+
+    # Both fit the emptier drive alone; the second sees the first's reservation.
+    assert pick("task-a", 5_000) == first
+    assert pick("task-b", 5_000) == second
+    assert drive_reservations.reserved_on(first) == 5_000
+
+    # Written bytes show up in free space, so they come off the reservation.
+    drive_reservations.consume("task-a", 4_000)
+    assert drive_reservations.reserved_on(first) == 1_000
+    drive_reservations.release("task-a")
+    assert drive_reservations.reserved_on(first) == 0
+
+
+def test_a_task_does_not_count_its_own_reservation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reservations_file: Path
+) -> None:
+    from ultima_scraper_backend.job_system import drive_reservations
+
+    home = tmp_path / "home"
+    (home / "OnlyFans" / "T" / "tester").mkdir(parents=True)
+    _free_space(monkeypatch, {home: 6_000})
+    drive_reservations.reserve("task-a", home, 5_000)
+
+    result = select_user_destination(
+        user_id=7,
+        usernames=["tester"],
+        site_name="OnlyFans",
+        user_manager=None,
+        config=_config_for(_spill_setup(home)),
+        required_space=5_000,
+        reservation_key="task-a",
+    )
+
+    assert result.root == home
+    assert drive_reservations.reserved_on(home) == 5_000
+
+
+def test_an_abandoned_reservation_expires(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reservations_file: Path
+) -> None:
+    from ultima_scraper_backend.job_system import drive_reservations
+
+    drive_reservations.reserve("task-crashed", tmp_path, 5_000)
+    monkeypatch.setattr(drive_reservations, "EXPIRY_SECONDS", 0.0)
+
+    assert drive_reservations.reserved_on(tmp_path) == 0

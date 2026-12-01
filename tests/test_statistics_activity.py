@@ -65,6 +65,24 @@ def test_account_date_and_post_timestamp_queries_use_distinct_fields():
         Service.count_statement("accounts", "day", "created_at", start, now)
 
 
+def test_user_filter_limits_post_queries_to_one_author():
+    now = datetime(2026, 10, 11, 10, tzinfo=UTC)
+    for scoped, unscoped in [
+        (
+            Service.count_statement("posts", "day", "join_date", None, now, 42),
+            Service.count_statement("posts", "day", "join_date", None, now),
+        ),
+        (
+            Service.first_timestamp_statement("posts", "join_date", now, 42),
+            Service.first_timestamp_statement("posts", "join_date", now),
+        ),
+    ]:
+        compiled = scoped.compile(dialect=postgresql.dialect())
+        assert "x_posts.user_id" in str(compiled)
+        assert 42 in compiled.params.values()
+        assert "user_id" not in str(unscoped.compile(dialect=postgresql.dialect()))
+
+
 @pytest.fixture
 def activity_cache(monkeypatch):
     monkeypatch.setattr(Service, "_cache", OrderedDict())
@@ -102,6 +120,33 @@ async def test_activity_requests_share_work_and_refresh_bypasses_cache(
             ["onlyfans"], "accounts", "day", "30d", account_date="created_at"
         )
     assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_user_activity_is_cached_per_user_and_needs_posts_on_one_site(
+    activity_cache, monkeypatch
+):
+    seen = []
+
+    def load(site, *args, user_id=None, **kwargs):
+        seen.append(user_id)
+        return ActivitySiteSeries(site, True, None, 0, [])
+
+    monkeypatch.setattr(Service, "_load_site", staticmethod(load))
+    first = await Service.get_activity(["onlyfans"], "posts", "day", "30d", user_id=1)
+    assert (
+        await Service.get_activity(["onlyfans"], "posts", "day", "30d", user_id=1)
+        is first
+    )
+    await Service.get_activity(["onlyfans"], "posts", "day", "30d", user_id=2)
+    await Service.get_activity(["onlyfans"], "posts", "day", "30d")
+    assert seen == [1, 2, None]
+    with pytest.raises(ValueError, match="one site"):
+        await Service.get_activity(
+            ["onlyfans", "fansly"], "posts", "day", "30d", user_id=1
+        )
+    with pytest.raises(ValueError, match="posts metric"):
+        await Service.get_activity(["onlyfans"], "accounts", "day", "30d", user_id=1)
 
 
 @pytest.mark.asyncio

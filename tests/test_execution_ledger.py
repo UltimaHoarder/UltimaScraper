@@ -913,6 +913,31 @@ def test_task_pages_include_unadmitted_definitions_and_have_stable_cursors(ledge
     assert second["has_more"] is False
 
 
+def test_filtered_task_pages_read_past_pages_without_a_match(ledger):
+    submit(ledger, [task(f"task-{index}", user_id=index + 1) for index in range(10)])
+    ledger.tick()
+    wanted = {"task-7", "task-8", "task-9"}
+
+    def matches(payload):
+        return payload["task_id"] in wanted
+
+    first = ledger.filtered_task_page("job-test", matches, limit=2)
+    assert [row["task_id"] for row in first["tasks"]] == ["task-7", "task-8"]
+    assert first["has_more"] is True
+    rest = ledger.filtered_task_page(
+        "job-test", matches, after=first["next_cursor"].removeprefix("ledger:"), limit=2
+    )
+    assert [row["task_id"] for row in rest["tasks"]] == ["task-9"]
+    assert rest["has_more"] is False
+    assert rest["next_cursor"] is None
+
+    # A spent scan budget hands back a cursor instead of claiming the end.
+    short = ledger.filtered_task_page("job-test", matches, limit=2, scan_budget=4)
+    assert short["tasks"] == []
+    assert short["has_more"] is True
+    assert short["next_cursor"] == "ledger:task-3"
+
+
 def test_global_window_count_and_input_bytes_are_hard_caps(ledger):
     ledger.limits = replace(ledger.limits, global_tasks=3)
     submit(

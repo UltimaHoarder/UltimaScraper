@@ -2499,6 +2499,41 @@ class TestBoundedTaskReads:
         assert loaded.tasks == []
 
     @pytest.mark.asyncio
+    async def test_running_filter_includes_every_inflight_state(
+        self, storage: Any
+    ) -> None:
+        from ultima_scraper_backend.job_system.models import (
+            Job,
+            Task,
+            TaskState,
+            TaskType,
+        )
+
+        states = [TaskState.PENDING, TaskState.CLAIMED, TaskState.RUNNING,
+                  TaskState.SAVING_DB, TaskState.COMPLETED]
+        tasks = [
+            Task(
+                task_id=f"task-{state.value}",
+                task_type=TaskType.SCRAPE,
+                user_id=index,
+                payload=None,
+                site_name="OnlyFans",
+            )
+            for index, state in enumerate(states)
+        ]
+        job = Job(name="Inflight filter", created_by="tests", tasks=tasks)
+        await storage.persist_job(job, persist_tasks=True)
+        for task, state in zip(tasks, states):
+            task.state = state
+            await storage.persist_task(job.job_id, task)
+
+        page = await storage.fetch_task_page(job.job_id, limit=10, state="running")
+
+        assert sorted(task.state.value for task in page.tasks) == [
+            "claimed", "running", "saving_db",
+        ]
+
+    @pytest.mark.asyncio
     async def test_completed_filter_reads_recent_edge_in_one_batch(
         self, storage: Any, fake_redis: Any
     ) -> None:

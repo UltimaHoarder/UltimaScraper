@@ -20,6 +20,13 @@ if os.environ.get("USR_TEST_USE_CONFIGURED_SERVICES") != "1":
     _ISOLATED_CONFIG_HOME = tempfile.mkdtemp(prefix="usr-test-config-")
     os.environ["XDG_CONFIG_HOME"] = _ISOLATED_CONFIG_HOME
 
+# Running downloads on this host record reserved drive space in a shared file;
+# a test must neither see those nor leave its own behind.
+os.environ.setdefault(
+    "ULTIMA_DRIVE_RESERVATIONS_FILE",
+    os.path.join(tempfile.mkdtemp(prefix="usr-test-reservations-"), "drive_reservations.json"),
+)
+
 
 @pytest.fixture
 def no_ledger_runs(monkeypatch: pytest.MonkeyPatch) -> None:

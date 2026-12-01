@@ -25,7 +25,7 @@ def activity_engine(postgres_engine):
         )
         connection.execute(
             text(
-                "CREATE TABLE onlyfans.x_posts (id bigint PRIMARY KEY, created_at timestamptz NOT NULL)"
+                "CREATE TABLE onlyfans.x_posts (id bigint PRIMARY KEY, created_at timestamptz NOT NULL, user_id bigint NOT NULL DEFAULT 1)"
             )
         )
         connection.execute(
@@ -39,9 +39,9 @@ def activity_engine(postgres_engine):
         )
         connection.execute(
             text("""INSERT INTO onlyfans.x_posts VALUES
-            (1, '2026-10-11 08:59:59+00'), (2, '2026-10-11 10:00:00+01'),
-            (3, '2026-10-11 09:00:59+00'), (4, '2026-10-11 09:01:00+00'),
-            (5, '2026-10-11 10:00:00+00'), (6, '0001-01-01 00:00:00+00')""")
+            (1, '2026-10-11 08:59:59+00', 1), (2, '2026-10-11 10:00:00+01', 1),
+            (3, '2026-10-11 09:00:59+00', 2), (4, '2026-10-11 09:01:00+00', 2),
+            (5, '2026-10-11 10:00:00+00', 1), (6, '0001-01-01 00:00:00+00', 2)""")
         )
     return postgres_engine
 
@@ -80,6 +80,29 @@ def test_account_join_month_and_year_counts_use_join_date(manager):
     assert Service._first_timestamp(
         "onlyfans", "accounts", "join_date", now
     ) == datetime(2024, 2, 29, 23, 59, tzinfo=UTC)
+
+
+def test_post_counts_can_be_limited_to_one_author(manager):
+    now = datetime(2026, 10, 11, 11, tzinfo=UTC)
+    start = datetime(2026, 10, 11, tzinfo=UTC)
+    author = Service._load_site(
+        "onlyfans",
+        "posts",
+        "day",
+        "join_date",
+        start,
+        now,
+        coverage_start=start,
+        coverage_end=now,
+        complete_start=start,
+        user_id=2,
+    )
+    assert [point.count for point in author.points] == [2]
+    assert author.undated_count == 1
+    assert author.total_count == 2
+    assert Service._first_timestamp(
+        "onlyfans", "posts", "join_date", now, 2
+    ) == datetime(2026, 10, 11, 9, 0, 59, tzinfo=UTC)
 
 
 def test_post_minute_hour_day_counts_use_utc_and_exclude_future_records(manager):

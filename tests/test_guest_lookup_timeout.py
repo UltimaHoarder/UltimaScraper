@@ -73,8 +73,8 @@ def test_resolve_mps_guest_lookup_timeout_ignores_retired_env(monkeypatch):
 def test_guest_lookup_timeout_settings_update_and_persistence():
     from ultima_scraper_backend.api.routes.settings import (
         SettingsUpdateRequest,
-        _config_to_response,
-        _merge_model_update,
+        config_to_response,
+        merge_model_update,
     )
     from ultima_scraper_backend.config import UltimaScraperCollectionConfig
 
@@ -82,7 +82,7 @@ def test_guest_lookup_timeout_settings_update_and_persistence():
     update = SettingsUpdateRequest(network={"guest_lookup_timeout": 6.0})
     raw_update = update.model_dump(mode="json", exclude_unset=True)
 
-    _merge_model_update(
+    merge_model_update(
         config.settings.network,
         update.network,
         raw_update.get("network", {}),
@@ -90,7 +90,7 @@ def test_guest_lookup_timeout_settings_update_and_persistence():
     assert config.settings.network.guest_lookup_timeout == 6.0
 
     # Serialization into SettingsResponse
-    resp = _config_to_response(config)
+    resp = config_to_response(config)
     assert resp.network.guest_lookup_timeout == 6.0
 
     # Persistence payload
@@ -181,7 +181,7 @@ async def test_group_settings_route_sets_reads_and_clears_the_group_timeout(monk
     p1 = Proxy(url="http://p1:1", group="Proton", max_connections=8)
     network = Network(proxies=[p1])
     config = SimpleNamespace(settings=SimpleNamespace(network=network))
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", Mock())
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", Mock())
 
     req = proxies_module.GroupSettingsUpdateRequest(guest_lookup_timeout=8.0)
     res = await proxies_module.update_group_settings("Proton", req, config=config)

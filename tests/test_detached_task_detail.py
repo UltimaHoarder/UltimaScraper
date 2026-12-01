@@ -3,7 +3,7 @@ import json
 import pytest
 from sqlalchemy.orm.exc import DetachedInstanceError
 from ultima_scraper_backend.api.routes.jobs import (
-    _central_task_row_to_detail,
+    central_task_row_to_detail,
 )
 from ultima_scraper_backend.api.routes.mps_history import record_detail
 from ultima_scraper_backend.database.job_history import TaskRecord
@@ -71,8 +71,8 @@ def test_central_task_row_to_detail_handles_detached_row_without_error():
     with pytest.raises(DetachedInstanceError):
         _ = row.definition_json
 
-    # But _central_task_row_to_detail must not raise DetachedInstanceError
-    detail = _central_task_row_to_detail(row)
+    # But central_task_row_to_detail must not raise DetachedInstanceError
+    detail = central_task_row_to_detail(row)
     assert detail.task_id == "task-detached-1"
     assert detail.status == "completed"
     assert detail.worker_id == "worker-w1"
@@ -104,7 +104,7 @@ def test_central_task_row_to_detail_extracts_proxy_telemetry_from_output_and_met
         task_id="task-proxy-1",
         result_json=json.dumps(result_data),
     )
-    detail = _central_task_row_to_detail(row)
+    detail = central_task_row_to_detail(row)
     assert detail.proxy_url == "http://user:pass@proxy1.example.com:8080"
     assert detail.proxy_routes == [
         "http://user:pass@proxy1.example.com:8080",

@@ -114,7 +114,7 @@ def test_partitioned_purge_yields_on_lock_or_statement_timeout(monkeypatch, sqls
         raise OperationalError("SELECT", {}, SimpleNamespace(sqlstate=sqlstate))
 
     monkeypatch.setattr(outbox_retention, "_retention_hours", lambda _s: 168)
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda _s: None)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda _s: None)
     monkeypatch.setattr(outbox_retention, "_purge_partitioned_outbox", blocked)
     result = purge_outbox(cursor="event:42", mode="always", session_factory=lambda: session)
     assert result.busy and result.deleted == 0 and session.rolled_back
@@ -140,7 +140,7 @@ def test_partitioned_purge_raises_other_operational_errors(monkeypatch):
         raise OperationalError("SELECT", {}, SimpleNamespace(sqlstate="08006"))
 
     monkeypatch.setattr(outbox_retention, "_retention_hours", lambda _s: 168)
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda _s: None)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda _s: None)
     monkeypatch.setattr(outbox_retention, "_purge_partitioned_outbox", broken)
     with pytest.raises(OperationalError):
         purge_outbox(cursor="event:42", mode="always", session_factory=Ctx)

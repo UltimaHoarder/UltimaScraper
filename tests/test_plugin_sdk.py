@@ -632,7 +632,7 @@ async def test_durable_feed_keeps_cursor_when_fanout_is_full(platform):
         platform,
         ledger=SimpleNamespace(event_head=lambda: 7, events=lambda **kwargs: [raw]),
     )
-    platform._normalize_local_job_event = lambda event: {
+    platform.normalize_local_job_event = lambda event: {
         "lifecycle_event": "completed",
         "job_id": event["job_id"],
     }
@@ -667,7 +667,7 @@ async def test_durable_feed_advances_past_undelivered_events_in_one_commit(platf
         platform,
         ledger=SimpleNamespace(event_head=lambda: 8, events=lambda **kwargs: events),
     )
-    platform._normalize_local_job_event = lambda event: (
+    platform.normalize_local_job_event = lambda event: (
         {"lifecycle_event": "completed", "job_id": event["job_id"]}
         if event["event_type"] == "job_completed" else None
     )

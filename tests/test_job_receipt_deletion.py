@@ -142,7 +142,7 @@ def test_old_checkpoint_resumes_receipt_pages_in_a_new_ledger(ledger, ledger_eng
         ledger.delete("job-test", progress=interrupt_history, receipt_queue=EMPTY_QUEUE)
     saved = checkpoint(ledger)
     saved["total_stages"] = 9
-    ledger._save_deletion_progress("job-test", saved)
+    ledger.save_deletion_progress("job-test", saved)
     assert saved["completed_stages"] == 9
     fresh = ExecutionLedger(ledger.session_factory)
     assert fresh.delete("job-test", batch_size=2, time_budget=0, receipt_queue=EMPTY_QUEUE) is None
@@ -206,18 +206,18 @@ def test_replayed_alias_does_not_recreate_a_deleting_jobs_receipt(ledger):
 def test_receipt_deletion_rolls_back_with_its_checkpoint(ledger, monkeypatch):
     submit(ledger, [task()])
     seed_receipts(ledger, ["a", "b", "c"])
-    save = ledger._save_deletion_progress
+    save = ledger.save_deletion_progress
 
     def fail(run_id, value, **kwargs):
         if value.get("receipt_cursor"):
             raise RuntimeError("checkpoint failed")
         return save(run_id, value, **kwargs)
 
-    monkeypatch.setattr(ledger, "_save_deletion_progress", fail)
+    monkeypatch.setattr(ledger, "save_deletion_progress", fail)
     with pytest.raises(RuntimeError, match="checkpoint failed"):
         ledger.delete("job-test", batch_size=2, receipt_queue=EMPTY_QUEUE)
     assert receipt_ids(ledger) == {"a", "b", "c"}
-    monkeypatch.setattr(ledger, "_save_deletion_progress", save)
+    monkeypatch.setattr(ledger, "save_deletion_progress", save)
     assert ledger.delete("job-test", batch_size=2, receipt_queue=EMPTY_QUEUE)
 
 
@@ -496,7 +496,7 @@ def test_command_cursor_checkpoint_resumes_as_a_sweep(ledger, monkeypatch):
     saved = checkpoint(ledger)
     assert saved["receipt_cursor"] == "receipt-0511" and saved["receipt_sweep"] is False
     # A checkpoint written before sweeps existed has no strategy recorded.
-    ledger._save_deletion_progress("job-test", {k: v for k, v in saved.items() if k != "receipt_sweep"})
+    ledger.save_deletion_progress("job-test", {k: v for k, v in saved.items() if k != "receipt_sweep"})
     monkeypatch.setattr(job_receipts, "RECEIPT_SWEEP_MIN_ROWS", 1)
     assert ledger.delete("job-test", receipt_queue=EMPTY_QUEUE)
     assert receipt_ids(ledger) == set()

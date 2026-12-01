@@ -275,7 +275,7 @@ async def test_runtime_redis_settings_reject_process_environment_override(monkey
 
 
 def test_masked_proxy_password_survives_unrelated_network_edit():
-    from ultima_scraper_backend.api.routes.settings import _merge_model_update
+    from ultima_scraper_backend.api.routes.settings import merge_model_update
     from ultima_scraper_backend.config import Network, Proxy
 
     current = Network(
@@ -289,7 +289,7 @@ def test_masked_proxy_password_survives_unrelated_network_edit():
             {"url": "http://proxy.invalid", "username": "user", "password": "********"}
         ],
     }
-    _merge_model_update(current, Network.model_validate(raw), raw)
+    merge_model_update(current, Network.model_validate(raw), raw)
     assert current.proxies[0].password == "original"
     assert current.max_connections == 4
 

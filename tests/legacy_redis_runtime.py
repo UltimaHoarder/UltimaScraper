@@ -514,7 +514,7 @@ async def initialize_task_state(
     for key in (ready_key, blocked_key, completed_key, inflight_key, outputs_key):
         await retain_task_state(storage, job.job_id, key)
 
-    await storage._write_task_stats(
+    await storage.write_task_stats(
         job.job_id,
         total=len(job.tasks),
         ready=ready_count,
@@ -676,7 +676,7 @@ async def append_event(event_log, event: JobEvent) -> str:
 async def finalize_job_completion(manager, job_id: str) -> None:
     """Release remaining resources for a completed job once DB sync is durable."""
 
-    await manager._finalize_terminal_job_cleanup(
+    await manager.finalize_terminal_job_cleanup(
         job_id,
         terminal_state=JobState.COMPLETED,
     )

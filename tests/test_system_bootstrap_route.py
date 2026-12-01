@@ -28,7 +28,7 @@ async def test_system_bootstrap_reports_webui_postgres_runtime(monkeypatch: pyte
             }
 
     monkeypatch.setattr(system_module, "SettingsService", DummySettingsService)
-    monkeypatch.setattr(system_module, "_get_runtime_version", lambda: "9.9.9")
+    monkeypatch.setattr(system_module, "get_runtime_version", lambda: "9.9.9")
     monkeypatch.setattr(
         system_module,
         "get_backend_startup_id",

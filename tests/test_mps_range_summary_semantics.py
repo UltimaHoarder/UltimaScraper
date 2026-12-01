@@ -400,10 +400,10 @@ async def test_full_analysis_takes_inventories_from_coverage_pass(monkeypatch, t
     scope = mps._AnalysisScope(site_display="OnlyFans", site_key="onlyfans",
         db_manager=SimpleNamespace(get_session=get_session),
         database_min_id=1, database_max_id=end_id, start_id=1, end_id=end_id)
-    monkeypatch.setattr(mps, "_resolve_analysis_scope", AsyncMock(return_value=scope))
+    monkeypatch.setattr(mps, "resolve_analysis_scope", AsyncMock(return_value=scope))
     monkeypatch.setattr(mps, "_query_existing_count", AsyncMock(side_effect=AssertionError("counted twice")))
     monkeypatch.setattr(mps, "MPS_ANALYSIS_COUNT_ID_SPAN", 10)
-    monkeypatch.setattr(mps, "_USER_COUNT_CACHE", {})
+    monkeypatch.setattr(mps, "USER_COUNT_CACHE", {})
     monkeypatch.setattr(mps, "_INVALID_COUNT_CACHE", {})
 
     response = await mps._compute_analysis_summary(
@@ -422,7 +422,7 @@ async def test_full_analysis_takes_inventories_from_coverage_pass(monkeypatch, t
     assert response.candidate_count == missing + (len(invalid_only) if include_invalid else 0)
     assert response.density_is_exact is True
     assert sum(bucket.existing_count + bucket.invalid_count + bucket.missing_count for bucket in response.density_buckets) == end_id
-    assert mps._USER_COUNT_CACHE[("users", 1, end_id)][1] == len(users)
+    assert mps.USER_COUNT_CACHE[("users", 1, end_id)][1] == len(users)
     assert mps._INVALID_COUNT_CACHE[("onlyfans", 1, end_id)][1] == len(invalid_ids)
     engine.dispose()
 

@@ -89,7 +89,7 @@ async def test_pool_preserves_independent_visitors_and_shares_cold_initializatio
         return authed
 
     api = SimpleNamespace(_guest_session_pool=pool, auths={}, login=login)
-    tasks = [asyncio.create_task(handler._resolve_guest_auth(
+    tasks = [asyncio.create_task(handler.resolve_guest_auth(
         api, proxy_url=route, worker_id="worker",
     )) for _ in range(6)]
     await started.wait()
@@ -103,7 +103,7 @@ async def test_pool_preserves_independent_visitors_and_shares_cold_initializatio
     assert not api._guest_auth_pending
     limited = pool.slots[route][0]
     manager._route_rate_limited[limited] = True
-    selected = await handler._resolve_guest_auth(api, proxy_url=route, worker_id="worker")
+    selected = await handler.resolve_guest_auth(api, proxy_url=route, worker_id="worker")
     assert selected.auth_session.guest_session_key != limited
     assert manager.is_route_rate_limited(limited)
     with pytest.raises(ValueError, match="outside"):

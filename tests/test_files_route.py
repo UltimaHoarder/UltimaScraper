@@ -11,7 +11,7 @@ from ultima_scraper_backend.api.routes.files import (
     UsernameDirectoryScan,
     _build_directory_candidates,
     _build_user_directory_relpaths,
-    _resolve_media_path,
+    resolve_media_path,
     _scan_username_directories,
     _search_username_directories,
 )
@@ -172,7 +172,7 @@ def test_resolve_media_path_prefers_canonical_before_alt(tmp_path: Path) -> None
     alt_file.write_text("alt")
     config = _build_config(root)
 
-    resolved = _resolve_media_path(
+    resolved = resolve_media_path(
         config=config,
         site_name="onlyfans",
         user_id=2468,
@@ -204,7 +204,7 @@ def test_resolve_media_path_uses_alt_when_canonical_missing(tmp_path: Path) -> N
     alt_file.write_text("alt")
     config = _build_config(root)
 
-    resolved = _resolve_media_path(
+    resolved = resolve_media_path(
         config=config,
         site_name="onlyfans",
         user_id=2468,

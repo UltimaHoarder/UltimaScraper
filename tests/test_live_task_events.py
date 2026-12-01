@@ -122,5 +122,5 @@ def test_progress_summaries_are_durable_and_skip_unchanged_runs(ledger):
     # Remote job adapters read it from the plugin feed as a progress update.
     from ultima_scraper_backend.plugin_system.platform import PluginPlatform
 
-    normalized = PluginPlatform._normalize_local_job_event(None, latest)
+    normalized = PluginPlatform.normalize_local_job_event(None, latest)
     assert normalized["lifecycle_event"] == "progress"

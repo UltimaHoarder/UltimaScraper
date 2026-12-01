@@ -200,7 +200,7 @@ async def test_legacy_sql_result_without_archive_proof_is_rejected_and_retained(
     # both proof and working set. A stored result alone is not archive proof.
     snapshot = await retention.capture_terminal(storage, job.job_id)
     with retention.scope(snapshot):
-        await storage._archive_job_tasks_to_db(job.job_id)
+        await storage.archive_job_tasks_to_db(job.job_id)
         await storage.purge_job_task_blobs(job.job_id)
     marker_key = storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     await storage._client().delete(marker_key)

@@ -140,7 +140,7 @@ def test_identity_cursor_rolls_back_with_a_failed_checkpoint(partitioned_ledger,
         session.execute(text("""INSERT INTO management.job_task_identities (job_id,task_id)
             SELECT 'job-rollback','identity-' || n FROM generate_series(1,4) n"""))
         session.commit()
-    save = ledger._save_deletion_progress
+    save = ledger.save_deletion_progress
     checkpoints = []
 
     def fail_once(run_id, value, **kwargs):
@@ -150,7 +150,7 @@ def test_identity_cursor_rolls_back_with_a_failed_checkpoint(partitioned_ledger,
                 raise OperationalError("checkpoint", {}, SerializationFailure("retry"))
         return save(run_id, value, **kwargs)
 
-    monkeypatch.setattr(ledger, "_save_deletion_progress", fail_once)
+    monkeypatch.setattr(ledger, "save_deletion_progress", fail_once)
     assert ledger.delete("job-rollback", batch_size=2, receipt_queue=ReceiptQueueSnapshot())
     assert checkpoints[:2] == ["identity-2", "identity-2"]
     with ledger.session_factory() as session:

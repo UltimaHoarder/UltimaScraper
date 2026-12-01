@@ -373,7 +373,7 @@ def test_all_history_repartition_preserves_keys_and_restart_deletion(
         )
         session.commit()
     monkeypatch.setattr(global_db, "global_session", ledger.session_factory)
-    jobs._purge_job_tasks_sync("job-orphan", batch_size=1)
+    jobs.purge_job_tasks_sync("job-orphan", batch_size=1)
     with ledger.session_factory() as session:
         assert (
             session.scalar(

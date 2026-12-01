@@ -38,7 +38,7 @@ async def test_mps_submission_presents_published_job(monkeypatch, deleted):
     monkeypatch.setattr(jobs, "publish_ws_event", AsyncMock())
     monkeypatch.setattr(
         mps,
-        "_resolve_analysis_scope",
+        "resolve_analysis_scope",
         AsyncMock(
             return_value=SimpleNamespace(
                 site_display="OnlyFans", site_key="onlyfans", start_id=1, end_id=50_000

@@ -45,7 +45,7 @@ async def test_cached_recovery_backoff_is_bounded_and_logs_recovery(
     monkeypatch.setattr(
         ledger_runtime, "time", SimpleNamespace(monotonic=lambda: clock[0])
     )
-    retry = ledger_runtime._ServiceRetry("planner")
+    retry = ledger_runtime.ServiceRetry("planner")
     caplog.set_level(logging.INFO, logger=ledger_runtime.__name__)
     for _ in range(5):
         await retry.failed(error_factory())
@@ -79,7 +79,7 @@ async def test_connection_failures_back_off_and_remain_visible(
 ):
     sleeps = AsyncMock()
     monkeypatch.setattr(ledger_runtime.asyncio, "sleep", sleeps)
-    retry = ledger_runtime._ServiceRetry("archive")
+    retry = ledger_runtime.ServiceRetry("archive")
     error = OperationalError(None, None, original)
     for _ in range(7):
         await retry.failed(error)
@@ -105,7 +105,7 @@ async def test_connection_failures_back_off_and_remain_visible(
 async def test_other_failures_keep_their_tracebacks(monkeypatch, caplog, error):
     sleeps = AsyncMock()
     monkeypatch.setattr(ledger_runtime.asyncio, "sleep", sleeps)
-    retry = ledger_runtime._ServiceRetry("event relay")
+    retry = ledger_runtime.ServiceRetry("event relay")
     try:
         raise error
     except Exception as caught:
@@ -121,7 +121,7 @@ async def test_shutdown_interrupts_recovery_backoff(monkeypatch):
         ledger_runtime.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)
     )
     with pytest.raises(asyncio.CancelledError):
-        await ledger_runtime._ServiceRetry("planner").failed(cached_recovery_error())
+        await ledger_runtime.ServiceRetry("planner").failed(cached_recovery_error())
 
 
 @pytest.mark.parametrize("original", [
@@ -291,7 +291,7 @@ async def test_deletion_resumes_fresh_pass_after_pool_timeout(monkeypatch):
 @pytest.mark.asyncio
 async def test_waits_out_an_outage_and_returns_the_result(monkeypatch):
     backoff = AsyncMock()
-    monkeypatch.setattr(ledger_runtime._ServiceRetry, "failed", backoff)
+    monkeypatch.setattr(ledger_runtime.ServiceRetry, "failed", backoff)
     call = AsyncMock(side_effect=[cached_recovery_error(), pool_wait_error(), "saved"])
 
     assert await ledger_runtime._through_database_outage("completion", call) == "saved"

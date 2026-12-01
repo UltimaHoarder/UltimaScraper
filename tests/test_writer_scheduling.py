@@ -125,7 +125,7 @@ async def test_refill_merges_into_waiting_lane_successor(redis_manager):
     )
     # The first record has real prior work; a rotating execution label alone
     # must not keep unrelated records waiting when a SQL slot is available.
-    service._identity_tails[service._writer_identity_key(first)] = predecessor
+    service._identity_tails[service.writer_identity_key(first)] = predecessor
     stopping = asyncio.Event()
 
     first_tasks = service._start_lanes(

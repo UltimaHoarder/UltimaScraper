@@ -39,7 +39,7 @@ async def test_recovery_pages_do_not_starve_entries_behind_owned_jobs(monkeypatc
         await client.rpush(processing, *(f"job-{i}" for i in range(11)))
         for index in (0, 1, 5):
             await client.set(
-                materializer._mps_materialization_lock_key(f"job-{index}"), "owner"
+                materializer.mps_materialization_lock_key(f"job-{index}"), "owner"
             )
         runtime = SimpleNamespace(redis=SimpleNamespace(client=client))
         after = 0

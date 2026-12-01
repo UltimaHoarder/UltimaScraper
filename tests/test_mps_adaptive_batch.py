@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ultima_scraper_backend.api.routes.mps import (
-    _build_batch_plan,
+    build_batch_plan,
     calculate_adaptive_batch_size,
 )
 
@@ -119,7 +119,7 @@ def test_adaptive_batch_size_edge_cases() -> None:
 
 
 def test_build_batch_plan_includes_adaptive_batch_size() -> None:
-    plan = _build_batch_plan(
+    plan = build_batch_plan(
         candidate_count=10_000,
         candidate_offset=0,
         requested_batch_size=50_000,
@@ -176,7 +176,7 @@ def test_adaptive_batch_size_dynamic_route_scaling() -> None:
 
 
 def test_build_batch_plan_scales_with_routes() -> None:
-    plan = _build_batch_plan(
+    plan = build_batch_plan(
         candidate_count=500_000,
         candidate_offset=0,
         requested_batch_size=None,

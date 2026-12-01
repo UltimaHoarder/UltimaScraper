@@ -61,7 +61,7 @@ async def test_profile_batch_logs_one_info_summary(monkeypatch, caplog):
 
     monkeypatch.setattr(write_receipts, "receipt_batch", receipts)
     monkeypatch.setattr(user_sync, "sync_user_from_api", sync)
-    monkeypatch.setattr(user_sync, "_prefetch_user_sync_profile_cache", lambda _s, _u: {})
+    monkeypatch.setattr(user_sync, "prefetch_user_sync_profile_cache", lambda _s, _u: {})
     executor = PostgreSQLWriteExecutor.__new__(PostgreSQLWriteExecutor)
     executor._site_manager = lambda site: SimpleNamespace(get_session=lambda: session)
 

@@ -20,7 +20,7 @@ def test_partial_geo_metadata_does_not_concentrate_on_first_known_route():
             + [f"http://unknown-{i}:8080" for i in range(100, 200)])
     counts = Counter()
     for index in range(len(pool) * 3):
-        primary, fallbacks, direct = mps_tasks._resolve_mps_task_routes(
+        primary, fallbacks, direct = mps_tasks.resolve_mps_task_routes(
             task_index=index, proxy_pool=pool, proxy_start_index=0,
             proxy_geo_map=dict.fromkeys(known, "US"),
         )
@@ -35,12 +35,12 @@ def test_partial_geo_metadata_does_not_concentrate_on_first_known_route():
 @pytest.mark.parametrize("include_direct", [False, True])
 @pytest.mark.parametrize("hops", [1, 2, 3, 5])
 def test_configured_hop_limit_includes_direct(include_direct, hops):
-    primary, fallbacks, direct = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, direct = mps_tasks.resolve_mps_task_routes(
         task_index=7, proxy_pool=[f"http://p{i}:8080" for i in range(10)],
         proxy_start_index=3, include_direct=include_direct, max_route_hops=hops,
         proxy_geo_map={},
     )
-    routes = handler._build_guest_proxy_routes(
+    routes = handler.build_guest_proxy_routes(
         guest_proxy_url=primary, guest_fallback_proxy_urls=fallbacks,
         guest_direct_route_index=direct,
     )
@@ -54,9 +54,9 @@ def test_alternatives_stay_in_country_pool_and_replay_across_windows():
     geo = {url: "US" for url in pool[:8]} | {pool[8]: "GB"}
     kwargs = dict(job_id="job-route-selection", site_display="OnlyFans",
                   proxy_pool=pool, proxy_geo_map=geo, include_direct=True)
-    full = mps_tasks._build_mps_task_batch(target_user_ids=[100, 101, 102, 103], candidate_offset=5, **kwargs)
-    split = (mps_tasks._build_mps_task_batch(target_user_ids=[100, 101], candidate_offset=5, **kwargs)
-             + mps_tasks._build_mps_task_batch(target_user_ids=[102, 103], candidate_offset=7, **kwargs))
+    full = mps_tasks.build_mps_task_batch(target_user_ids=[100, 101, 102, 103], candidate_offset=5, **kwargs)
+    split = (mps_tasks.build_mps_task_batch(target_user_ids=[100, 101], candidate_offset=5, **kwargs)
+             + mps_tasks.build_mps_task_batch(target_user_ids=[102, 103], candidate_offset=7, **kwargs))
     assert [(task.task_id, task.payload.model_dump()) for task in full] == [
         (task.task_id, task.payload.model_dump()) for task in split
     ]
@@ -133,7 +133,7 @@ async def test_handler_substitutes_once_and_counts_distinct_misses(monkeypatch, 
         if retry_reserve and authed.proxy_url == reserve and lookups[reserve] == 1:
             raise TimeoutError()
     mark_invalid = AsyncMock()
-    monkeypatch.setattr(handler, "_resolve_guest_auth", auth)
+    monkeypatch.setattr(handler, "resolve_guest_auth", auth)
     monkeypatch.setattr(handler, "_resolve_scrape_user", lookup)
     monkeypatch.setattr(handler, "_mark_user_invalid", mark_invalid)
     monkeypatch.setattr(handler, "MPS_GUEST_LOOKUP_HEDGE_DELAY_SECONDS", 0)
@@ -174,7 +174,7 @@ async def test_handler_retries_a_429_on_another_session_of_the_same_route(monkey
             raise UserLookupError(429)
 
     mark_invalid = AsyncMock()
-    monkeypatch.setattr(handler, "_resolve_guest_auth", auth)
+    monkeypatch.setattr(handler, "resolve_guest_auth", auth)
     monkeypatch.setattr(handler, "_resolve_scrape_user", lookup)
     monkeypatch.setattr(handler, "_mark_user_invalid", mark_invalid)
     monkeypatch.setattr(handler, "MPS_GUEST_LOOKUP_HEDGE_DELAY_SECONDS", 0)

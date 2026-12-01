@@ -147,7 +147,7 @@ def test_contiguous_builder_pages_preserve_routes_through_candidate_holes(
     }
     positions = [1, 3, 4, 9, 10, 11]
     expected = [
-        mps_tasks._build_mps_task_batch(
+        mps_tasks.build_mps_task_batch(
             job_id="job-pages",
             site_display="OnlyFans",
             target_user_ids=[position + 100],
@@ -161,13 +161,13 @@ def test_contiguous_builder_pages_preserve_routes_through_candidate_holes(
         for position in positions
     ]
     groups = []
-    original = mps_tasks._group_mps_proxy_countries
+    original = mps_tasks.group_mps_proxy_countries
 
     def group_once(pool, mapping):
         groups.append(time.monotonic())
         return original(pool, mapping)
 
-    monkeypatch.setattr(mps_tasks, "_group_mps_proxy_countries", group_once)
+    monkeypatch.setattr(mps_tasks, "group_mps_proxy_countries", group_once)
     tasks, ordinals = ledger._source_page(
         None,
         plan,

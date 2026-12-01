@@ -908,7 +908,7 @@ async def test_lost_lock_cannot_publish_or_purge(store, window_runtime):
     await client.set("test-lock", "new-owner")
     from ultima_scraper_backend.job_system import materializer
 
-    with pytest.raises(materializer._MPSMaterializationLockLost):
+    with pytest.raises(materializer.MPSMaterializationLockLost):
         await mps_durable.advance(
             window_runtime, job_id, lock_key="test-lock", lock_owner="old-owner"
         )
@@ -986,7 +986,7 @@ async def test_api_submission_commits_manifest_before_runtime_admission(
 
     monkeypatch.setattr(
         mps,
-        "_resolve_analysis_scope",
+        "resolve_analysis_scope",
         AsyncMock(
             return_value=SimpleNamespace(
                 start_id=1,

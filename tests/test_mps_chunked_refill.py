@@ -86,7 +86,7 @@ async def test_consumer_reoffers_remaining_chunks_after_releasing_lease(
     await client.lpush(mps_state.PROCESSING_KEY, job_id)
     again = await materializer._materialize_mps_job(window_runtime, job_id)
     assert again is True
-    assert not await client.exists(materializer._mps_materialization_lock_key(job_id))
+    assert not await client.exists(materializer.mps_materialization_lock_key(job_id))
     await mps_state.acknowledge(client, job_id, again=again)
     assert await client.lrange(mps_state.PROCESSING_KEY, 0, -1) == []
     assert await client.lrange(mps_state.QUEUE_KEY, 0, -1) == [job_id.encode()]
@@ -161,7 +161,7 @@ async def test_final_admitted_window_keeps_chunks_while_execution_remains(
     for cursor, again in [(2, True), (4, True), (5, False)]:
         assert await materializer._materialize_mps_job(window_runtime, job_id) is again
         assert store.get(job_id)["cursor"] == cursor
-        assert not await client.exists(materializer._mps_materialization_lock_key(job_id))
+        assert not await client.exists(materializer.mps_materialization_lock_key(job_id))
         state_key = (storage.TASKS_READY_KEY if unfinished_state == "ready"
                      else storage.TASKS_INFLIGHT_KEY).format(job_id=job_id)
         assert await client.sismember(state_key, unfinished.task_id)

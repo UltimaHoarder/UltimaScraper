@@ -465,7 +465,7 @@ async def test_hybrid_retry_keeps_unprocessed_profile_parameters_and_live_task_i
     store, window_runtime, monkeypatch, live_failure
 ):
     from test_mps_spawned_tasks import prepared_parent
-    from ultima_scraper_backend.job_system.mps_tasks import _build_mps_task_batch
+    from ultima_scraper_backend.job_system.mps_tasks import build_mps_task_batch
 
     case = await prepared_parent(
         store,
@@ -491,7 +491,7 @@ async def test_hybrid_retry_keeps_unprocessed_profile_parameters_and_live_task_i
             {"pool": json.dumps(proxies), "job": case.job_id},
         )
         session.commit()
-    expected = _build_mps_task_batch(
+    expected = build_mps_task_batch(
         job_id=case.job_id,
         site_display="OnlyFans",
         target_user_ids=[5],

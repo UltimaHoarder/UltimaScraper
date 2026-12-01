@@ -55,7 +55,7 @@ def test_build_task_supports_paid_content_feed_payload() -> None:
 
 def test_paid_content_feed_does_not_auto_spawn_generic_download_task() -> None:
     from ultima_scraper_backend.job_system.auth_expansion import (
-        _should_create_download_task,
+        should_create_download_task,
     )
     from ultima_scraper_backend.job_system.job_builder import build_task
     from ultima_scraper_backend.job_system.models import TaskType
@@ -72,7 +72,7 @@ def test_paid_content_feed_does_not_auto_spawn_generic_download_task() -> None:
         paid_content_types=["Posts", "Messages"],
     )
 
-    assert _should_create_download_task(task) is False
+    assert should_create_download_task(task) is False
 
 
 def test_paid_feed_helpers_normalize_types_and_detect_items() -> None:
@@ -133,7 +133,7 @@ def test_extract_paid_status_uses_paid_scrape_and_open_signals() -> None:
 
     paid_feed_item = SimpleNamespace(price=19.99, media=[])
     assert (
-        BackendManager._extract_paid_status(
+        BackendManager.extract_paid_status(
             paid_feed_item,
             record_bought_content=True,
         )
@@ -146,22 +146,22 @@ def test_extract_paid_status_uses_paid_scrape_and_open_signals() -> None:
         canViewMedia=False,
         media=[],
     )
-    assert BackendManager._extract_paid_status(opened_post) is True
+    assert BackendManager.extract_paid_status(opened_post) is True
 
     opened_message = SimpleNamespace(
         price=11.0,
         media=[SimpleNamespace(canView=True), SimpleNamespace(canView=True)],
     )
-    assert BackendManager._extract_paid_status(opened_message) is True
+    assert BackendManager.extract_paid_status(opened_message) is True
 
     locked_message = SimpleNamespace(
         price=11.0,
         media=[SimpleNamespace(canView=False), SimpleNamespace(canView=False)],
     )
-    assert BackendManager._extract_paid_status(locked_message) is False
+    assert BackendManager.extract_paid_status(locked_message) is False
 
     free_post = SimpleNamespace(price=0.0, isOpened=True, media=[])
-    assert BackendManager._extract_paid_status(free_post) is False
+    assert BackendManager.extract_paid_status(free_post) is False
 
 
 def test_merge_paid_status_keeps_true_sticky() -> None:

@@ -478,10 +478,10 @@ def test_persisted_windows_apply_live_with_one_planner_connection(
     from ultima_scraper_backend import config_settings_sync
     from ultima_scraper_backend.job_system import resources
 
-    persisted = resources._persisted_job_execution_setting
+    persisted = resources.persisted_job_execution_setting
     monkeypatch.setattr(
         resources,
-        "_persisted_job_execution_setting",
+        "persisted_job_execution_setting",
         lambda name, **kwargs: (
             128 if name == "ledger_planner_batch" else persisted(name, **kwargs)
         ),
@@ -795,7 +795,7 @@ def test_mps_geo_refresh_uses_planner_connection_with_one_connection_pool(
                     select(ExecutionWorkModel).order_by(ExecutionWorkModel.candidate)
                 )
             ]
-        expected = mps_tasks._build_mps_task_batch(
+        expected = mps_tasks.build_mps_task_batch(
             job_id=job.job_id,
             site_display="OnlyFans",
             target_user_ids=[1, 2, 3, 4],
@@ -1164,8 +1164,8 @@ def pool():
         user_manager=None,
         config=None,
         database_writes=None,
-        _refresh_storage_config_before_task=AsyncMock(),
-        _ensure_auth_loaded_for_task=AsyncMock(),
+        refresh_storage_config_before_task=AsyncMock(),
+        ensure_auth_loaded_for_task=AsyncMock(),
     )
 
 
@@ -1271,7 +1271,7 @@ async def test_worker_retries_transient_renewal_without_reviving_expired_claim(l
             stopped.set()
 
     monkeypatch.setattr(ledger, 'renew', renew)
-    monkeypatch.setattr(ledger_runtime._ServiceRetry, 'failed', backoff)
+    monkeypatch.setattr(ledger_runtime.ServiceRetry, 'failed', backoff)
     monkeypatch.setitem(TaskRegistry._handlers, TaskType.API_COMMAND, handler)
     submit(ledger, [task(kind=TaskType.API_COMMAND)])
     ledger.tick()
@@ -1313,7 +1313,7 @@ async def test_an_outage_on_the_last_try_saves_its_result_and_does_not_use_the_t
         return original_finish(requests)
 
     monkeypatch.setattr(ledger, "finish_batch", finish_batch)
-    monkeypatch.setattr(ledger_runtime._ServiceRetry, "failed", backoff)
+    monkeypatch.setattr(ledger_runtime.ServiceRetry, "failed", backoff)
     monkeypatch.setitem(TaskRegistry._handlers, TaskType.API_COMMAND, handler)
     item = task(kind=TaskType.API_COMMAND)
     item.max_attempts = 1
@@ -1646,7 +1646,7 @@ async def test_sql_api_pages_and_controls_do_not_require_redis_runtime(
     ledger.tick()
     finish(ledger, claim(ledger))
     headers = jobs._fetch_durable_headers_sync(["job-test"])
-    assert jobs._durable_task_stats(headers["job-test"]).completed == 1
+    assert jobs.durable_task_stats(headers["job-test"]).completed == 1
     page = await jobs.get_job_tasks(
         "job-test", backend=SimpleNamespace(redis=None), limit=10
     )
@@ -1827,10 +1827,10 @@ def test_background_deletion_finishes_jobs_in_request_order(ledger, monkeypatch)
 
     # Progress checkpoints must not rotate the queue.
     assert next_job() == "job-first"
-    ledger._save_deletion_progress("job-first", {"rows": 512, "completed_stages": 1})
+    ledger.save_deletion_progress("job-first", {"rows": 512, "completed_stages": 1})
     assert next_job() == "job-first"
     # A blocked job yields until its retry delay passes.
-    ledger._save_deletion_progress("job-first", {"rows": 512, "error": "Waiting for writer lock"})
+    ledger.save_deletion_progress("job-first", {"rows": 512, "error": "Waiting for writer lock"})
     assert next_job() == "job-second"
     monkeypatch.setattr(job_deletion, "BLOCKED_RETRY_SECONDS", -60)
     assert next_job() == "job-first"

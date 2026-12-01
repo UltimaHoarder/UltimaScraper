@@ -290,13 +290,13 @@ async def test_only_final_mps_profile_stage_releases_fetch_capacity(
     )[0]
     running = asyncio.create_task(ledger_runtime.execute(worker, ledger, owned))
     await asyncio.wait_for(entered.wait(), 2)
-    assert bool(worker._ledger_persisting_tasks) is (not paid)
+    assert bool(worker.ledger_persisting_tasks) is (not paid)
     assert worker._ledger_stage_changed.is_set() is (not paid)
     assert ledger.stats("job-test")["completed"] == 0
     release.set()
     await running
-    await worker._ledger_lifecycle_batcher.close()
-    assert not worker._ledger_persisting_tasks
+    await worker.ledger_lifecycle_batcher.close()
+    assert not worker.ledger_persisting_tasks
 
 
 @pytest.mark.parametrize("kind", ["checkpoint", "finish"])
@@ -499,10 +499,10 @@ async def test_cancellation_after_enqueue_waits_for_owned_commit(ledger, monkeyp
 
 
 def test_fetch_capacity_recycles_only_within_persistence_bound():
-    pool = SimpleNamespace(_ledger_persisting_tasks=set(range(6)))
+    pool = SimpleNamespace(ledger_persisting_tasks=set(range(6)))
     assert worker_claim_capacity(pool, 10, 10, 4) == (4, 14)
     assert worker_claim_capacity(pool, 14, 10, 4) == (0, 14)
-    pool._ledger_persisting_tasks.clear()
+    pool.ledger_persisting_tasks.clear()
     assert worker_claim_capacity(pool, 10, 10, 4) == (0, 14)
 
 

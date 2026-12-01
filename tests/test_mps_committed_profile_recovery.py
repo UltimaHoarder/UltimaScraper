@@ -264,8 +264,8 @@ async def test_retry_preserves_checkpoint_and_skips_handler(ledger, monkeypatch,
     await execute(worker, ledger, replacement)
     assert ledger.task("job-test", "task-a")["result"]["output"] == expected.output
     assert [a["state"] for a in ledger.attempts("job-test")] == ["failed", "completed"]
-    worker._ensure_auth_loaded_for_task.assert_not_awaited()
-    worker._refresh_storage_config_before_task.assert_not_awaited()
+    worker.ensure_auth_loaded_for_task.assert_not_awaited()
+    worker.refresh_storage_config_before_task.assert_not_awaited()
     assert effects(ledger)["mutations"] == effects(ledger)["receipts"] == 1
 
 
@@ -432,12 +432,12 @@ async def test_canonical_profile_releases_fetch_slot_during_pending_write(
     running = asyncio.create_task(execute(worker, ledger, claim(ledger)))
     try:
         await asyncio.wait_for(native.accepted.wait(), 2)
-        assert ("job-test", "task-a") in worker._ledger_persisting_tasks
+        assert ("job-test", "task-a") in worker.ledger_persisting_tasks
         assert worker_claim_capacity(worker, 1, 1, 1) == (1, 2)
     finally:
         acknowledged.set()
         await asyncio.wait_for(running, 2)
-    assert not worker._ledger_persisting_tasks
+    assert not worker.ledger_persisting_tasks
     assert ledger.task("job-test", "task-a")["state"] == "completed"
 
 

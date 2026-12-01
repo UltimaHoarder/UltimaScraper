@@ -33,8 +33,8 @@ async def test_refresh_profile_sends_the_archive_id_and_the_site_id(monkeypatch)
     async def no_socials(user):
         return []
 
-    monkeypatch.setattr(users_routes, "_lookup_site_user", lookup)
-    monkeypatch.setattr(user_sync, "_fetch_socials", no_socials)
+    monkeypatch.setattr(users_routes, "lookup_site_user", lookup)
+    monkeypatch.setattr(user_sync, "fetch_socials", no_socials)
 
     payload = await api_command._refresh_profile(
         None, SimpleNamespace(site="darkfans"), {"user_id": ARCHIVE_ID}

@@ -323,7 +323,7 @@ async def test_task_replacement_rotates_identity_and_metadata_edit_keeps_it(
     storage, job = await seed(redis_manager)
     manager = JobManager(storage.redis)
     monkeypatch.setattr(
-        manager, "_resolve_backend_assignment", AsyncMock(return_value=None)
+        manager, "resolve_backend_assignment", AsyncMock(return_value=None)
     )
     updated = await manager.update_job_by_id(
         job.job_id, tasks=[inputs.task(99)], route_immediate_job=False
@@ -443,7 +443,7 @@ async def test_actual_edit_transaction_locks_header_and_persists_identity(
 ):
     storage, job = await seed(redis_manager)
     monkeypatch.setattr(
-        JobManager, "_resolve_backend_assignment", AsyncMock(return_value=None)
+        JobManager, "resolve_backend_assignment", AsyncMock(return_value=None)
     )
     monkeypatch.setattr(
         jobs, "_build_task_from_payload", AsyncMock(return_value=inputs.task(99))

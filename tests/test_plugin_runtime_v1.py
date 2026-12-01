@@ -436,7 +436,7 @@ class TestDeclarativeRuntimePlatform:
                 return FakeAccount()
 
             @staticmethod
-            def _build_auth_payload(account: FakeAccount, site: str) -> dict[str, Any]:
+            def build_auth_payload(account: FakeAccount, site: str) -> dict[str, Any]:
                 assert site == "onlyfans"
                 return {
                     "id": account.user_id,
@@ -1024,7 +1024,7 @@ class TestDeclarativeRuntimePlatform:
         imported_auth_calls: list[dict[str, Any]] = []
 
         class FakeBackendManager:
-            async def _store_account(
+            async def store_account(
                 self,
                 site: str,
                 username: str | None,

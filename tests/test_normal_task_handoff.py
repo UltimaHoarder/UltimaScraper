@@ -64,7 +64,7 @@ async def test_next_normal_window_routes_to_the_assigned_backend(
     assert await router.claim_ready_task(backend_id, timeout=1) == (
         job.job_id, child.task_id
     )
-    assert await manager._resolve_backend_assignment(job.job_id) == backend_id
+    assert await manager.resolve_backend_assignment(job.job_id) == backend_id
     assert not await client.lrange(router.UNCLAIMED_JOBS_KEY, 0, -1)
     stats = await storage.get_job_task_stats(job.job_id)
     assert stats["total"] == 2 and stats["completed"] == 1

@@ -213,7 +213,7 @@ async def test_refresh_falls_back_to_username_when_numeric_id_was_replaced(
         return True
 
     retired: list[int] = []
-    monkeypatch.setattr(users_route, "_lookup_site_user", fake_lookup)
+    monkeypatch.setattr(users_route, "lookup_site_user", fake_lookup)
     monkeypatch.setattr(users_route, "_schedule_user_sync", fake_schedule_user_sync)
     monkeypatch.setattr(
         users_route,
@@ -517,9 +517,9 @@ async def test_profile_background_refresh_is_deduplicated(monkeypatch) -> None:
     monkeypatch.setattr(users_route, "_refresh_stale_existing_user", fake_refresh)
 
     try:
-        assert users_route._ensure_profile_refresh_started("onlyfans", 123, object())
+        assert users_route.ensure_profile_refresh_started("onlyfans", 123, object())
         await started.wait()
-        assert users_route._ensure_profile_refresh_started("onlyfans", 123, object())
+        assert users_route.ensure_profile_refresh_started("onlyfans", 123, object())
         assert users_route._profile_refresh_in_progress("onlyfans", 123)
         assert calls == 1
 
@@ -552,12 +552,12 @@ async def test_failed_profile_background_refresh_waits_for_operator_retry(
     monkeypatch.setattr(users_route, "_refresh_stale_existing_user", fake_refresh)
 
     try:
-        assert users_route._ensure_profile_refresh_started("onlyfans", 123, object())
+        assert users_route.ensure_profile_refresh_started("onlyfans", 123, object())
         task = users_route._profile_refresh_tasks[("onlyfans", 123)]
         await task
         await asyncio.sleep(0)
 
-        assert not users_route._ensure_profile_refresh_started(
+        assert not users_route.ensure_profile_refresh_started(
             "onlyfans", 123, object()
         )
         assert calls == 1
@@ -566,7 +566,7 @@ async def test_failed_profile_background_refresh_waits_for_operator_retry(
             == "The latest upstream profile refresh could not be completed."
         )
 
-        assert users_route._ensure_profile_refresh_started(
+        assert users_route.ensure_profile_refresh_started(
             "onlyfans", 123, object(), force=True
         )
         retry_task = users_route._profile_refresh_tasks[("onlyfans", 123)]
@@ -599,11 +599,11 @@ async def test_forced_profile_refresh_joins_an_inflight_job(monkeypatch) -> None
     monkeypatch.setattr(users_route, "_refresh_stale_existing_user", fake_refresh)
 
     try:
-        assert users_route._ensure_profile_refresh_started("onlyfans", 123, object())
+        assert users_route.ensure_profile_refresh_started("onlyfans", 123, object())
         await started.wait()
         stalled_task = users_route._profile_refresh_tasks[("onlyfans", 123)]
 
-        assert users_route._ensure_profile_refresh_started(
+        assert users_route.ensure_profile_refresh_started(
             "onlyfans", 123, object(), force=True
         )
         replacement_task = users_route._profile_refresh_tasks[("onlyfans", 123)]
@@ -636,7 +636,7 @@ async def test_profile_refresh_timeout_is_reported(monkeypatch) -> None:
     monkeypatch.setattr(users_route, "_refresh_stale_existing_user", fake_refresh)
 
     try:
-        assert users_route._ensure_profile_refresh_started("onlyfans", 123, object())
+        assert users_route.ensure_profile_refresh_started("onlyfans", 123, object())
         task = users_route._profile_refresh_tasks[("onlyfans", 123)]
         assert await task is False
         await asyncio.sleep(0)
@@ -753,7 +753,7 @@ async def test_stale_profile_returns_saved_snapshot_without_waiting_for_api(
         return None
 
     monkeypatch.setattr(users_route, "MultiSiteDatabaseManager", MultiDB)
-    monkeypatch.setattr(users_route, "_ensure_profile_refresh_started", fake_start_refresh)
+    monkeypatch.setattr(users_route, "ensure_profile_refresh_started", fake_start_refresh)
     monkeypatch.setattr(users_route, "_profile_refresh_in_progress", lambda site, user_id: True)
     monkeypatch.setattr(users_route, "_get_guest_api", fail_if_api_called)
     monkeypatch.setattr(
@@ -811,7 +811,7 @@ async def test_manual_profile_refresh_forces_a_background_retry(monkeypatch) -> 
         return True
 
     monkeypatch.setattr(users_route, "MultiSiteDatabaseManager", MultiDB)
-    monkeypatch.setattr(users_route, "_ensure_profile_refresh_started", fake_start)
+    monkeypatch.setattr(users_route, "ensure_profile_refresh_started", fake_start)
 
     response = await users_route.refresh_user_profile(123, site="onlyfans")
 
@@ -997,7 +997,7 @@ async def test_profile_lookup_uses_configured_proxy_after_direct_miss(
         fail_if_authenticated_account_is_loaded,
     )
 
-    result = await users_route._lookup_site_user("onlyfans", 123)
+    result = await users_route.lookup_site_user("onlyfans", 123)
 
     assert result.user is resolved_user
     assert result.conclusive_missing is False
@@ -1029,7 +1029,7 @@ async def test_profile_lookup_is_not_conclusive_when_a_proxy_route_fails(
         users_route, "_get_guest_api", fake_get_guest_api
     )
 
-    result = await users_route._lookup_site_user("onlyfans", "hidden_regionally")
+    result = await users_route.lookup_site_user("onlyfans", "hidden_regionally")
 
     assert result.user is None
     assert result.conclusive_missing is False
@@ -1202,7 +1202,7 @@ async def test_automatic_profile_refresh_submits_one_complete_worker_command(mon
         success=True, message="Completed", payload=payload
     ))
     monkeypatch.setattr(users_route, "get_backend_manager", lambda: SimpleNamespace(
-        _submit_worker_api_command=submit
+        submit_worker_api_command=submit
     ))
     local_refresh = AsyncMock(return_value=True)
     monkeypatch.setattr(users_route, "_refresh_stale_existing_user", local_refresh)
@@ -1289,7 +1289,7 @@ async def test_worker_profile_refresh_keeps_lookup_inside_worker(monkeypatch):
     lookup = AsyncMock(return_value=users_route.SiteUserLookupResult(
         user=user, conclusive_missing=False, attempted_routes=1, completed_routes=1
     ))
-    monkeypatch.setattr(users_route, "_lookup_site_user", lookup)
+    monkeypatch.setattr(users_route, "lookup_site_user", lookup)
     result = await api_command._refresh_profile(
         None, SimpleNamespace(site="onlyfans"), {"user_id": 123, "username": "creator"}
     )
@@ -1311,7 +1311,7 @@ async def test_refresh_persists_worker_snapshot_without_more_api_jobs(monkeypatc
         return call(*args, **kwargs)
     monkeypatch.setattr(users_route, "run_database_call", inline)
     lookup = AsyncMock(side_effect=AssertionError("No extra API jobs"))
-    monkeypatch.setattr(users_route, "_lookup_site_user", lookup)
+    monkeypatch.setattr(users_route, "lookup_site_user", lookup)
     sync = AsyncMock(return_value=True)
     monkeypatch.setattr(users_route, "_sync_site_resolved_profile_user", sync)
     snapshots = {"123": {
@@ -1343,7 +1343,7 @@ async def test_worker_profile_lookup_outlives_legacy_refresh_timeout(monkeypatch
             user=SimpleNamespace(id=123, username="creator"),
             conclusive_missing=False, attempted_routes=1, completed_routes=1,
         )
-    monkeypatch.setattr(users_route, "_lookup_site_user", lookup)
+    monkeypatch.setattr(users_route, "lookup_site_user", lookup)
     result = await api_command._refresh_profile(
         None, SimpleNamespace(site="onlyfans"), {"user_id": 123}
     )
@@ -1369,10 +1369,10 @@ async def test_unknown_username_lookup_uses_one_worker_job(monkeypatch):
             "attempted_routes": 2, "completed_routes": 1}
     }}))
     monkeypatch.setattr(users, "get_backend_manager", lambda: SimpleNamespace(
-        _submit_worker_api_command=submit
+        submit_worker_api_command=submit
     ))
     monkeypatch.setattr(users, "_configured_profile_proxy_urls", lambda: ())
-    result = await users._lookup_site_user("onlyfans", "onlyfans")
+    result = await users.lookup_site_user("onlyfans", "onlyfans")
     assert result.user.username == "onlyfans"
     submit.assert_awaited_once_with(
         "onlyfans", "refresh_profile", {"identifier": "onlyfans"}, None,

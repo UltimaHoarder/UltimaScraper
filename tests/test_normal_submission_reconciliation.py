@@ -113,7 +113,7 @@ async def test_nonordinary_activation_keeps_its_publication_conflict(
 
     plan = windows.fixtures.prepare_runtime_plan(store, 1)
     storage = JobStorage(window_runtime.redis)
-    async with mps_durable._schedule_edit_lock(storage, plan["job_id"]):
+    async with mps_durable.schedule_edit_lock(storage, plan["job_id"]):
         with pytest.raises(RuntimeError, match="is materializing"):
             await JobManager(window_runtime.redis).activate_job(
                 Job.from_dict(plan["job_config"]), distributed_mode=True

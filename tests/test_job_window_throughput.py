@@ -94,7 +94,7 @@ async def test_refill_does_not_requeue_a_task_already_claimed_by_a_worker(
     store, window_runtime, monkeypatch, producer
 ):
     monkeypatch.setattr(JobManager, "activate_materialized_job", fixtures.ordinary.activate_materialized_job)
-    monkeypatch.setattr(JobManager, "_resolve_backend_assignment", AsyncMock(return_value=window_runtime.instance_id))
+    monkeypatch.setattr(JobManager, "resolve_backend_assignment", AsyncMock(return_value=window_runtime.instance_id))
     job_id = await fixtures.create_job(store, window_runtime, producer, 5)
     storage = JobStorage(window_runtime.redis)
     router = BackendRouter(window_runtime.redis)

@@ -343,12 +343,12 @@ async def test_execute_order_retries_existing_failed_items(
     )
     monkeypatch.setattr(
         orders_module,
-        "_execute_subscription",
+        "execute_subscription",
         AsyncMock(return_value=(True, None, 23.0)),
     )
     monkeypatch.setattr(
         orders_module,
-        "_refresh_spender_balance_after_purchase",
+        "refresh_spender_balance_after_purchase",
         AsyncMock(),
     )
     monkeypatch.setattr(
@@ -445,12 +445,12 @@ async def test_execute_order_refreshes_spender_balance_after_success(
     )
     monkeypatch.setattr(
         orders_module,
-        "_execute_subscription",
+        "execute_subscription",
         AsyncMock(return_value=(True, None, 15.0)),
     )
     monkeypatch.setattr(
         orders_module,
-        "_refresh_spender_balance_after_purchase",
+        "refresh_spender_balance_after_purchase",
         refresh_balance,
     )
     monkeypatch.setattr(
@@ -579,8 +579,8 @@ async def test_execute_order_keeps_no_transaction_open_while_it_buys(
     monkeypatch.setattr(orders_module, "_get_stored_user_balances", lambda site_name, auth_ids: {999: 100.0})
     monkeypatch.setattr(orders_module, "_get_cached_authed_session", AsyncMock(return_value=SimpleNamespace(id=999)))
     monkeypatch.setattr(orders_module, "_knapsack_optimize", lambda paid_items, spender_balances: {999: list(paid_items)})
-    monkeypatch.setattr(orders_module, "_execute_subscription", buy)
-    monkeypatch.setattr(orders_module, "_refresh_spender_balance_after_purchase", AsyncMock())
+    monkeypatch.setattr(orders_module, "execute_subscription", buy)
+    monkeypatch.setattr(orders_module, "refresh_spender_balance_after_purchase", AsyncMock())
     monkeypatch.setattr(orders_module, "_upsert_subscription_after_purchase", AsyncMock())
     monkeypatch.setattr(orders_module, "_add_to_watch_list", lambda site_name, user_id: None)
     monkeypatch.setattr(orders_module, "spawn_background_task", spawned.append)
@@ -638,8 +638,8 @@ async def test_execute_ordered_performer_keeps_no_transaction_open_while_it_buys
     monkeypatch.setattr(
         orders_module, "_select_spender", AsyncMock(return_value=(SimpleNamespace(id=999), 999, 100.0))
     )
-    monkeypatch.setattr(orders_module, "_execute_subscription", buy)
-    monkeypatch.setattr(orders_module, "_refresh_spender_balance_after_purchase", after_purchase)
+    monkeypatch.setattr(orders_module, "execute_subscription", buy)
+    monkeypatch.setattr(orders_module, "refresh_spender_balance_after_purchase", after_purchase)
     monkeypatch.setattr(orders_module, "_upsert_subscription_after_purchase", after_purchase)
     monkeypatch.setattr(orders_module, "_add_to_watch_list", lambda site_name, user_id: None)
     monkeypatch.setattr(orders_module, "_create_scrape_download_job", AsyncMock())

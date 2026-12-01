@@ -256,7 +256,7 @@ async def test_delete_cannot_remove_definition_edited_before_sql_lock(
         store, route_runtime, archived=False
     )
     entered, release = asyncio.Event(), asyncio.Event()
-    edit_lock = mps_durable._schedule_edit_lock
+    edit_lock = mps_durable.schedule_edit_lock
 
     @asynccontextmanager
     async def pause_before_lock(*args, **kwargs):
@@ -266,7 +266,7 @@ async def test_delete_cannot_remove_definition_edited_before_sql_lock(
         async with edit_lock(*args, **kwargs) as lease:
             yield lease
 
-    monkeypatch.setattr(mps_durable, "_schedule_edit_lock", pause_before_lock)
+    monkeypatch.setattr(mps_durable, "schedule_edit_lock", pause_before_lock)
     deletion = asyncio.create_task(
         jobs.delete_job(plan["job_id"], backend=route_runtime)
     )

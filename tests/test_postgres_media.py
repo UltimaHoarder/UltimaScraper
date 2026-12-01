@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, create_engine, select
 from ultima_scraper_backend.content_persistence import (
-    _resolve_usapi_media_duration,
-    _resolve_usapi_media_size,
+    resolve_usapi_media_duration,
+    resolve_usapi_media_size,
 )
 from ultima_scraper_backend.manager import BackendManager
 from ultima_scraper_db_archive import (
@@ -219,24 +219,24 @@ def test_package_imports_use_postgres_model():
 
 
 def test_resolve_usapi_media_size_prefers_positive_values() -> None:
-    assert _resolve_usapi_media_size(DummySizedMedia(2048, 4096)) == 2048
-    assert _resolve_usapi_media_size(DummySizedMedia(0, 4096)) == 4096
+    assert resolve_usapi_media_size(DummySizedMedia(2048, 4096)) == 2048
+    assert resolve_usapi_media_size(DummySizedMedia(0, 4096)) == 4096
     assert (
-        _resolve_usapi_media_size({"size": None, "files": {"full": {"size": 512}}})
+        resolve_usapi_media_size({"size": None, "files": {"full": {"size": 512}}})
         == 512
     )
 
 
 def test_resolve_usapi_media_size_ignores_zero_and_null() -> None:
-    assert _resolve_usapi_media_size(DummySizedMedia(0, None)) is None
+    assert resolve_usapi_media_size(DummySizedMedia(0, None)) is None
     assert (
-        _resolve_usapi_media_size({"size": 0, "files": {"full": {"size": 0}}}) is None
+        resolve_usapi_media_size({"size": 0, "files": {"full": {"size": 0}}}) is None
     )
 
 
 def test_resolve_usapi_media_duration_accepts_objects_and_mappings() -> None:
-    assert _resolve_usapi_media_duration(DummyMedia(1)) == 42.75
-    assert _resolve_usapi_media_duration({"duration": "125.5"}) == 125.5
+    assert resolve_usapi_media_duration(DummyMedia(1)) == 42.75
+    assert resolve_usapi_media_duration({"duration": "125.5"}) == 125.5
 
 
 def test_save_media_for_content_persists_and_backfills_duration() -> None:
@@ -283,4 +283,4 @@ def test_new_media_insert_saves_media() -> None:
 
 @pytest.mark.parametrize("duration", [None, 0, -1, "invalid", float("inf")])
 def test_resolve_usapi_media_duration_ignores_invalid_values(duration: object) -> None:
-    assert _resolve_usapi_media_duration({"duration": duration}) is None
+    assert resolve_usapi_media_duration({"duration": duration}) is None

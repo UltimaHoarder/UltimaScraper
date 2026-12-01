@@ -292,7 +292,7 @@ async def test_staging_write_failure_closes_source_and_file(monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr(task_inputs.tempfile, "TemporaryFile", temporary)
-    monkeypatch.setattr(task_inputs, "_file_call", failed_write)
+    monkeypatch.setattr(task_inputs, "file_call", failed_write)
     with pytest.raises(OSError, match="storage full"):
         async with task_inputs.stage_task_inputs(
             source(), job_id="fixture", input_max_bytes=32768

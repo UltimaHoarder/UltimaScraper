@@ -44,7 +44,7 @@ def test_smooth_weighted_round_robin_three_way_interleaving() -> None:
 def test_resolve_mps_task_routes_deduplicates_fallbacks() -> None:
     # In an expanded pool, P1 appears twice consecutively or near each other
     expanded_pool = ["http://p1:8080", "http://p1:8080", "http://p2:8080", "http://p3:8080"]
-    primary, fallbacks, direct_idx = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, direct_idx = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=expanded_pool,
         proxy_start_index=0,
@@ -63,7 +63,7 @@ def test_resolve_mps_task_routes_direct_cycle_distribution() -> None:
     # With 3-hop maximum (2 proxies + 1 direct), cycle_len = 2 + 1 = 3
     # Direct route rotates through indices 0..2
     direct_indices = [
-        mps_tasks._resolve_mps_task_routes(
+        mps_tasks.resolve_mps_task_routes(
             task_index=t_idx,
             proxy_pool=pool,
             proxy_start_index=0,
@@ -229,7 +229,7 @@ async def test_worker_run_empty_claim_non_blocking_when_under_concurrency_limit(
         nonlocal loop_iterations
         loop_iterations += 1
         if loop_iterations >= 3:
-            worker._shutdown_event.set()
+            worker.shutdown_event.set()
 
     worker.backend_router.claim_ready_task = AsyncMock(side_effect=fake_claim)
 

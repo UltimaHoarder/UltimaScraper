@@ -189,12 +189,12 @@ async def test_global_storage_endpoint_saves_the_canonical_revision(
     monkeypatch.setattr(settings_routes, "publish_ws_event", AsyncMock())
     monkeypatch.setattr(
         settings_routes,
-        "_publish_settings_updated_event",
+        "publish_settings_updated_event",
         AsyncMock(),
     )
     monkeypatch.setattr(
         settings_routes,
-        "_config_to_response",
+        "config_to_response",
         MagicMock(return_value=response),
     )
 

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi import BackgroundTasks
 
 import canonical_favourites_stub
 
@@ -120,6 +121,7 @@ async def test_subscriptions_single_site_uses_ranked_sql(monkeypatch) -> None:
     monkeypatch.setattr(subscriptions, "MultiSiteDatabaseManager", FakeMultiDB)
 
     response = subscriptions.list_subscriptions(
+        BackgroundTasks(),
         site="onlyfans",
         search="creator",
         active_only=False,
@@ -220,6 +222,7 @@ async def test_users_list_batches_related_page_lookups(monkeypatch) -> None:
     monkeypatch.setattr(orders, "create_orders_session", lambda: _FakeOrdersSession())
 
     response = await users.list_users(
+        BackgroundTasks(),
         site="onlyfans",
         search=None,
         search_description=None,
@@ -316,6 +319,7 @@ async def test_users_list_applies_gender_filter_with_unset(monkeypatch) -> None:
     monkeypatch.setattr(orders, "create_orders_session", lambda: _FakeOrdersSession())
 
     response = await users.list_users(
+        BackgroundTasks(),
         site="onlyfans",
         search=None,
         search_description=None,
@@ -903,7 +907,7 @@ async def test_chats_avatar_batch_not_n_plus_1(monkeypatch) -> None:
 
 
 async def test_jobs_mark_failed_batch_loads(monkeypatch) -> None:
-    """_mark_central_jobs_failed_sync should batch-load jobs with IN, not per-id."""
+    """mark_central_jobs_failed_sync should batch-load jobs with IN, not per-id."""
     from ultima_scraper_backend.api.routes import jobs as jobs_mod
 
     captured_sql: list[str] = []
@@ -939,7 +943,7 @@ async def test_jobs_mark_failed_batch_loads(monkeypatch) -> None:
 
     monkeypatch.setattr(global_db_mod, "global_session", FakeGlobalSession)
 
-    jobs_mod._mark_central_jobs_failed_sync(["job-1", "job-2"])
+    jobs_mod.mark_central_jobs_failed_sync(["job-1", "job-2"])
 
     # Should use a single IN query, not session.get() per job
     assert any(
@@ -1039,6 +1043,7 @@ async def test_users_list_description_search_scoped_and_trigram_conditions(
     monkeypatch.setattr(orders, "create_orders_session", lambda: _FakeOrdersSession())
 
     response = await users.list_users(
+        BackgroundTasks(),
         site="onlyfans",
         search=None,
         search_description="size 13",

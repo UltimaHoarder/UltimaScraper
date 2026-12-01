@@ -174,7 +174,7 @@ async def test_fast_plan_reads_invalid_inventory_when_cache_is_cold(monkeypatch)
     from unittest.mock import AsyncMock
     scope = mps._AnalysisScope(site_display="OnlyFans", site_key="onlyfans", db_manager=object(),
         database_min_id=1, database_max_id=100, start_id=1, end_id=100)
-    monkeypatch.setattr(mps, "_resolve_analysis_scope", AsyncMock(return_value=scope))
+    monkeypatch.setattr(mps, "resolve_analysis_scope", AsyncMock(return_value=scope))
     monkeypatch.setattr(mps, "_INVALID_COUNT_CACHE", {})
     monkeypatch.setattr(mps, "_query_recent_plan_preview", AsyncMock(return_value={
         "summary": {"missing_count": 80, "candidate_count": 80}, "ranges": [(1, 80)]}))
@@ -197,7 +197,7 @@ async def test_fast_plan_bypassed_when_candidate_count_not_exact(monkeypatch):
     from unittest.mock import AsyncMock
     scope = mps._AnalysisScope(site_display="OnlyFans", site_key="onlyfans", db_manager=object(),
         database_min_id=1, database_max_id=100, start_id=1, end_id=100)
-    monkeypatch.setattr(mps, "_resolve_analysis_scope", AsyncMock(return_value=scope))
+    monkeypatch.setattr(mps, "resolve_analysis_scope", AsyncMock(return_value=scope))
     monkeypatch.setattr(mps, "_query_recent_plan_preview", AsyncMock(return_value={
         "summary": {"missing_count": 20, "candidate_count": 20, "candidate_count_exact": False},
         "ranges": [(1, 20)],

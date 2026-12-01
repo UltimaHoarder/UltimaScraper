@@ -136,11 +136,11 @@ def test_configured_connections_come_from_the_deployment(monkeypatch: pytest.Mon
     monkeypatch.setenv("REDIS_PORT", "6380")
     monkeypatch.setenv("REDIS_PASSWORD", "redis-secret")
 
-    database = setup._configured_database_request()
+    database = setup.configured_database_request()
     assert database is not None
     assert (database.host, database.port, database.name) == ("postgres", 5433, "ultima_archive")
     assert (database.username, database.password) == ("usr", "p@ss")
-    redis = setup._configured_redis_request()
+    redis = setup.configured_redis_request()
     assert redis is not None and redis.password == "redis-secret"
     assert setup._configured_redis_target() == "redis:6380"
 

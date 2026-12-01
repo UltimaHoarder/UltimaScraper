@@ -1750,7 +1750,7 @@ def test_preferred_staging_tier_overflows_by_reservation_and_refills_on_release(
     manager = DownloadManager(config=config)
     monkeypatch.setattr(
         download_manager_module,
-        "_staging_free_bytes",
+        "staging_free_bytes",
         lambda path: 1000 if path == ram_path else 5000,
     )
 
@@ -1774,9 +1774,9 @@ def test_tmpfs_staging_space_is_capped_by_available_memory(monkeypatch) -> None:
     monkeypatch.setattr(download_manager_module, "_memory_available_bytes", lambda: 5000)
 
     monkeypatch.setattr(download_manager_module, "_is_tmpfs", lambda path: True)
-    assert download_manager_module._staging_free_bytes(Path("/dev/shm")) == 5000
+    assert download_manager_module.staging_free_bytes(Path("/dev/shm")) == 5000
     monkeypatch.setattr(download_manager_module, "_is_tmpfs", lambda path: False)
-    assert download_manager_module._staging_free_bytes(Path("/mnt/nvme")) == 10**12
+    assert download_manager_module.staging_free_bytes(Path("/mnt/nvme")) == 10**12
 
 
 def _build_staged_drm_item(tmp_path: Path, media_id: int, only_drm: object) -> DownloadItem:

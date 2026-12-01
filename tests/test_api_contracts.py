@@ -180,7 +180,7 @@ async def test_system_bootstrap_contract(monkeypatch: pytest.MonkeyPatch) -> Non
             }
 
     monkeypatch.setattr(system_module, "SettingsService", _DummySettingsService)
-    monkeypatch.setattr(system_module, "_get_runtime_version", lambda: "9.9.9")
+    monkeypatch.setattr(system_module, "get_runtime_version", lambda: "9.9.9")
     monkeypatch.setattr(system_module.socket, "gethostname", lambda: "contract-host")
 
     response = system_module.get_system_bootstrap(backend, config)
@@ -256,7 +256,7 @@ def test_task_detail_exposes_canonical_worker_owner() -> None:
         worker_id="worker-owner-contract",
     )
 
-    detail = jobs_module._task_to_detail(task)
+    detail = jobs_module.task_to_detail(task)
 
     assert detail.worker_id == "worker-owner-contract"
 
@@ -274,7 +274,7 @@ async def test_job_task_stream_contract(
     monkeypatch.setattr(jobs_module, "JobStorage", _FakeStorage)
     monkeypatch.setattr(
         jobs_module,
-        "_task_to_detail",
+        "task_to_detail",
         lambda _task: jobs_module.TaskDetail(
             task_id="task-1",
             task_type="scrape_user",
@@ -1234,7 +1234,7 @@ def test_restore_central_ghost_jobs_clears_stale_failure(
     session = _RepairSession()
     monkeypatch.setattr(gdb, "global_session", lambda: session)
 
-    jobs_module._restore_central_ghost_jobs_sync(
+    jobs_module.restore_central_ghost_jobs_sync(
         {"job-recovered-central": "running"}
     )
 

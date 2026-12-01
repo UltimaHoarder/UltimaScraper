@@ -1235,7 +1235,7 @@ class TestWorkerPoolRuntime:
         class FakeWorker:
             def __init__(self, *args: object, **kwargs: object) -> None:
                 self.running = True
-                self._shutdown_event = FakeShutdownEvent()
+                self.shutdown_event = FakeShutdownEvent()
 
             async def initialize(self) -> bool:
                 handlers[signal.SIGTERM](signal.SIGTERM, None)
@@ -1440,7 +1440,7 @@ class TestWorkerPoolRuntime:
             payload={},
         )
 
-        await worker._ensure_auth_loaded_for_task(task, "onlyfans")
+        await worker.ensure_auth_loaded_for_task(task, "onlyfans")
 
         assert captured["engine"] == "engine-sentinel"
         assert captured["site"] == "onlyfans"
@@ -1694,7 +1694,7 @@ class TestBackendRoutingCleanup:
             "job-a:task-c",
         ]
         assert (
-            int(await fake_redis.get(router._ready_sequence_key("backend-batched")))
+            int(await fake_redis.get(router.ready_sequence_key("backend-batched")))
             == 3
         )
 
@@ -1753,9 +1753,9 @@ class TestBackendRoutingCleanup:
         job.state = JobState.COMPLETED
 
         await fake_redis.zadd(router.LOAD_KEY, {backend_id: 1.0})
-        await fake_redis.rpush(router._claimed_jobs_key(backend_id), job.job_id)
+        await fake_redis.rpush(router.claimed_jobs_key(backend_id), job.job_id)
         await fake_redis.sadd(router.backend_jobs_key(backend_id), job.job_id)
-        await fake_redis.set(router._job_envelope_key(job.job_id), "payload")
+        await fake_redis.set(router.job_envelope_key(job.job_id), "payload")
         await router.enqueue_ready_task(
             backend_id=backend_id,
             job_id=job.job_id,
@@ -1768,11 +1768,11 @@ class TestBackendRoutingCleanup:
             success=True,
         )
 
-        assert await fake_redis.lrange(router._claimed_jobs_key(backend_id), 0, -1) == []
+        assert await fake_redis.lrange(router.claimed_jobs_key(backend_id), 0, -1) == []
         assert not await fake_redis.sismember(
             router.backend_jobs_key(backend_id), job.job_id
         )
-        assert not await fake_redis.exists(router._job_envelope_key(job.job_id))
+        assert not await fake_redis.exists(router.job_envelope_key(job.job_id))
         assert await fake_redis.zcard(router._queue_key(backend_id)) == 0
 
 
@@ -1802,7 +1802,7 @@ class TestJobManagerCancellation:
         manager.storage = storage
         manager.router = router
         manager.finalize_job_cancellation = AsyncMock()
-        manager._resolve_backend_assignment = AsyncMock(return_value="backend-1")
+        manager.resolve_backend_assignment = AsyncMock(return_value="backend-1")
 
         result = await manager.cancel_job_by_id(
             job.job_id,
@@ -2753,7 +2753,7 @@ class TestRetentionArchivesTasksToCentralDb:
             type(storage), "_count_central_tasks_sync", staticmethod(lambda _job: sum(map(len, inserted_rows)))
         )
 
-        archived = await storage._archive_job_tasks_to_db(job_id)
+        archived = await storage.archive_job_tasks_to_db(job_id)
 
         assert archived == 2
         assert deleted_job_ids == [job_id]
@@ -2806,7 +2806,7 @@ class TestRetentionArchivesTasksToCentralDb:
             payload: dict[str, Any],
             **_kwargs: object,
         ) -> dict[str, int]:
-            archived = await storage._archive_job_tasks_to_db(payload["job_id"])
+            archived = await storage.archive_job_tasks_to_db(payload["job_id"])
             return {"archived_tasks": archived}
 
         storage.database_writes = SimpleNamespace(
@@ -2940,7 +2940,7 @@ class TestRetentionArchivesTasksToCentralDb:
             type(storage), "_count_central_tasks_sync", staticmethod(lambda _job: len(inserted_rows))
         )
 
-        archived = await storage._archive_job_tasks_to_db(job_id)
+        archived = await storage.archive_job_tasks_to_db(job_id)
         assert archived == 1
 
         row = inserted_rows[0]
@@ -3041,7 +3041,7 @@ class TestCentralJobStatusSync:
         fake_session = self._FakeSession(row)
         monkeypatch.setattr(gdb, "global_session", lambda: fake_session)
 
-        JobStorage._update_job_status_database_sync(
+        JobStorage.update_job_status_database_sync(
             row.job_id,
             status,
             error=error,
@@ -3069,7 +3069,7 @@ class TestCentralJobStatusSync:
         fake_session = self._FakeSession(None)
         monkeypatch.setattr(gdb, "global_session", lambda: fake_session)
 
-        JobStorage._update_job_status_database_sync(
+        JobStorage.update_job_status_database_sync(
             "job-missing",
             "completed",
             completed_at="2026-03-15T11:22:33Z",
@@ -3127,7 +3127,7 @@ class TestCentralJobStatusSync:
         fake_session = _FakeReconcileSession()
         monkeypatch.setattr(gdb, "global_session", lambda: fake_session)
         storage = JobStorage(SimpleNamespace(client=SimpleNamespace()))
-        result = storage._reconcile_database_jobs_sync(batch_size=3)
+        result = storage.reconcile_database_jobs_sync(batch_size=3)
 
         assert result == {"repaired_tasks": 3, "next_task_id": "task-last"}
         assert len(fake_session.executed_updates) == 1
@@ -3666,7 +3666,7 @@ class TestRedisMemoryOptimisations:
         from ultima_scraper_backend.job_system import resources
 
         monkeypatch.setattr(
-            resources, "_persisted_job_execution_setting", lambda name, **kwargs: None
+            resources, "persisted_job_execution_setting", lambda name, **kwargs: None
         )
 
         # Seed a completed job whose index score is old enough

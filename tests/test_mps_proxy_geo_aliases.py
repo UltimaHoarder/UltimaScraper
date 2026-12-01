@@ -48,17 +48,17 @@ def test_resolved_authenticated_proxies_keep_cached_countries(monkeypatch):
     pool = [resolve_proxy_url(proxy.url) for proxy in proxies]
     geo = mps_tasks.get_cached_proxy_geo_map()
     assert [geo[url] for url in pool] == countries
-    primary, fallbacks, direct = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, direct = mps_tasks.resolve_mps_task_routes(
         task_index=0, proxy_pool=pool, proxy_start_index=0, proxy_geo_map=geo
     )
     assert primary == pool[0]
     assert set(fallbacks) == {pool[2], pool[3]}
     assert direct is None
-    reserves = mps_tasks._build_mps_route_alternatives(
+    reserves = mps_tasks.build_mps_route_alternatives(
         selected_proxy_urls=[primary, *fallbacks],
         route_offset=0,
         proxy_geo_map=geo,
-        proxy_country_groups=mps_tasks._group_mps_proxy_countries(pool, geo),
+        proxy_country_groups=mps_tasks.group_mps_proxy_countries(pool, geo),
     )
     assert reserves == {pool[0]: [pool[1]]}
 

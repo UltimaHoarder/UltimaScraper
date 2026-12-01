@@ -385,7 +385,7 @@ async def test_source_retirement_cancels_routing_before_cleanup(
         events.append("cleanup")
 
     manager = SimpleNamespace(
-        _resolve_backend_assignment=AsyncMock(return_value="backend"),
+        resolve_backend_assignment=AsyncMock(return_value="backend"),
         router=SimpleNamespace(clear_job_routing=clear),
         finalize_job_cancellation=cleanup,
     )

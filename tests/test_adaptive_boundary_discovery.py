@@ -289,7 +289,7 @@ async def test_mps_resolve_analysis_scope_empty_db_explicitly_disabled(
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        await mps_module._resolve_analysis_scope(request, backend_manager)
+        await mps_module.resolve_analysis_scope(request, backend_manager)
 
     assert exc_info.value.status_code == 400
     assert "No records found for the selected profile sources" in exc_info.value.detail
@@ -320,7 +320,7 @@ async def test_mps_resolve_analysis_scope_empty_db_automatic_discovery(
         adaptive_discovery_ceiling=100_000,
     )
 
-    scope = await mps_module._resolve_analysis_scope(request, backend_manager)
+    scope = await mps_module.resolve_analysis_scope(request, backend_manager)
 
     assert scope.start_id >= 1
     assert scope.end_id >= 10_000

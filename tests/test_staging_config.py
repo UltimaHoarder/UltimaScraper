@@ -9,7 +9,7 @@ from ultima_scraper_backend.api.routes.settings import (
 )
 from ultima_scraper_backend.api.routes.settings import (
     SettingsUpdateRequest,
-    _merge_model_update,
+    merge_model_update,
 )
 from ultima_scraper_backend.api.routes.setup import DRMConfig as SetupDRMConfig
 from ultima_scraper_backend.config import (
@@ -146,7 +146,7 @@ def test_merge_model_update_preserves_unspecified_download_setup_fields(
     )
     assert update.download_setup is not None
 
-    _merge_model_update(
+    merge_model_update(
         config.settings.download_setup,
         update.download_setup,
         {"directory_format": "{site_name}/{first_username_letter}/{user_username}"},
@@ -207,7 +207,7 @@ def test_merge_model_update_updates_site_directory_aliases(tmp_path: Path) -> No
     )
     assert update.download_setup is not None
 
-    _merge_model_update(
+    merge_model_update(
         config.settings.download_setup,
         update.download_setup,
         {"site_directory_aliases": {"onlyfans": ["OnlyFansImages", "OnlyFans Vault"]}},

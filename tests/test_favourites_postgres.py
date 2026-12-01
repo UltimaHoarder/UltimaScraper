@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import MetaData, create_engine, event, text
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -467,22 +467,22 @@ async def test_user_pages_remain_bounded_when_exact_totals_fail(archive, monkeyp
             raise RuntimeError('simulated statement timeout')
     event.listen(archive, 'before_cursor_execute', fail_totals)
     try:
-        first = await users_route.list_users(site='onlyfans', include_stats=False, limit=1, offset=0)
+        first = await users_route.list_users(BackgroundTasks(), site='onlyfans', include_stats=False, limit=1, offset=0)
         assert first.success and len(first.users) == 1 and first.has_more
         assert first.total is None and first.avg_price is None
         assert aggregates == []
-        totals = await users_route.list_users(site='onlyfans', stats_only=True)
+        totals = await users_route.list_users(BackgroundTasks(), site='onlyfans', stats_only=True)
         assert not totals.success and 'timeout' in totals.error
-        last = await users_route.list_users(site='onlyfans', include_stats=False, limit=1, offset=2)
+        last = await users_route.list_users(BackgroundTasks(), site='onlyfans', include_stats=False, limit=1, offset=2)
         assert last.success and len(last.users) == 1 and last.has_more is False
         assert len(aggregates) == 1
     finally:
         event.remove(archive, 'before_cursor_execute', fail_totals)
-    totals = await users_route.list_users(site='onlyfans', stats_only=True)
+    totals = await users_route.list_users(BackgroundTasks(), site='onlyfans', stats_only=True)
     assert totals.success and totals.users == [] and totals.total == 3
-    cached = await users_route.list_users(site='onlyfans', stats_only=True, limit=2, offset=1)
+    cached = await users_route.list_users(BackgroundTasks(), site='onlyfans', stats_only=True, limit=2, offset=1)
     assert cached.total == totals.total
-    legacy = await users_route.list_users(site='onlyfans', limit=1)
+    legacy = await users_route.list_users(BackgroundTasks(), site='onlyfans', limit=1)
     assert legacy.success and legacy.total == 3 and len(legacy.users) == 1
 
 

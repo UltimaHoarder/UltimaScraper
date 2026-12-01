@@ -17,7 +17,7 @@ def _share_lock_storm(ledger, stop: threading.Event, holders: int = 4, hold: flo
         time.sleep(offset)
         while not stop.is_set():
             with ledger.session_factory() as session:
-                ledger._locked_run(session, "job-test", shared=True)
+                ledger.locked_run(session, "job-test", shared=True)
                 time.sleep(hold)
                 session.commit()
 

@@ -36,7 +36,7 @@ async def test_a_burst_of_commands_is_written_a_few_at_a_time() -> None:
 
     results = await asyncio.gather(
         *(
-            manager._submit_worker_api_command(
+            manager.submit_worker_api_command(
                 "onlyfans", "refresh_profile", {"user_id": user_id}, None, guest=True
             )
             for user_id in range(50)

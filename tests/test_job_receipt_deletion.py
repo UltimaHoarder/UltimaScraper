@@ -116,7 +116,7 @@ def test_receipt_writer_and_row_locks_are_retried_without_losing_rows(ledger):
     submit(ledger, [task()])
     seed_receipts(ledger, ["a", "b", "c", "d"])
     with ledger.session_factory() as writer:
-        write_receipts._lock(writer, ["a"])
+        write_receipts.lock_receipts(writer, ["a"])
         assert ledger.delete("job-test", batch_size=2, receipt_queue=EMPTY_QUEUE) is None
         assert checkpoint(ledger)["receipt_cursor"] is None
         assert receipt_ids(ledger) == {"a", "b", "c", "d"}
@@ -268,7 +268,7 @@ def test_background_pass_continues_progress_but_backs_off_for_a_writer_lock(ledg
     assert first.advanced and first.finished == ()
     assert checkpoint(ledger)["receipt_cursor"] == "b"
     with ledger.session_factory() as writer:
-        write_receipts._lock(writer, ["c"])
+        write_receipts.lock_receipts(writer, ["c"])
         blocked = job_deletion._cleanup_pass(ledger.session_factory, receipt_queue=EMPTY_QUEUE)
         assert not blocked.advanced and blocked.finished == ()
         assert receipt_ids(ledger) == {"c"}
@@ -469,7 +469,7 @@ def test_sweep_retries_row_and_writer_locked_receipts(ledger, force_sweep):
     submit(ledger, [task()])
     seed_receipts(ledger, ["a", "b", "c", "d"])
     with ledger.session_factory() as writer:
-        write_receipts._lock(writer, ["a"])
+        write_receipts.lock_receipts(writer, ["a"])
         assert ledger.delete("job-test", batch_size=2, receipt_queue=EMPTY_QUEUE) is None
         assert receipt_ids(ledger) >= {"a"}
     with ledger.session_factory() as blocker:

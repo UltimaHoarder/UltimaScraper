@@ -1302,7 +1302,7 @@ class TestWorkerPoolRuntime:
                     ),
                     get_backend_id=lambda: "backend-test",
                 )
-                self._settings_version = 3
+                self.settings_version = 3
 
             def config_write_backend(self) -> str:
                 return "backend-test"

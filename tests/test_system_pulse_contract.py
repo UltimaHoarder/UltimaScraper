@@ -44,6 +44,7 @@ async def test_system_config_read_keeps_event_loop_responsive(monkeypatch, route
     )
     backend = SimpleNamespace(
         redis=None,
+        registry=None,
         instance_id="fixture",
         distributed_mode=False,
         job_queue=SimpleNamespace(size=AsyncMock(return_value=0)),
@@ -114,6 +115,7 @@ async def test_backend_status_exposes_existing_system_telemetry(
     )
     backend = SimpleNamespace(
         redis=object(),
+        registry=None,
         instance_id="backend-pulse",
         distributed_mode=True,
         job_queue=SimpleNamespace(size=AsyncMock(return_value=3)),

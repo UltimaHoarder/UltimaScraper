@@ -122,11 +122,18 @@ def route(monkeypatch):
     monkeypatch.setattr(jobs, "JobManager", lambda redis: manager)
     monkeypatch.setattr(jobs, "JobStorage", lambda redis: storage)
     monkeypatch.setattr(jobs, "publish_ws_event", AsyncMock())
+    # Every fixture account is active on its site.
+    active_auth_session = SimpleNamespace(
+        exec=lambda statement: SimpleNamespace(all=lambda: list(range(1000))),
+        close=lambda: None,
+    )
     monkeypatch.setattr(
         factory,
         "MultiSiteDatabaseManager",
         lambda: SimpleNamespace(
-            get_or_create_manager=lambda site: None,
+            get_or_create_manager=lambda site: SimpleNamespace(
+                get_session=lambda: active_auth_session
+            ),
         ),
     )
     backend = SimpleNamespace(
@@ -371,7 +378,7 @@ async def test_invalid_retry_budget_blocks_submission(
 
 def blocked_session(monkeypatch, entered, release, closed):
     class BlockingSession:
-        def exec(self, statement):
+        def exec(self, statement, **_kwargs):
             entered.append(threading.get_ident())
             assert release.wait(5)
             return SimpleNamespace(first=lambda: None)

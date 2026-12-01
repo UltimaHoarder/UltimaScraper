@@ -65,7 +65,7 @@ async def test_http_replacement_preserves_inputs_and_bounds_sql_batches(
     monkeypatch.setenv("ULTIMA_JOB_TASK_INPUT_BATCH_SIZE", "2")
     sample = replacement(1, "é" * 1000)
     sample.job_id = job.job_id
-    budget = task_inputs._row_size(job_central_store._task_to_central_row(job.job_id, sample)) * 2
+    budget = task_inputs._row_size(job_central_store.encode_central_task_row(job.job_id, sample)) * 2
     monkeypatch.setenv("ULTIMA_JOB_TASK_INSERT_MAX_BYTES", str(budget))
     monkeypatch.setenv("ULTIMA_JOB_TASK_INPUT_MAX_BYTES", str(budget))
     with database.begin() as connection:

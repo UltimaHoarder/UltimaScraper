@@ -105,6 +105,9 @@ def test_partitioned_purge_yields_on_lock_or_statement_timeout(monkeypatch, sqls
         def execute(self, *_args, **_kwargs):
             return None
 
+        def connection(self):
+            return self
+
         def rollback(self):
             self.rolled_back = True
 
@@ -128,6 +131,7 @@ def test_partitioned_purge_raises_other_operational_errors(monkeypatch):
         scalar=lambda *_a, **_k: True,
         execute=lambda *_a, **_k: None,
     )
+    session.connection = lambda: session
 
     class Ctx:
         def __enter__(self):

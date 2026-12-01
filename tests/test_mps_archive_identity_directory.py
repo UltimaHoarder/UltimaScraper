@@ -78,7 +78,7 @@ def test_directory_backfill_and_archive_preserve_exact_global_identities(ledger,
 
 def test_partitioned_archive_rejects_other_directory_owner_and_rolls_back(ledger, ledger_engine):
     from ultima_scraper_backend.job_system.models import Job, Task
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
 
     job = completed_range(ledger, 1)
     other = Job.create(name='Other owner', created_by='test', tasks=[])
@@ -89,7 +89,7 @@ def test_partitioned_archive_rejects_other_directory_owner_and_rolls_back(ledger
         item = Task.from_dict(json.loads(session.scalar(text(
             'SELECT payload_json FROM management.execution_work_payloads WHERE run_id=:job'
         ), {'job': job})))
-        session.execute(CentralTaskModel.__table__.insert(), _task_to_central_row(item, other.job_id))
+        session.execute(CentralTaskModel.__table__.insert(), task_to_central_row(item, other.job_id))
         session.commit()
     repartition(ledger_engine)
     with pytest.raises(ValueError, match='Archived task belongs to another job'):
@@ -162,7 +162,7 @@ def test_guarded_archive_does_not_pre_read_new_task_identities(ledger, ledger_en
 @pytest.mark.parametrize('optimized', [False, True])
 def test_concurrent_archive_owner_claim_is_rejected_atomically(ledger, ledger_engine, optimized):
     from ultima_scraper_backend.job_system.models import Job, Task
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
 
     job = completed_range(ledger, 1)
     other = Job.create(name='Racing owner', created_by='test', tasks=[])
@@ -184,7 +184,7 @@ def test_concurrent_archive_owner_claim_is_rejected_atomically(ledger, ledger_en
         if not raced and statement.startswith('INSERT INTO management.job_tasks'):
             raced = True
             with ledger_engine.begin() as contender:
-                contender.execute(CentralTaskModel.__table__.insert(), _task_to_central_row(item, other.job_id))
+                contender.execute(CentralTaskModel.__table__.insert(), task_to_central_row(item, other.job_id))
 
     event.listen(ledger_engine, 'before_cursor_execute', race)
     try:

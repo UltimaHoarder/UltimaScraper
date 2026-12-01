@@ -85,7 +85,7 @@ def test_canonical_config_revisions_across_workers(monkeypatch, tmp_path):
         second = UltimaScraperCollectionConfig.load_or_create_default_config()
         assert first.settings.worker_pool.size == 5
         assert first.settings.redis.password == "old-redis-password"
-        assert first._settings_version == second._settings_version == 2
+        assert first.settings_version == second.settings_version == 2
         first.settings.worker_pool.size = 6
         snapshot = config_settings_sync.persist_config_snapshot(
             first, expected_version=2

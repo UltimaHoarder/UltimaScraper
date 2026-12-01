@@ -2032,7 +2032,7 @@ def test_concurrent_merges_can_remove_the_same_parts_folder(
     destinations = [tmp_path / "first.mp4", tmp_path / "second.mp4"]
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [
-            executor.submit(download_manager_module._merge_parts_sync, dest, [part], 1024)
+            executor.submit(download_manager_module.merge_parts_sync, dest, [part], 1024)
             for dest, part in zip(destinations, parts, strict=True)
         ]
         assert [future.result(timeout=10) for future in futures] == [None, None]

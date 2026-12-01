@@ -248,14 +248,14 @@ async def test_coordinator_stops_owned_work_after_postgres_lease_takeover(
 
     started = asyncio.Event()
     stopped = asyncio.Event()
-    platform = SimpleNamespace(repository=repository, _runtime_started=False)
+    platform = SimpleNamespace(repository=repository, runtime_started=False)
 
     async def start_runtime():
-        platform._runtime_started = True
+        platform.runtime_started = True
         started.set()
 
     async def stop_runtime():
-        platform._runtime_started = False
+        platform.runtime_started = False
         stopped.set()
 
     platform.start_runtime = start_runtime
@@ -289,9 +289,9 @@ async def test_coordinator_stops_owned_work_after_postgres_lease_takeover(
         assert takeover is not None
         renewal_allowed.set()
         with pytest.raises(PluginRuntimeOwnershipLost):
-            await asyncio.wait_for(coordinator._task, timeout=5)
+            await asyncio.wait_for(coordinator.task, timeout=5)
         assert stopped.is_set()
-        assert not platform._runtime_started
+        assert not platform.runtime_started
         assert (
             repository.acquire_lease("plugin-supervisor", "replacement", token=takeover)
             == takeover
@@ -313,7 +313,7 @@ def test_disable_revokes_identity_and_pauses_deliveries(platform):
 
 def test_upgrade_requires_permission_review_and_preserves_pinned_assets(platform):
     old = platform.package_digest(platform.registry.get("sdk-test"))
-    source = platform._plugins_dir / "sdk-test" / "webui.js"
+    source = platform.plugins_dir / "sdk-test" / "webui.js"
     source.write_text("window.testPluginVersion = 2;")
     updated = manifest(plugin_version="2.0.0")
     updated["sdk"]["access"]["outbound_domains"].append("second.example")
@@ -401,13 +401,13 @@ def test_activation_uses_database_authority_when_catalog_write_fails(
     assert platform.secrets.get_raw_secret("sdk-test", "task", "predict-service")
     active_yaml = platform.get_plugin_manifest_yaml("sdk-test")["manifest_yaml"]
     assert yaml.safe_load(active_yaml)["plugin_version"] == "1.1.0"
-    restarted = PluginPlatform(platform._plugins_dir, repository=platform.repository)
+    restarted = PluginPlatform(platform.plugins_dir, repository=platform.repository)
     restarted.load_all()
     assert restarted.registry.get("sdk-test").manifest.plugin_version == "1.1.0"
 
 
 def test_package_snapshot_preserves_executable_mode_and_reserves_manifest(platform):
-    source = platform._plugins_dir / "sdk-test" / "runner.sh"
+    source = platform.plugins_dir / "sdk-test" / "runner.sh"
     source.write_text("#!/bin/sh\nexit 0\n")
     source.chmod(0o644)
     first = platform.stage_upgrade("sdk-test", manifest())["package_digest"]
@@ -432,7 +432,7 @@ async def test_complete_plugin_job_through_sql_attempt_and_archive(platform):
     async def request(*args, **kwargs):
         return HTTPResponse(200, b'{"value":8}')
 
-    platform._http_request = request
+    platform.http_request = request
     platform._uses_default_http_transport = False
     submitted = platform.submit_execution(
         "sdk-test", "sdk-test.predict", {"value": 7}, idempotency_key="archive"
@@ -693,7 +693,7 @@ async def test_trusted_process_uses_pinned_code_and_revokes_its_broker_token(
 
     from ultima_scraper_backend.plugin_system.execution import invoke_task
 
-    source = platform._plugins_dir / "sdk-test" / "runner.py"
+    source = platform.plugins_dir / "sdk-test" / "runner.py"
     source.write_text(
         "import json, os, sys\nrequest = json.loads(sys.stdin.readline())\nassert 'HOST_PRIVATE_CREDENTIAL' not in os.environ\nassert request['broker']['token']\nprint(json.dumps({'value': 1}))\n"
     )

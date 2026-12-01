@@ -14,7 +14,7 @@ from test_execution_ledger import (  # noqa: F401
     task,
 )
 from test_mps_manifest import postgres_engine  # noqa: F401
-from ultima_scraper_backend.job_system.ledger import Claim, Limits, _dump
+from ultima_scraper_backend.job_system.ledger import Claim, Limits, compact_json
 from ultima_scraper_backend.job_system.ledger_batches import (
     _requests,
     completion_request,
@@ -62,7 +62,7 @@ def test_completion_result_boundary_retains_failure_replacement(overflow):
     item.state = TaskState.COMPLETED
     item.result = TaskResult(success=True, output={"escaped": '\"\\é\n' * 1024})
     item.completed_at = item.result.completed_at
-    size = len(_dump(item.to_dict()))
+    size = len(compact_json(item.to_dict()))
     limits = Limits(result_bytes=size - int(overflow))
     request = completion_request(SimpleNamespace(limits=limits), owned(item), item, retry=True)
     payload = json.loads(request["payload"])
@@ -74,7 +74,7 @@ def test_completion_result_boundary_retains_failure_replacement(overflow):
         assert request["retry"] is False
         assert request["retry_payload"] is None
     else:
-        assert request["payload"] == _dump(item.to_dict())
+        assert request["payload"] == compact_json(item.to_dict())
 
 
 def test_completion_oversized_input_still_fails_after_result_replacement():
@@ -86,11 +86,11 @@ def test_completion_oversized_input_still_fails_after_result_replacement():
 
 def test_lifecycle_budget_counts_escaping_and_retry_payload():
     requests = [
-        {"run_id": "run", "task_id": str(i), "payload": _dump({"text": '\"\\é\n' * 32}), "retry_payload": _dump({"retry": "x" * 256})}
+        {"run_id": "run", "task_id": str(i), "payload": compact_json({"text": '\"\\é\n' * 32}), "retry_payload": compact_json({"retry": "x" * 256})}
         for i in range(2)
     ]
     rows = [{**request, "ordinal": i} for i, request in enumerate(requests)]
-    exact = len(_dump(rows))
+    exact = len(compact_json(rows))
     assert _requests(SimpleNamespace(limits=Limits(result_bytes=exact)), requests) == rows
     with pytest.raises(ValueError, match="Lifecycle batch exceeds its byte budget"):
         _requests(SimpleNamespace(limits=Limits(result_bytes=exact - 1)), requests)
@@ -112,7 +112,7 @@ def test_native_mixed_completion_replay_retains_committed_payload(ledger, live_t
             ledger.finish(attempt, item)
     assert ledger.finish_batch(requests) == [None] * 3
     for request in requests:
-        request["payload"] = _dump({"state": "failed", "result": {"output": "must not overwrite"}})
+        request["payload"] = compact_json({"state": "failed", "result": {"output": "must not overwrite"}})
     assert ledger.finish_batch(requests) == [None] * 3
     for i, attempt in enumerate(claims):
         assert ledger.task(attempt.run_id, attempt.task_id)["result"]["output"]["identity"] == i
@@ -134,7 +134,7 @@ def test_native_finish_stores_canonical_result_at_exact_budget(ledger, batched, 
     item.state = state
     item.result = TaskResult(success=result_success, output={"escaped": '\"\\é\n' * 32})
     item.completed_at = item.result.completed_at
-    ledger.limits = replace(ledger.limits, result_bytes=len(_dump(item.to_dict())))
+    ledger.limits = replace(ledger.limits, result_bytes=len(compact_json(item.to_dict())))
     if batched:
         assert ledger.finish_batch([completion_request(ledger, attempt, item)]) == [None]
     else:

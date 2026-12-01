@@ -92,7 +92,7 @@ def test_archive_pages_commit_exact_mixed_outcomes_without_per_row_inserts(
 
 def test_archive_rejects_task_identity_already_owned_by_another_job(ledger):
     from sqlalchemy import select
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
     from ultima_scraper_db_archive.execution_models import ExecutionWorkModel
     from ultima_scraper_db_archive.global_db import CentralTaskModel
 
@@ -109,7 +109,7 @@ def test_archive_rejects_task_identity_already_owned_by_another_job(ledger):
         )).scalar_one()
         item = Task.from_dict(json.loads(work.payload_json))
         session.execute(CentralTaskModel.__table__.insert(),
-                        _task_to_central_row(item, other.job_id))
+                        task_to_central_row(item, other.job_id))
         session.commit()
 
     with pytest.raises(ValueError, match="Archived task belongs to another job"):

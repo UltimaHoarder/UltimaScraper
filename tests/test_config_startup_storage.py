@@ -85,9 +85,9 @@ def test_config_load_preserves_unavailable_drive_paths_without_probing(
             monkeypatch.setattr(os, name, guard(getattr(os, name)))
 
     config = UltimaScraperCollectionConfig.load_or_create_default_config()
-    assert config._settings_backend == "shared-scope"
-    assert config._settings_id == 7
-    assert config._settings_version == 42
+    assert config.settings_backend == "shared-scope"
+    assert config.settings_id == 7
+    assert config.settings_version == 42
 
     setup = getattr(config.settings, section)
     assert setup.model_dump(mode="json")["drives"] == drives

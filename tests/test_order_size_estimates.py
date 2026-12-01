@@ -20,12 +20,13 @@ from ultima_scraper_backend.services.order_size_estimates import (
 AVERAGES = {"image": 100, "video": 1_000, "audio": 50, "other": 10}
 
 
-def _media(sized: dict[str, int], total: dict[str, int] | None = None, size: int = 0) -> _CategoryCounts:
+def _media(known: dict[str, int], total: dict[str, int] | None = None, size: int = 0) -> _CategoryCounts:
+    """known: media downloaded already or with a size; size: bytes still to download."""
     media = _CategoryCounts.empty()
-    for category, count in (total or sized).items():
+    for category, count in (total or known).items():
         media.counts[category] = count
-    for category, count in sized.items():
-        media.sized[category] = count
+    for category, count in known.items():
+        media.known[category] = count
     media.bytes = size
     return media
 
@@ -43,6 +44,26 @@ def test_performer_with_every_media_sized_is_known() -> None:
         AVERAGES,
     )
     assert result == SizeEstimate(5_000, "known")
+
+
+def test_performer_already_downloaded_needs_nothing() -> None:
+    # Every media item is downloaded: known, and nothing left to fetch.
+    result = _performer_estimate(
+        _info(media_count=3, image_count=2, video_count=1),
+        _media({"image": 2, "video": 1}, size=0),
+        AVERAGES,
+    )
+    assert result == SizeEstimate(0, "known")
+
+
+def test_performer_partly_downloaded_counts_only_the_rest() -> None:
+    # 2 of 4 videos downloaded, 1 not downloaded with a size, 1 unseen.
+    result = _performer_estimate(
+        _info(media_count=4, video_count=4),
+        _media({"video": 3}, size=500),
+        AVERAGES,
+    )
+    assert result == SizeEstimate(500 + 1_000, "partial")
 
 
 def test_performer_extrapolates_unsized_media_from_site_averages() -> None:
@@ -68,6 +89,8 @@ def test_performer_without_sizes_uses_averages_alone() -> None:
 def test_performer_without_archived_counts_is_a_lower_bound() -> None:
     assert _performer_estimate(None, _media({"image": 1}, size=80), AVERAGES) == SizeEstimate(80, "partial")
     assert _performer_estimate(None, _CategoryCounts.empty(), AVERAGES) == estimates.UNKNOWN
+    # Everything the archive holds is downloaded: nothing known left, maybe more.
+    assert _performer_estimate(None, _media({"image": 4}), AVERAGES) == SizeEstimate(0, "partial")
 
 
 def test_ppv_media_estimates() -> None:
@@ -78,6 +101,8 @@ def test_ppv_media_estimates() -> None:
         _media({"video": 1}, total={"video": 2}, size=700), AVERAGES
     ) == SizeEstimate(1_700, "partial")
     assert _content_estimate(_media({}, total={"video": 1}), {}) == estimates.UNKNOWN
+    # A PPV post bought and downloaded before.
+    assert _content_estimate(_media({"image": 3}, size=0), AVERAGES) == SizeEstimate(0, "known")
 
 
 def test_combine() -> None:

@@ -118,7 +118,7 @@ def test_light_job_config_does_not_iterate_task_membership():
 
 def test_submission_preserves_canonical_inputs_and_uses_both_budgets(database):
     job = fixture_job()
-    encoded = [job_central_store._task_to_central_row(job.job_id, value) for value in job.tasks]
+    encoded = [job_central_store.encode_central_task_row(job.job_id, value) for value in job.tasks]
     sizes = [
         sum(len(str(item).encode()) for item in row.values() if item is not None)
         for row in encoded
@@ -177,8 +177,8 @@ def test_new_columns_are_deferred_from_history_queries():
 def test_mps_inputs_keep_the_existing_durable_owner(manifest_id):
     value = task()
     value.mps_task_manifest = manifest_id
-    assert storage_module._task_to_central_row(value, "job")["definition_json"] is None
-    assert job_central_store._task_to_central_row("job", value)["definition_json"] is None
+    assert storage_module.task_to_central_row(value, "job")["definition_json"] is None
+    assert job_central_store.encode_central_task_row("job", value)["definition_json"] is None
 
 
 @pytest.mark.parametrize("explicit", [False, True])

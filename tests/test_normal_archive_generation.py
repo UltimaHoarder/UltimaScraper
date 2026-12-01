@@ -28,7 +28,7 @@ from ultima_scraper_backend.job_system import (
     retention,
 )
 from ultima_scraper_backend.job_system.models import JobState, TaskState
-from ultima_scraper_backend.job_system.storage import _task_to_central_row
+from ultima_scraper_backend.job_system.storage import task_to_central_row
 from ultima_scraper_db_archive import global_db
 
 postgres_engine = inputs.postgres_engine
@@ -98,7 +98,7 @@ def replace_sql(database, job, *, identity="replacement-definition"):
         )
         connection.execute(
             insert(global_db.CentralTaskModel),
-            [job_central_store._task_to_central_row(job.job_id, replacement)],
+            [job_central_store.encode_central_task_row(job.job_id, replacement)],
         )
     return replacement
 
@@ -149,7 +149,7 @@ async def test_each_sql_archive_boundary_rejects_replaced_inputs(
     callbacks = {
         "delete": lambda: storage._delete_central_tasks_sync(job.job_id),
         "insert": lambda: storage._insert_central_tasks_sync(
-            [_task_to_central_row(job.tasks[0], job.job_id)]
+            [task_to_central_row(job.tasks[0], job.job_id)]
         ),
         "count": lambda: storage._count_central_tasks_sync(job.job_id),
     }
@@ -420,7 +420,7 @@ async def test_archive_refuses_marker_if_sql_has_an_unexpected_extra_task(
         with database.begin() as connection:
             connection.execute(
                 insert(global_db.CentralTaskModel),
-                [job_central_store._task_to_central_row(job.job_id, extra)],
+                [job_central_store.encode_central_task_row(job.job_id, extra)],
             )
         return result
 

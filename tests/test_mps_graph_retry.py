@@ -334,7 +334,7 @@ def test_graph_retry_copy_uses_bounded_pages(
 async def test_changed_retry_emission_cannot_execute_stale_child(
     store, window_runtime, monkeypatch, change
 ):
-    from ultima_scraper_backend.job_system.storage import _task_to_central_row
+    from ultima_scraper_backend.job_system.storage import task_to_central_row
 
     monkeypatch.setenv("ULTIMA_JOB_WINDOW_MAX_TASKS", "1")
     source = explicit_plan(
@@ -389,7 +389,7 @@ async def test_changed_retry_emission_cannot_execute_stale_child(
                 start=0,
                 end=1,
                 manifest_id=retry["job_id"],
-                rows=[_task_to_central_row(task, retry["job_id"])],
+                rows=[task_to_central_row(task, retry["job_id"])],
             )
         assert store.get(retry["job_id"])["cursor"] == 0
         with store.session_factory() as session:

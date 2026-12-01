@@ -10,8 +10,8 @@ from ultima_scraper_backend.usapi_initializer import resolve_proxy_url
 
 
 def install_geo_cache(monkeypatch, rows, proxies):
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP", {})
-    monkeypatch.setattr(mps_tasks, "_CACHED_GEO_MAP_AT", 0.0)
+    monkeypatch.setattr(mps_tasks, "_geo_map_cache", {})
+    monkeypatch.setattr(mps_tasks, "_geo_map_cached_at", 0.0)
     service = Mock()
     service.get_all_cached_geolocations.return_value = rows
     monkeypatch.setattr(

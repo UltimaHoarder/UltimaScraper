@@ -22,9 +22,9 @@ from test_execution_ledger import (
     submit,
     task,
 )
-from ultima_scraper_backend.job_system.ledger import _dump
+from ultima_scraper_backend.job_system.ledger import compact_json
 from ultima_scraper_backend.job_system.models import TaskResult, TaskState
-from ultima_scraper_backend.job_system.storage import _task_to_central_row
+from ultima_scraper_backend.job_system.storage import task_to_central_row
 from ultima_scraper_db_archive.global_db import CentralTaskModel
 
 __all__ = ["ledger", "ledger_engine", "postgres_engine"]
@@ -58,7 +58,7 @@ def test_task_pages_merge_overlap_and_preserve_offsets_and_byte_cursors(ledger):
     # history during transitions. Bounded per-source reads must still dedup.
     with ledger.session_factory() as session:
         session.execute(
-            insert(CentralTaskModel), [_task_to_central_row(task(ids[2]), "job-test")]
+            insert(CentralTaskModel), [task_to_central_row(task(ids[2]), "job-test")]
         )
         session.commit()
     for offset in (0, 2, 7):
@@ -75,7 +75,7 @@ def test_task_pages_merge_overlap_and_preserve_offsets_and_byte_cursors(ledger):
                 break
             cursor = page["next_cursor"].removeprefix("ledger:")
         assert seen == ids[offset:]
-    first_size = len(_dump(ledger.task("job-test", ids[0])))
+    first_size = len(compact_json(ledger.task("job-test", ids[0])))
     first = ledger.task_page("job-test", limit=3, max_bytes=first_size + 1)
     assert [row["task_id"] for row in first["tasks"]] == ids[:1]
     second = ledger.task_page(
@@ -338,7 +338,7 @@ def test_queue_churn_comparison(ledger_engine, order):
                     ]
                 }
                 payloads.append(
-                    {"task_id": item.task_id, "payload": _dump(item.to_dict())}
+                    {"task_id": item.task_id, "payload": compact_json(item.to_dict())}
                 )
             columns = ",payload_json" if label == "before" else ""
             values = ",CAST(:payload AS text)" if label == "before" else ""

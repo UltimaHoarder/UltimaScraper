@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -39,6 +40,12 @@ def test_needs_user_refresh_false_at_exactly_seven_days() -> None:
 
 
 class _FakeSession:
+    # Session.no_autoflush; these doubles never autoflush.
+    no_autoflush = nullcontext()
+
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="test-double"))
+
     def __init__(self, site_db):
         self.site_db = site_db
 
@@ -1081,6 +1088,11 @@ class _FakeUpdateResult:
 
 
 class _FakeUpdateSession:
+    no_autoflush = nullcontext()
+
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="test-double"))
+
     def __init__(self, user, info=None, alias=None):
         self.user = user
         self.info = info

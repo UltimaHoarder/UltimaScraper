@@ -39,7 +39,7 @@ def site_routing():
 def config():
     result = UltimaScraperCollectionConfig()
     result.is_configured = True
-    result._settings_version = 14
+    result.settings_version = 14
     result.settings.webhook_routing.onlyfans = site_routing()
     return result
 
@@ -79,7 +79,7 @@ async def test_save_persists_multiple_hooks_and_destinations_at_expected_revisio
     def persist(candidate, *, expected_version):
         assert expected_version == 14
         assert candidate.settings.webhook_routing.onlyfans.rules[0].hooks == ["auth", "chat_message", "subscriber"]
-        candidate._settings_version = 15
+        candidate.settings_version = 15
         return snapshot
     monkeypatch.setattr(routes, "persist_config_snapshot", persist)
     result = await routes.update_webhook_configuration("onlyfans", routes.WebhookConfigurationUpdate(expected_version=14, routing=site_routing()))

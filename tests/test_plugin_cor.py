@@ -361,15 +361,15 @@ async def test_runtime_coordinator_has_one_owner_and_fails_over(tmp_path: Path) 
             self.repository = PluginRepository(tmp_path / ".runtime" / "runtime.sqlite3")
             self.starts = 0
             self.stops = 0
-            self._runtime_started = False
+            self.runtime_started = False
 
         async def start_runtime(self) -> None:
             self.starts += 1
-            self._runtime_started = True
+            self.runtime_started = True
 
         async def stop_runtime(self) -> None:
             self.stops += 1
-            self._runtime_started = False
+            self.runtime_started = False
 
         def handle_filesystem_changes(
             self,

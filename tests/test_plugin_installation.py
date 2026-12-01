@@ -86,11 +86,11 @@ def test_review_is_exact_and_install_does_not_execute_or_copy_git(platform):
     assert installed["status"] == "disabled"
     assert installed["pending_capabilities"] == ["events.read"]
     assert (
-        platform._plugins_dir / "sample-plugin/data.txt"
+        platform.plugins_dir / "sample-plugin/data.txt"
     ).read_text() == "reviewed bytes\n"
-    assert not (platform._plugins_dir / "sample-plugin/.git").exists()
+    assert not (platform.plugins_dir / "sample-plugin/.git").exists()
     assert (
-        platform._plugins_dir / "sample-plugin/manifest.yaml"
+        platform.plugins_dir / "sample-plugin/manifest.yaml"
     ).read_bytes() == original_manifest
     assert (directory / ".git").exists()
     with pytest.raises(ValueError, match="setup"):
@@ -131,7 +131,7 @@ async def test_uninstall_restart_and_reinstall_retain_state_and_revoke_tokens(pl
     assert platform.list_plugins() == []
     assert platform.list_plugin_sources()[0]["data_retained"]
     assert not platform.list_plugin_sources()[0]["installed"]
-    restarted = PluginPlatform(platform._plugins_dir)
+    restarted = PluginPlatform(platform.plugins_dir)
     restarted.load_all()
     assert restarted.list_plugins() == []
     # Even a stale filesystem event must not reintroduce an intentionally removed installation.
@@ -182,7 +182,7 @@ def test_optional_deletion_requires_exact_id_and_preserves_source_and_packages(
 def test_concurrent_operations_and_preview_replay_are_rejected(platform):
     directory = source(platform.sources_directory())
     preview = prepare(platform, directory)
-    other = PluginPlatform(platform._plugins_dir)
+    other = PluginPlatform(platform.plugins_dir)
     with (
         platform.installation_lock("sample-plugin"),
         pytest.raises(installation.InstallationConflict, match="in progress"),
@@ -220,7 +220,7 @@ def test_invalid_package_leaves_no_installation(platform, invalid):
     with pytest.raises(ValueError):
         prepare(platform, directory)
     assert platform.list_plugins() == []
-    assert not (platform._plugins_dir / "sample-plugin").exists()
+    assert not (platform.plugins_dir / "sample-plugin").exists()
 
 
 def test_source_path_escape_and_non_repository_are_rejected(platform):
@@ -332,7 +332,7 @@ def test_installation_omits_git_ignored_runtime_files(platform):
         stream.truncate(32 * 1024 * 1024 + 1)
     (directory / "new-module.py").write_text("# Unsaved local development file\n")
     confirm(platform, prepare(platform, directory))
-    installed = platform._plugins_dir / "sample-plugin"
+    installed = platform.plugins_dir / "sample-plugin"
     assert not (installed / "runtime.sqlite3").exists()
     assert (installed / "new-module.py").is_file()
 
@@ -391,7 +391,7 @@ async def test_all_source_repositories_support_setup(platform, folder):
     async def request(*_args, **_kwargs):
         return HTTPResponse(200, b"{}")
 
-    platform._http_request = request
+    platform.http_request = request
     result = await platform.save_plugin_setup(
         plugin_id, {}, {field["name"]: "test-key" for field in fields}, enable=True
     )

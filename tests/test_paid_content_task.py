@@ -403,6 +403,7 @@ def test_content_search_uses_single_union_query_per_site(monkeypatch) -> None:
         exclude_flags=None,
         page=1,
         page_size=30,
+        include_total=False,
     )
 
     assert response.success is True

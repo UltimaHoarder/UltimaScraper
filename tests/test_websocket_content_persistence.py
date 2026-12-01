@@ -50,6 +50,8 @@ def _handler(monkeypatch: pytest.MonkeyPatch, authed: _FakeAuthed) -> tuple[Any,
         return authed
 
     monkeypatch.setattr(handler, "_get_authed_for_account", fake_get_authed)
+    # The chat and post handlers accept only OnlyFans auths; this double stands in.
+    monkeypatch.setattr(websocket_actions, "OnlyFansAuthModel", _FakeAuthed)
     calls: list[dict[str, Any]] = []
 
     async def fake_save(items, user_id, content_type, **kwargs):

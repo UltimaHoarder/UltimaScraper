@@ -936,9 +936,9 @@ async def test_chats_avatar_batch_not_n_plus_1(monkeypatch) -> None:
     def handle_statement(statement: Any) -> _FakeResult:
         compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
         captured_sql.append(compiled)
-        # Return two chat summary rows
-        if "partner_id" in compiled.lower() or "msg_count" in compiled.lower():
-            return _FakeResult(all_value=[(10, None, None, 0), (20, None, None, 0)])
+        # Return two chat summary rows: partner, own auth, last at, last id, total
+        if "partner_id" in compiled.lower():
+            return _FakeResult(all_value=[(10, 1, None, 0, 2), (20, 1, None, 0, 2)])
         # User lookup
         if "users" in compiled.lower() and "IN" in compiled:
             return _FakeResult(

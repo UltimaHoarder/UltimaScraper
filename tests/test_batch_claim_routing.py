@@ -49,7 +49,7 @@ async def test_claim_ready_tasks_reserves_until_state_transition() -> None:
     await router.enqueue_ready_tasks(backend_id=backend_id, items=items)
 
     # Initial queue size should be 12
-    queue_key = router._queue_key(backend_id)
+    queue_key = router.queue_key(backend_id)
     assert await fake_redis.zcard(queue_key) == 12
 
     # Reserve a batch without removing durable queue membership.
@@ -107,7 +107,7 @@ async def test_claim_ready_tasks_respects_count_bounds() -> None:
     assert await router.claim_ready_tasks(backend_id, count=-5) == []
 
     # Queue remains untouched
-    queue_key = router._queue_key(backend_id)
+    queue_key = router.queue_key(backend_id)
     assert await fake_redis.zcard(queue_key) == 2
 
 
@@ -167,7 +167,7 @@ async def test_routed_claim_dequeues_atomically_with_ready_to_inflight() -> None
     )
     assert not await fake_redis.sismember(ready_key, task_id)
     assert await fake_redis.sismember(inflight_key, task_id)
-    assert await fake_redis.zcard(router._queue_key(backend_id)) == 0
+    assert await fake_redis.zcard(router.queue_key(backend_id)) == 0
     reservations_key, owners_key = router._ready_claim_keys(backend_id)
     assert await fake_redis.zcard(reservations_key) == 0
     assert await fake_redis.hlen(owners_key) == 0
@@ -216,7 +216,7 @@ async def test_mps_routed_claim_dequeues_with_guarded_state_transition() -> None
     )
     assert not await fake_redis.sismember(ready_key, task_id)
     assert await fake_redis.sismember(inflight_key, task_id)
-    assert await fake_redis.zcard(router._queue_key(backend_id)) == 0
+    assert await fake_redis.zcard(router.queue_key(backend_id)) == 0
 
 
 def test_worker_compute_claim_batch_size_default(monkeypatch: pytest.MonkeyPatch) -> None:

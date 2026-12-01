@@ -1687,7 +1687,7 @@ class TestBackendRoutingCleanup:
             ],
         )
 
-        members = await fake_redis.zrange(router._queue_key("backend-batched"), 0, -1)
+        members = await fake_redis.zrange(router.queue_key("backend-batched"), 0, -1)
         assert [_decode_redis_value(member) for member in members] == [
             "job-a:task-b",
             "job-a:task-a",
@@ -1729,7 +1729,7 @@ class TestBackendRoutingCleanup:
             batch_size=1,
         )
 
-        queue_key = router._queue_key("backend-test")
+        queue_key = router.queue_key("backend-test")
         remaining = await fake_redis.zrange(queue_key, 0, -1)
         normalized_remaining = [
             item.decode() if isinstance(item, bytes) else str(item)
@@ -1773,7 +1773,7 @@ class TestBackendRoutingCleanup:
             router.backend_jobs_key(backend_id), job.job_id
         )
         assert not await fake_redis.exists(router.job_envelope_key(job.job_id))
-        assert await fake_redis.zcard(router._queue_key(backend_id)) == 0
+        assert await fake_redis.zcard(router.queue_key(backend_id)) == 0
 
 
 class TestJobManagerCancellation:

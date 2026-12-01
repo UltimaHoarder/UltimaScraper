@@ -58,7 +58,7 @@ async def test_next_normal_window_routes_to_the_assigned_backend(
         storage.TASKS_READY_KEY.format(job_id=job.job_id), child.task_id
     )
     assert await client.zscore(
-        router._queue_key(backend_id),
+        router.queue_key(backend_id),
         router._encode_ready_member(job.job_id, child.task_id),
     ) is not None
     assert await router.claim_ready_task(backend_id, timeout=1) == (

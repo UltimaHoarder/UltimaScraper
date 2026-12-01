@@ -24,7 +24,7 @@ def test_retention_days_reads_the_job_execution_setting(monkeypatch, stored, exp
 
     monkeypatch.setattr(
         resources,
-        "_persisted_job_execution_setting",
+        "persisted_job_execution_setting",
         lambda name, db_session=None: stored if name == hc.SETTING else None,
     )
     assert hc.retention_days(SimpleNamespace(begin_nested=nullcontext)) == expected
@@ -36,7 +36,7 @@ def test_unreadable_setting_falls_back_to_the_default(monkeypatch):
     def broken(name, db_session=None):
         raise RuntimeError("settings unavailable")
 
-    monkeypatch.setattr(resources, "_persisted_job_execution_setting", broken)
+    monkeypatch.setattr(resources, "persisted_job_execution_setting", broken)
     assert hc.retention_days(SimpleNamespace(begin_nested=nullcontext)) == 3
 
 

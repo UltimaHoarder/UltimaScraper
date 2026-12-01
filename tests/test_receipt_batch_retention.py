@@ -25,7 +25,7 @@ def test_retention_minutes_reads_the_setting_with_a_floor(monkeypatch, stored, e
 
     monkeypatch.setattr(
         resources,
-        "_persisted_job_execution_setting",
+        "persisted_job_execution_setting",
         lambda name, db_session=None: stored if name == receipt_retention.RETENTION_SETTING else None,
     )
     session = SimpleNamespace(begin_nested=nullcontext)

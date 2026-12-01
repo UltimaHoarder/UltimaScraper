@@ -102,7 +102,7 @@ async def test_retirement_snapshot_cannot_cancel_an_edit_that_wins_during_cleanu
     job_id = plan["job_id"]
     retried = retry_fixtures.clone(store, store.get(job_id))
     entered, release = asyncio.Event(), asyncio.Event()
-    resolve = JobManager._resolve_backend_assignment
+    resolve = JobManager.resolve_backend_assignment
     retirement = None
 
     async def pause_retirement(self, source_id):
@@ -111,7 +111,7 @@ async def test_retirement_snapshot_cannot_cancel_an_edit_that_wins_during_cleanu
             await release.wait()
         return await resolve(self, source_id)
 
-    monkeypatch.setattr(JobManager, "_resolve_backend_assignment", pause_retirement)
+    monkeypatch.setattr(JobManager, "resolve_backend_assignment", pause_retirement)
     retirement = asyncio.create_task(mps_durable._retire_retry_source(storage, retried))
     try:
         await asyncio.wait_for(entered.wait(), 3)

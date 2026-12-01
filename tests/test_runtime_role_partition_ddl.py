@@ -16,8 +16,8 @@ from test_history_partition_admission import partitioned_engine
 from ultima_scraper_backend.database.history_compaction import _truncate_function
 from ultima_scraper_backend.database.job_partitions import (
     HISTORY_TABLES,
-    _drop_partition,
-    _owned_partition,
+    drop_partition,
+    owned_partition,
     ensure_history_partitions,
     partition_name,
 )
@@ -75,22 +75,22 @@ def test_partitions_attach_drop_and_roll_back_through_owner_functions(runtime_en
         session.rollback()  # Atomic with the caller's transaction.
     with Session(runtime_engine) as session:
         for table in HISTORY_TABLES:
-            assert not _owned_partition(session, run, table)
+            assert not owned_partition(session, run, table)
         ensure_history_partitions(session, run)
         session.commit()
     with Session(runtime_engine) as session:
         for table in HISTORY_TABLES:
-            assert _owned_partition(session, run, table)
+            assert owned_partition(session, run, table)
             leaf = "management." + partition_name(run, table)
             # The owner creates the leaf; default privileges let the runtime role use it.
             assert session.scalar(
                 text("SELECT has_table_privilege('usr_runtime', :leaf, 'INSERT')"), {"leaf": leaf}
             )
         for table in HISTORY_TABLES:
-            assert _drop_partition(session, run, table)
+            assert drop_partition(session, run, table)
         session.commit()
     with Session(runtime_engine) as session:
-        assert not any(_owned_partition(session, run, table) for table in HISTORY_TABLES)
+        assert not any(owned_partition(session, run, table) for table in HISTORY_TABLES)
 
 
 def test_owner_functions_accept_only_their_own_partitions(runtime_engine, partitioned_engine):
@@ -122,7 +122,7 @@ def test_empty_outbox_partitions_are_truncated_by_the_runtime_role(runtime_engin
         session.execute(text("SELECT management.usr_truncate_outbox_partition(:leaf)"), {"leaf": leaf})
         session.commit()
         for table in HISTORY_TABLES:
-            _drop_partition(session, run, table)
+            drop_partition(session, run, table)
         session.commit()
 
 
@@ -144,7 +144,7 @@ def test_history_leaves_are_truncated_by_the_runtime_role(runtime_engine):
             session.execute(text("SELECT management.usr_truncate_history_partitions('job-none')"))
         session.rollback()
         for table in HISTORY_TABLES:
-            _drop_partition(session, run, table)
+            drop_partition(session, run, table)
         session.commit()
 
 

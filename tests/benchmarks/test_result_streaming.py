@@ -89,7 +89,7 @@ async def test_stream_startup_reads_only_the_first_window(
     monkeypatch.setattr(jobs_module, "JobStorage", lambda _redis: storage)
     monkeypatch.setattr(
         jobs_module,
-        "_task_to_detail",
+        "task_to_detail",
         lambda task: jobs_module.TaskDetail(
             task_id=task.task_id,
             task_type=task.task_type.value,

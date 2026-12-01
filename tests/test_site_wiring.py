@@ -324,7 +324,7 @@ def test_media_that_says_it_has_no_drm_is_not_drm():
     Privacy file went to the DRM downloader and failed."""
     from ultima_scraper_backend.content_persistence import ContentPersistenceMixin
 
-    extract = ContentPersistenceMixin._extract_drm_manifest_payload
+    extract = ContentPersistenceMixin.extract_drm_manifest_payload
     assert extract({"id": 1, "url": "https://cdn.test/a.jpg", "drm": False}) == (False, {})
     assert extract({"id": 1, "url": "https://cdn.test/a.jpg"}) == (False, {})
     assert extract({"id": 1, "drm": True}) == (True, {})

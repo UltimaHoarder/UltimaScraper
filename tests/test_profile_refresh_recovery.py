@@ -21,7 +21,7 @@ async def test_profile_reads_have_recovery_budget_but_other_commands_do_not(comm
         state=TaskState.COMPLETED,
         result=SimpleNamespace(success=True, message='done', output={}),
     )))
-    await manager._submit_worker_api_command('onlyfans', command, {}, None, guest=True)
+    await manager.submit_worker_api_command('onlyfans', command, {}, None, guest=True)
     assert prepare.await_args.args[0].tasks[0].max_attempts == attempts
 
 
@@ -50,7 +50,7 @@ async def test_expired_saved_job_joins_one_replacement_across_processes(monkeypa
                               payload={'error_code': 'worker_lease_expired'} if structured else {})
     completed = SimpleNamespace(success=True, message='done', payload={'lookups': {'123': {}}})
     submit = AsyncMock(side_effect=[expired, completed, expired, completed])
-    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(_submit_worker_api_command=submit))
+    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(submit_worker_api_command=submit))
     assert await users._run_profile_refresh('onlyfans', 123, site_db)
     assert await users._run_profile_refresh('onlyfans', 123, site_db)
     identities = [call.kwargs['idempotency_key'] for call in submit.await_args_list]
@@ -62,7 +62,7 @@ async def test_expired_saved_job_joins_one_replacement_across_processes(monkeypa
 async def test_recovery_stops_at_replacement_budget_and_preserves_real_errors(monkeypatch, refresh_setup):
     site_db, persist = refresh_setup
     submit = AsyncMock(return_value=SimpleNamespace(success=False, message=WORKER_LEASE_EXHAUSTED, payload={}))
-    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(_submit_worker_api_command=submit))
+    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(submit_worker_api_command=submit))
     assert not await users._run_profile_refresh('onlyfans', 123, site_db)
     assert submit.await_count == 2
     persist.assert_not_awaited()
@@ -79,7 +79,7 @@ async def test_queue_timeout_keeps_waiting_for_same_job_instead_of_latching_fail
         SimpleNamespace(success=False, message='wait timed out', payload={'pending': True}),
         SimpleNamespace(success=True, message='done', payload={'lookups': {}}),
     ])
-    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(_submit_worker_api_command=submit))
+    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(submit_worker_api_command=submit))
     assert await users._run_profile_refresh('onlyfans', 123, site_db, force=True)
     assert submit.await_count == 2
     assert submit.await_args_list[0].kwargs['idempotency_key'] == submit.await_args_list[1].kwargs['idempotency_key']

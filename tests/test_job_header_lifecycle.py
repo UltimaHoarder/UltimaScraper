@@ -84,7 +84,7 @@ async def test_header_retirement_reclaims_only_its_event_stream(
         await storage.delete_job(job_id)
     else:
         await client.set(runtime_admission.PRESSURE_KEY, "1")
-        key = materializer._mps_materialization_lock_key(job_id)
+        key = materializer.mps_materialization_lock_key(job_id)
         await client.set(key, "test-owner")
         assert await durable._yield_archived_header(storage, plan, lock_key=key, lock_owner="test-owner")
     assert not await client.exists(own_stream)
@@ -165,11 +165,11 @@ async def test_header_yield_fences_queue_cleanup_before_any_removal(
         assert await durable.advance(window_runtime, job_id) is True
         plan = store.get(job_id)
     await client.set(runtime_admission.PRESSURE_KEY, "1")
-    key = materializer._mps_materialization_lock_key(job_id)
+    key = materializer.mps_materialization_lock_key(job_id)
     event_key = EventLog.STREAM_KEY_FORMAT.format(job_id=job_id)
     await client.xadd(event_key, {"event": "retained until safe retirement"})
     await client.set(key, "other-owner" if guard == "lost-owner" else "test-owner")
-    monkeypatch.setattr(JobManager, "_resolve_backend_assignment", AsyncMock(return_value="fixture"))
+    monkeypatch.setattr(JobManager, "resolve_backend_assignment", AsyncMock(return_value="fixture"))
     queue = JobManager(window_runtime.redis).router._queue_key("fixture")
     member = f"{job_id}:old-reference"
     await client.zadd(queue, {member: 1, "another-job:ready": 2})
@@ -186,7 +186,7 @@ async def test_header_yield_fences_queue_cleanup_before_any_removal(
 
         monkeypatch.setattr(client, "zscan", interrupted)
     if guard in {"lost-owner", "owner-changes-during-scan"}:
-        with pytest.raises(materializer._MPSMaterializationLockLost):
+        with pytest.raises(materializer.MPSMaterializationLockLost):
             await durable._yield_archived_header(storage, plan, lock_key=key, lock_owner="test-owner")
     else:
         assert await durable._yield_archived_header(storage, plan, lock_key=key, lock_owner="test-owner") is (guard == "archived")

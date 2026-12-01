@@ -24,11 +24,11 @@ def weighted_pool():
 
 def test_clustered_weighted_pool_has_bounded_fallback_concentration():
     pool, geo = weighted_pool()
-    groups = mps_tasks._group_mps_proxy_countries(pool, geo)
+    groups = mps_tasks.group_mps_proxy_countries(pool, geo)
     weights = mps_tasks._weighted_country_counts(pool, geo)
     counts = Counter()
     for index in range(10000):
-        primary, fallbacks, direct = mps_tasks._resolve_mps_task_routes(
+        primary, fallbacks, direct = mps_tasks.resolve_mps_task_routes(
             task_index=index,
             proxy_pool=pool,
             proxy_start_index=0,
@@ -60,12 +60,12 @@ def test_route_plan_is_independent_of_materialization_batch_boundaries():
         "conclusive_miss_threshold": 3,
     }
     user_ids = list(range(10000, 10100))
-    whole = mps_tasks._build_mps_task_batch(
+    whole = mps_tasks.build_mps_task_batch(
         target_user_ids=user_ids, candidate_offset=57, **kwargs
     )
-    split = mps_tasks._build_mps_task_batch(
+    split = mps_tasks.build_mps_task_batch(
         target_user_ids=user_ids[:23], candidate_offset=57, **kwargs
-    ) + mps_tasks._build_mps_task_batch(
+    ) + mps_tasks.build_mps_task_batch(
         target_user_ids=user_ids[23:], candidate_offset=80, **kwargs
     )
     for original, resumed in zip(whole, split):

@@ -106,7 +106,7 @@ async def main(path):
             "ultima_scraper_backend.job_system._phase_baseline",
         ).LifecycleBatcher
     batcher = batcher_type(ledger) if after else None
-    pool = SimpleNamespace(_ledger_persisting_tasks=set())
+    pool = SimpleNamespace(ledger_persisting_tasks=set())
     active, buffered = set(), deque()
     stage_changed = asyncio.Event()
     finished, durations = [], []
@@ -158,7 +158,7 @@ async def main(path):
                     "at": now,
                     "active": sum(not t.done() for t in active),
                     "buffered": len(buffered),
-                    "persisting": len(pool._ledger_persisting_tasks),
+                    "persisting": len(pool.ledger_persisting_tasks),
                     "loop_lag_ms": max(0, now - previous - 0.05) * 1000,
                     "rss_kib": process.memory_info().rss / 1024,
                     "cpu_seconds": sum(process.cpu_times()[:2]),
@@ -250,7 +250,7 @@ async def main(path):
             await asyncio.sleep(0.65 + (item.user_id % 100) / 800)
         handler_ms = (time.monotonic() - handler_started) * 1000.0
         if after:
-            pool._ledger_persisting_tasks.add(owned.task_id)
+            pool.ledger_persisting_tasks.add(owned.task_id)
             stage_changed.set()
         try:
             invalid = (
@@ -333,7 +333,7 @@ async def main(path):
             ):
                 writer_sums[name] = writer_sums.get(name, 0) + getattr(timed, name)
         finally:
-            pool._ledger_persisting_tasks.discard(owned.task_id)
+            pool.ledger_persisting_tasks.discard(owned.task_id)
             if native_worker_loop:
                 active.discard(asyncio.current_task())
 
@@ -363,9 +363,9 @@ async def main(path):
             redis.client, worker.backend_id, worker.worker_id
         )
         worker._claim_runtime_context = {}
-        worker._shutdown_event = asyncio.Event()
-        worker._ledger_persisting_tasks = pool._ledger_persisting_tasks
-        worker._ledger_lifecycle_batcher = batcher
+        worker.shutdown_event = asyncio.Event()
+        worker.ledger_persisting_tasks = pool.ledger_persisting_tasks
+        worker.ledger_lifecycle_batcher = batcher
         worker.compute_dynamic_concurrency = lambda: fetch_slots
         pool = worker
         update_status = worker._update_worker_status
@@ -380,7 +380,7 @@ async def main(path):
         async def execute_ready(job_id, task_id, **kwargs):
             nonlocal stage_changed
             stage_changed = worker._ledger_stage_changed
-            _, owned = worker._ledger_claims.pop((job_id, task_id))
+            _, owned = worker.ledger_claims.pop((job_id, task_id))
             await execute(owned)
             return None, True, None
 
@@ -411,7 +411,7 @@ async def main(path):
                     "state"
                 ] == "completed":
                     worker.running = False
-                    worker._shutdown_event.set()
+                    worker.shutdown_event.set()
                     worker._ledger_stage_changed.set()
                     return
                 await asyncio.sleep(0.25)

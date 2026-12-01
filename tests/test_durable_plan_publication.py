@@ -11,7 +11,7 @@ from ultima_scraper_backend.job_system import durable as durable_module
 @pytest.mark.parametrize("lose_owner", [False, True])
 async def test_ensure_plan_rechecks_window_and_owner_after_watch_conflict(lose_owner):
     from ultima_scraper_backend.job_system.materializer import (
-        _MPSMaterializationLockLost,
+        MPSMaterializationLockLost,
     )
 
     storage = MagicMock()
@@ -33,7 +33,7 @@ async def test_ensure_plan_rechecks_window_and_owner_after_watch_conflict(lose_o
     policy = MagicMock(scope="ordinary", budget_key="budget", waiting_key="waiting", waiting_set_key="waiting-set")
     with patch.object(durable_module, "ensure_job", new_callable=AsyncMock), patch.object(durable_module, "window_policy", return_value=policy):
         if lose_owner:
-            with pytest.raises(_MPSMaterializationLockLost):
+            with pytest.raises(MPSMaterializationLockLost):
                 await durable_module.ensure_plan(storage, plan, lock_key="lock", lock_owner="owner")
             assert pipe.execute.await_count == 1
             assert pipe.hmget.await_count == 1

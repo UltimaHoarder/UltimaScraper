@@ -14,7 +14,7 @@ from sqlalchemy import event, text
 from test_execution_ledger import ledger, ledger_engine, postgres_engine, submit, task
 from ultima_scraper_backend.database.job_partitions import (
     HISTORY_TABLES,
-    _owned_partition,
+    owned_partition,
     ensure_history_partition,
     partition_name,
 )
@@ -60,7 +60,7 @@ def test_job_submission_coexists_with_backup_parent_locks(
         submit(ledger, [task()], identity="job-during-backup")
         with ledger.session_factory() as session:
             for table in HISTORY_TABLES:
-                assert _owned_partition(session, "job-during-backup", table)
+                assert owned_partition(session, "job-during-backup", table)
                 leaf = "management." + partition_name("job-during-backup", table)
                 # ATTACH must retain the global identity guards and indexes.
                 parent_indexes = session.scalar(
@@ -102,13 +102,13 @@ def test_partition_create_and_attach_roll_back_together(ledger, partitioned_engi
     leaf = "management." + partition_name(identity)
     with ledger.session_factory() as session:
         assert ensure_history_partition(session, identity, "execution_mutations")
-        assert _owned_partition(session, identity)
+        assert owned_partition(session, identity)
         session.rollback()
     with ledger.session_factory() as session:
         assert session.scalar(text("SELECT to_regclass(:leaf)"), {"leaf": leaf}) is None
         assert ensure_history_partition(session, identity, "execution_mutations")
         assert ensure_history_partition(session, identity, "execution_mutations")
-        assert _owned_partition(session, identity)
+        assert owned_partition(session, identity)
         session.commit()
 
 
@@ -149,7 +149,7 @@ def test_failed_admission_rolls_back_partitions_and_run(
     submit(ledger, [task()], identity=identity)
     with ledger.session_factory() as session:
         for table in HISTORY_TABLES:
-            assert _owned_partition(session, identity, table)
+            assert owned_partition(session, identity, table)
 
 
 @pytest.mark.parametrize(
@@ -235,4 +235,4 @@ def test_concurrent_admissions_take_ddl_fence_before_run_insert(
                 == 1
             )
             for table in HISTORY_TABLES:
-                assert _owned_partition(session, identity, table)
+                assert owned_partition(session, identity, table)

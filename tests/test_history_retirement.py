@@ -53,7 +53,7 @@ def history(partitioned, ledger, monkeypatch):
                 "TRUNCATE management.execution_outbox_identities, management.execution_attempt_identities, management.job_task_identities"
             )
         )
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda session: None)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda session: None)
     return ledger
 
 
@@ -129,13 +129,13 @@ def test_retirement_waits_for_grace_delivery_floor_and_queued_writes(
     assert _leaves(partitioned, "job-young") >= {"execution_outbox", "execution_mutations"}
 
     # A plugin that has not consumed the run's events keeps its outbox leaf.
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda session: 0)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda session: 0)
     assert _retire(history) == {"retired": 1, "busy": 0, "waiting": 1}
     assert "execution_outbox" in _leaves(partitioned, "job-young")
     assert "execution_mutations" not in _leaves(partitioned, "job-young")
 
     _finished(history, "job-undelivered", deliver=False)
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda session: None)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda session: None)
     result = _retire(history)
     assert "execution_outbox" in _leaves(partitioned, "job-undelivered")
     assert "execution_outbox" not in _leaves(partitioned, "job-young")
@@ -582,7 +582,7 @@ def test_leaf_dropped_by_another_process_does_not_abort_the_cycle(
     _finished(history, "api-raced")
     leaf = partition_name("api-raced", "execution_outbox")
     locked = history_retirement._terminal_run_locked
-    owned = history_retirement._owned_partition
+    owned = history_retirement.owned_partition
 
     def drop_first(session, run_id, grace):
         with partitioned.begin() as connection:
@@ -593,7 +593,7 @@ def test_leaf_dropped_by_another_process_does_not_abort_the_cycle(
     monkeypatch.setattr(history_retirement, "_terminal_run_locked", drop_first)
     monkeypatch.setattr(
         history_retirement,
-        "_owned_partition",
+        "owned_partition",
         lambda session, run_id, table="execution_mutations": table == "execution_outbox"
         or owned(session, run_id, table),
     )

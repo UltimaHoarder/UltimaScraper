@@ -341,7 +341,7 @@ async def test_archive_marker_makes_partial_purge_restart_safe(
         staticmethod(lambda _job_id: len(inserted_rows)),
     )
 
-    assert await storage._archive_job_tasks_to_db(job.job_id) == 2
+    assert await storage.archive_job_tasks_to_db(job.job_id) == 2
     marker_key = storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     assert json.loads((await redis.get(marker_key)).decode())["task_count"] == 2
 
@@ -352,7 +352,7 @@ async def test_archive_marker_makes_partial_purge_restart_safe(
         storage.TASK_KEY.format(job_id=job.job_id, task_id="task-a")
     )
     await redis.client.zrem(storage.TASK_INDEX_KEY.format(job_id=job.job_id), "task-a")
-    assert await storage._archive_job_tasks_to_db(job.job_id) == 2
+    assert await storage.archive_job_tasks_to_db(job.job_id) == 2
     assert {row["task_id"] for row in inserted_rows} == {"task-a", "task-b"}
 
     assert await storage.purge_job_task_blobs(job.job_id) == 1
@@ -360,7 +360,7 @@ async def test_archive_marker_makes_partial_purge_restart_safe(
 
     # A delayed duplicate archive command can arrive after the source working
     # set was purged. It must preserve the already-canonical database rows.
-    assert await storage._archive_job_tasks_to_db(job.job_id) == 2
+    assert await storage.archive_job_tasks_to_db(job.job_id) == 2
     assert {row["task_id"] for row in inserted_rows} == {"task-a", "task-b"}
 
 
@@ -382,7 +382,7 @@ async def test_archive_marker_fails_closed_when_database_rows_are_missing(
     )
 
     with pytest.raises(RuntimeError, match="archive.*incomplete"):
-        await storage._archive_job_tasks_to_db(job_id)
+        await storage.archive_job_tasks_to_db(job_id)
 
 
 @pytest.mark.asyncio
@@ -403,7 +403,7 @@ async def test_terminal_reconciler_finds_stranded_job() -> None:
     )
     await redis.client.zadd(storage.TASK_INDEX_KEY.format(job_id=job_id), {"task-a": 1})
     finalize = AsyncMock()
-    reconciler.manager._finalize_terminal_job_cleanup = finalize
+    reconciler.manager.finalize_terminal_job_cleanup = finalize
 
     assert await reconciler.run_once() == 1
     finalize.assert_awaited_once_with(job_id, terminal_state=JobState.CANCELLED)

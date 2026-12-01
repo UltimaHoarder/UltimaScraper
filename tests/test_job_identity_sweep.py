@@ -165,7 +165,7 @@ def test_physical_cursor_rolls_back_with_its_page(partitioned_ledger, monkeypatc
             SELECT 'job-test',md5(n::text) FROM generate_series(1,12) n"""))
         session.commit()
     monkeypatch.setattr(job_partitions, "identity_cleanup_uses_sweep", lambda session, table, run_id: table == "job_tasks")
-    save = ledger._save_deletion_progress
+    save = ledger.save_deletion_progress
     cursors = []
 
     def fail_once(run_id, value, **kwargs):
@@ -175,7 +175,7 @@ def test_physical_cursor_rolls_back_with_its_page(partitioned_ledger, monkeypatc
                 raise OperationalError("checkpoint", {}, SerializationFailure("retry"))
         return save(run_id, value, **kwargs)
 
-    monkeypatch.setattr(ledger, "_save_deletion_progress", fail_once)
+    monkeypatch.setattr(ledger, "save_deletion_progress", fail_once)
     assert ledger.delete("job-test", batch_size=2, receipt_queue=ReceiptQueueSnapshot())
     assert cursors[0] == cursors[1]
     with ledger.session_factory() as session:

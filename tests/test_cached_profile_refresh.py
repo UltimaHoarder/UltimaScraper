@@ -35,7 +35,7 @@ async def test_refresh_scheduler_reuses_existing_per_user_dispatch(monkeypatch):
     from ultima_scraper_backend.database import factory
     monkeypatch.setattr(factory, 'MultiSiteDatabaseManager', lambda: SimpleNamespace(
         get_or_create_manager=lambda site: site_db))
-    monkeypatch.setattr(users, '_ensure_profile_refresh_started', lambda *args: calls.append(args))
+    monkeypatch.setattr(users, 'ensure_profile_refresh_started', lambda *args: calls.append(args))
     await profile_refresh.refresh_cached_profiles([('onlyfans', 7), ('fansly', 7)])
     assert calls == [('onlyfans', 7, site_db), ('fansly', 7, site_db)]
 
@@ -118,7 +118,7 @@ async def test_worker_job_identity_is_stable_for_a_profile_version_and_isolated_
     manager._job_storage = SimpleNamespace(fetch_task=AsyncMock(return_value=SimpleNamespace(
         state=TaskState.COMPLETED, result=SimpleNamespace(success=True, message='done', output={'lookups':{}}))))
     for site, version in [('onlyfans','missing'),('onlyfans','missing'),('fansly','missing'),('onlyfans','new')]:
-        result = await manager._submit_worker_api_command(site, 'refresh_profile', {'user_id':7}, None,
+        result = await manager.submit_worker_api_command(site, 'refresh_profile', {'user_id':7}, None,
             guest=True, idempotency_key=f'profile:{site}:7:{version}')
         assert result.success
     jobs = [call.args[0] for call in prepare.await_args_list]

@@ -40,7 +40,7 @@ async def fixture(monkeypatch, redis_manager, *, count=4):
     await storage.persist_job(job, persist_tasks=True)
     await legacy.initialize_task_state(storage, job, return_ready_task_ids=False)
     monkeypatch.setattr(
-        JobManager, "_resolve_backend_assignment", AsyncMock(return_value=None)
+        JobManager, "resolve_backend_assignment", AsyncMock(return_value=None)
     )
     route = AsyncMock()
     monkeypatch.setattr(JobManager, "_route_pending_job", route)

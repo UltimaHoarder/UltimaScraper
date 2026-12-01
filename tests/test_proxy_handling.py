@@ -134,7 +134,7 @@ async def test_proxy_update_persists_enabled_state(monkeypatch) -> None:
 
     proxy = Proxy(url="http://proxy.example:8080")
     persist_config = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist_config)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist_config)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=Network(proxies=[proxy])),
     )
@@ -456,7 +456,7 @@ async def test_add_proxy_with_group_and_embedded_credentials(monkeypatch) -> Non
     from ultima_scraper_backend.api.routes import proxies as proxies_module
 
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[])),
     )
@@ -485,7 +485,7 @@ async def test_update_proxy_group(monkeypatch) -> None:
 
     proxy = Proxy(url="http://203.0.113.10:6754", group="OldGroup")
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=Network(proxies=[proxy])),
     )
@@ -503,7 +503,7 @@ async def test_bulk_add_proxies_with_raw_text(monkeypatch) -> None:
     from ultima_scraper_backend.api.routes import proxies as proxies_module
 
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[])),
     )
@@ -533,7 +533,7 @@ async def test_bulk_assign_group(monkeypatch) -> None:
     p2 = Proxy(url="http://203.0.113.20:6014", group="OldB")
     p3 = Proxy(url="http://203.0.113.30:6462")
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[p1, p2, p3])),
     )
@@ -559,7 +559,7 @@ async def test_update_group_settings(monkeypatch) -> None:
     p2 = Proxy(url="http://203.0.113.20:6014", max_connections=4, group="TargetGroup")
     p3 = Proxy(url="http://203.0.113.30:6462", max_connections=4, group="OtherGroup")
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     network = Network(proxies=[p1, p2, p3])
     network.downloads.per_domain_concurrency = 16
     config = SimpleNamespace(settings=SimpleNamespace(network=network))
@@ -615,7 +615,7 @@ async def test_bulk_update_proxy_state(monkeypatch) -> None:
     p2 = Proxy(url="http://203.0.113.20:6014", enabled=True)
     p3 = Proxy(url="http://203.0.113.30:6462", enabled=True)
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[p1, p2, p3])),
     )
@@ -642,7 +642,7 @@ async def test_bulk_delete_proxies(monkeypatch) -> None:
     p2 = Proxy(url="http://203.0.113.20:6014")
     p3 = Proxy(url="http://203.0.113.30:6462")
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[p1, p2, p3])),
     )
@@ -673,7 +673,7 @@ async def test_bulk_sync_proxies(monkeypatch) -> None:
     p2 = Proxy(url="http://203.0.113.20:6014", username="user2")
     p3 = Proxy(url="http://203.0.113.30:6462")
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[p1, p2, p3])),
     )
@@ -722,7 +722,7 @@ async def test_bulk_sync_proxies_target_group_preserves_other_groups(monkeypatch
     ungrouped = Proxy(url="http://3.3.3.1:8080", group=None)                     # Out of scope
 
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[ga_1, ga_2, gb_1, gb_2, ungrouped])),
     )
@@ -767,7 +767,7 @@ async def test_bulk_sync_proxies_default_group_inferred_scope(monkeypatch) -> No
     dc_1 = Proxy(url="http://dc.1:8080", group="Datacenter")
 
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[res_1, res_2, dc_1])),
     )
@@ -795,7 +795,7 @@ async def test_bulk_sync_proxies_ungrouped_scope(monkeypatch) -> None:
     g1 = Proxy(url="http://g.1:8080", group="NamedGroup")
 
     persist = Mock()
-    monkeypatch.setattr(proxies_module, "_persist_proxy_config", persist)
+    monkeypatch.setattr(proxies_module, "persist_proxy_config", persist)
     config = SimpleNamespace(
         settings=SimpleNamespace(network=SimpleNamespace(proxies=[u1, u2, g1])),
     )

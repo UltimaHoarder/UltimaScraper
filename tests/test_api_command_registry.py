@@ -65,7 +65,7 @@ async def test_run_api_command_executes_blocked_users(
             },
         )
     )
-    monkeypatch.setattr(manager, "_submit_worker_api_command", mock_submit)
+    monkeypatch.setattr(manager, "submit_worker_api_command", mock_submit)
 
     result = await manager.run_api_command(
         "onlyfans",
@@ -149,6 +149,6 @@ def test_api_command_defaults_run_before_normal_ready_tasks():
 
     from ultima_scraper_backend.job_system.routing import BackendRouter
 
-    for method in (BackendManager.run_api_command, BackendManager._submit_worker_api_command):
+    for method in (BackendManager.run_api_command, BackendManager.submit_worker_api_command):
         priority = inspect.signature(method).parameters["priority"].default
         assert priority * BackendRouter.READY_SCORE_SCALE < 0

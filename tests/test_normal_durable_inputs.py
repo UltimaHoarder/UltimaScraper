@@ -325,7 +325,7 @@ async def test_archive_preserves_inputs_and_separate_results(database, redis_man
         value.result = TaskResult(success=True, output={"evidence": "retained result"})
     await store.persist_job(job, persist_tasks=True)
     assert (
-        await store._archive_job_tasks_to_db(job.job_id, batch_size=2, max_bytes=50000)
+        await store.archive_job_tasks_to_db(job.job_id, batch_size=2, max_bytes=50000)
         == 3
     )
     await store.purge_job_task_blobs(job.job_id)

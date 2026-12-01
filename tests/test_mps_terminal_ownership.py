@@ -118,14 +118,14 @@ async def test_cancel_racing_replacement_does_not_cancel_the_new_definition(
         job_id, tasks=[Task(task_type=TaskType.SCRAPE, site_name="OnlyFans", user_id=7)]
     )
     entered, release = asyncio.Event(), asyncio.Event()
-    resolve = manager._resolve_backend_assignment
+    resolve = manager.resolve_backend_assignment
 
     async def pause_after_read(*args, **kwargs):
         entered.set()
         await release.wait()
         return await resolve(*args, **kwargs)
 
-    monkeypatch.setattr(manager, "_resolve_backend_assignment", pause_after_read)
+    monkeypatch.setattr(manager, "resolve_backend_assignment", pause_after_read)
     cancellation = asyncio.create_task(
         manager.cancel_job_by_id(job_id, wait_for_resource_cleanup=False)
     )
@@ -323,13 +323,13 @@ async def test_api_reports_definition_conflict_from_real_cancellation(
         )
 
     # Updates resolve routing too; restore the real method before doing the edit.
-    resolve = manager._resolve_backend_assignment
+    resolve = manager.resolve_backend_assignment
 
     async def replace_once(_job_id):
-        monkeypatch.setattr(manager, "_resolve_backend_assignment", resolve)
+        monkeypatch.setattr(manager, "resolve_backend_assignment", resolve)
         return await replace_during_assignment(_job_id)
 
-    monkeypatch.setattr(manager, "_resolve_backend_assignment", replace_once)
+    monkeypatch.setattr(manager, "resolve_backend_assignment", replace_once)
     monkeypatch.setattr(jobs, "JobManager", lambda _redis: manager)
     publish = AsyncMock()
     monkeypatch.setattr(jobs, "publish_ws_event", publish)

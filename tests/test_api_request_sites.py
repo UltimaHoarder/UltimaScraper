@@ -61,7 +61,7 @@ async def test_a_site_without_the_method_is_refused(fake_sites, monkeypatch) -> 
     manager = BackendManager.__new__(BackendManager)
     manager._api_command_map = API_COMMAND_MAP
     submit = AsyncMock(return_value=BackendResult(True, "ok", {}))
-    monkeypatch.setattr(manager, "_submit_worker_api_command", submit)
+    monkeypatch.setattr(manager, "submit_worker_api_command", submit)
 
     refused = await manager.run_api_command("plain", "blocked_users", {}, account_id=1)
     allowed = await manager.run_api_command("search", "search_chats", {"query": "a"}, account_id=1)

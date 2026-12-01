@@ -138,7 +138,7 @@ async def test_empty_sql_claims_never_fall_back_to_redis(
     router = ledger_runtime.LedgerRouterAdapter(worker)
     assert await router.claim_ready_tasks("owned-backend", count=4) == []
     assert [call.kwargs["lane"] for call in ledger.claim_many.call_args_list] == lanes
-    assert worker._ledger_claims == {}
+    assert worker.ledger_claims == {}
 
 
 @pytest.mark.asyncio
@@ -175,7 +175,7 @@ async def test_worker_refuses_task_without_sql_attempt():
     worker = worker_pool.Worker.__new__(worker_pool.Worker)
     worker.worker_id = "owned-worker"
     worker._claim_runtime_context = {}
-    worker._ledger_claims = {}
+    worker.ledger_claims = {}
     worker.task_job_storage = SimpleNamespace(
         fetch_job=AsyncMock(), fetch_task=AsyncMock()
     )
@@ -195,7 +195,7 @@ async def test_worker_loop_executes_sql_claims_without_redis_dispatch(monkeypatc
     worker.supported_sites = ["onlyfans"]
     worker.worker_count, worker.worker_index = 1, 0
     worker.apis, worker.task_job_storage = {"onlyfans": object()}, object()
-    worker._shutdown_event = asyncio.Event()
+    worker.shutdown_event = asyncio.Event()
     worker._claim_runtime_context = {}
     worker._update_worker_status = AsyncMock()
     worker.compute_dynamic_concurrency = lambda: 8
@@ -216,7 +216,7 @@ async def test_worker_loop_executes_sql_claims_without_redis_dispatch(monkeypatc
     assert execute.await_args.args == (worker, ledger, claim)
     # Eight fetch slots plus min(8, batch) persistence slots share one attempt set.
     assert execute.await_args.kwargs["effective_worker_concurrency"] == 16
-    assert worker._ledger_claims == {}
+    assert worker.ledger_claims == {}
     assert not worker.running
 
 

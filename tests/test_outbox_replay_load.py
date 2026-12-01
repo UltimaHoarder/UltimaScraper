@@ -116,10 +116,10 @@ class ScalarSession:
 
 
 def test_plugin_floor_is_the_slowest_enabled_reader():
-    from ultima_scraper_backend.database.outbox_retention import _plugin_event_floor
+    from ultima_scraper_backend.database.outbox_retention import plugin_event_floor
 
-    assert _plugin_event_floor(ScalarSession({"to_regclass": False})) is None
-    assert _plugin_event_floor(ScalarSession({"to_regclass": True, "min(c.sequence)": 167_517_162})) == 167_517_162
+    assert plugin_event_floor(ScalarSession({"to_regclass": False})) is None
+    assert plugin_event_floor(ScalarSession({"to_regclass": True, "min(c.sequence)": 167_517_162})) == 167_517_162
 
 
 def test_retention_hours_come_from_settings(monkeypatch):
@@ -129,9 +129,9 @@ def test_retention_hours_come_from_settings(monkeypatch):
     from ultima_scraper_backend.job_system import resources
 
     session = SimpleNamespace(begin_nested=nullcontext)
-    monkeypatch.setattr(resources, "_persisted_job_execution_setting", lambda name, db_session=None: 24)
+    monkeypatch.setattr(resources, "persisted_job_execution_setting", lambda name, db_session=None: 24)
     assert outbox_retention._retention_hours(session) == 24
-    monkeypatch.setattr(resources, "_persisted_job_execution_setting", lambda name, db_session=None: None)
+    monkeypatch.setattr(resources, "persisted_job_execution_setting", lambda name, db_session=None: None)
     assert outbox_retention._retention_hours(session) == outbox_retention.DEFAULT_RETENTION_HOURS
 
 
@@ -148,7 +148,7 @@ def test_active_execution_shrinks_the_batch_instead_of_pausing(monkeypatch):
 
     monkeypatch.setattr(outbox_retention, "_purge_partitioned_outbox", partitioned)
     monkeypatch.setattr(outbox_retention, "_retention_hours", lambda session: 168)
-    monkeypatch.setattr(outbox_retention, "_plugin_event_floor", lambda session: 42)
+    monkeypatch.setattr(outbox_retention, "plugin_event_floor", lambda session: 42)
 
     class Session(ScalarSession):
         def execute(self, statement, params=None):

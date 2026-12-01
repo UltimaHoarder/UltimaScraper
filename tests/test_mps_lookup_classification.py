@@ -162,7 +162,7 @@ async def test_three_miss_contract_through_real_guest_lookup(
     }
     monkeypatch.setattr(
         handler,
-        "_resolve_guest_auth",
+        "resolve_guest_auth",
         AsyncMock(side_effect=lambda site_api, proxy_url, worker_id: auths[proxy_url]),
     )
     monkeypatch.setattr(handler, "MPS_GUEST_ROUTE_RETRY_DELAY_SECONDS", 0)
@@ -228,7 +228,7 @@ async def test_proxy_auth_failure_uses_frozen_reserve_before_next_task_lookup(
     auths[routes[0]] = auth_for({"error": {"code": 0, "proxy_code": proxy_code}})
     monkeypatch.setattr(
         handler,
-        "_resolve_guest_auth",
+        "resolve_guest_auth",
         AsyncMock(side_effect=lambda site_api, proxy_url, worker_id: auths[proxy_url]),
     )
     monkeypatch.setattr(handler, "MPS_GUEST_ROUTE_RETRY_DELAY_SECONDS", 0)

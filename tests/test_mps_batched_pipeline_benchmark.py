@@ -332,7 +332,7 @@ async def test_batched_pipeline(
                 max_queue_bytes=64 * 1024 * 1024,
                 timeout_seconds=120,
             )
-            pools = [SimpleNamespace(_ledger_persisting_tasks=set()) for _ in engines]
+            pools = [SimpleNamespace(ledger_persisting_tasks=set()) for _ in engines]
             batchers = (
                 [
                     (
@@ -408,7 +408,7 @@ async def test_batched_pipeline(
                 fenced = FencedWriter(client, ledgers[index], owned, storage)
                 await asyncio.sleep(0.65 + (item.user_id % 100) / 800)
                 if after:
-                    pools[index]._ledger_persisting_tasks.add(owned.task_id)
+                    pools[index].ledger_persisting_tasks.add(owned.task_id)
                     stage_changed.set()
                 try:
                     if item.user_id % 100 < 17:
@@ -443,7 +443,7 @@ async def test_batched_pipeline(
                     durations.append(time.monotonic() - started)
                     finished.append(time.monotonic())
                 finally:
-                    pools[index]._ledger_persisting_tasks.discard(owned.task_id)
+                    pools[index].ledger_persisting_tasks.discard(owned.task_id)
 
             async def dispatch(
                 index,

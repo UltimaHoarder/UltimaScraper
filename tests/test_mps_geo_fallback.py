@@ -184,7 +184,7 @@ async def test_scrape_handler_recovers_via_fallback_proxy_on_geoblock(
     database_writes = _database_writer()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -254,7 +254,7 @@ async def test_scrape_handler_recovers_when_primary_guest_auth_fails(
     mark_invalid_mock = AsyncMock()
     database_writes = _database_writer()
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -331,7 +331,7 @@ async def test_scrape_handler_uses_direct_connection_at_configured_route_index(
 
     mark_invalid_mock = AsyncMock()
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -411,7 +411,7 @@ async def test_scrape_handler_times_out_bad_route_and_uses_fallback(
         0.01,
     )
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -485,7 +485,7 @@ async def test_scrape_handler_times_out_guest_auth_init_and_uses_fallback(
         0.01,
     )
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -580,7 +580,7 @@ async def test_guest_lookup_retries_only_inconclusive_routes(
 
     mark_invalid = AsyncMock()
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         resolve_auth,
     )
     monkeypatch.setattr(
@@ -648,7 +648,7 @@ async def test_scrape_handler_does_not_retire_user_when_all_lookups_time_out(
         0.01,
     )
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         AsyncMock(return_value=SimpleNamespace(id=1, username="guest")),
     )
     monkeypatch.setattr(
@@ -704,7 +704,7 @@ async def test_scrape_handler_does_not_mark_invalid_after_guest_auth_failure(
 
     mark_invalid_mock = AsyncMock()
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -769,7 +769,7 @@ async def test_scrape_handler_masks_proxy_credentials_in_fallback_logs(
         return resolved_user if authed is fallback_authed else None
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -827,7 +827,7 @@ async def test_scrape_handler_marks_invalid_when_all_fallbacks_fail(
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -871,7 +871,7 @@ def test_resolve_mps_task_routes_3_hop_maximum() -> None:
     pool = [f"http://p{i}:8080" for i in range(10)]
 
     # When direct route is included: 1 primary + 1 fallback + 1 direct = 3 total hops
-    primary, fallbacks, direct_idx = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, direct_idx = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -883,7 +883,7 @@ def test_resolve_mps_task_routes_3_hop_maximum() -> None:
     assert (1 + len(fallbacks) + 1) == 3
 
     # When direct route is excluded: 1 primary + 2 fallbacks = 3 total hops
-    primary, fallbacks, direct_idx = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, direct_idx = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -912,7 +912,7 @@ def test_resolve_mps_task_routes_selects_geo_diverse_fallbacks() -> None:
     }
 
     # With direct connection (max 2 proxies): should select US primary and skip US-2, US-3 to select GB-1
-    primary, fallbacks, _ = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, _ = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -923,7 +923,7 @@ def test_resolve_mps_task_routes_selects_geo_diverse_fallbacks() -> None:
     assert fallbacks == ["http://proxy-gb-1:8080"]
 
     # Without direct connection (max 3 proxies): should select US primary, GB-1, and DE-1
-    primary, fallbacks, _ = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, _ = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -951,7 +951,7 @@ def test_resolve_mps_task_routes_partial_geo_fills_residual_slots() -> None:
     # All proxies are US. With include_direct=False (needs 3 proxies):
     # Pass 1 picks us-1. Pass 2 finds no distinct countries.
     # Pass 3 fills residual slots with us-2 and us-3.
-    primary, fallbacks, _ = mps_tasks._resolve_mps_task_routes(
+    primary, fallbacks, _ = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -982,7 +982,7 @@ def test_resolve_mps_task_routes_rotates_geo_fallbacks_across_tasks() -> None:
     }
 
     # Primary order stays cyclic; each task gets distinct geographic fallbacks.
-    p0, f0, _ = mps_tasks._resolve_mps_task_routes(
+    p0, f0, _ = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -993,7 +993,7 @@ def test_resolve_mps_task_routes_rotates_geo_fallbacks_across_tasks() -> None:
     assert {geo_map[url] for url in f0} == {"GB", "DE"}
 
     # Task 1 retains the next primary and geographic diversity.
-    p1, f1, _ = mps_tasks._resolve_mps_task_routes(
+    p1, f1, _ = mps_tasks.resolve_mps_task_routes(
         task_index=1,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -1004,7 +1004,7 @@ def test_resolve_mps_task_routes_rotates_geo_fallbacks_across_tasks() -> None:
     assert {geo_map[url] for url in f1} == {"GB", "DE"}
 
     # A GB primary gets US and DE fallbacks.
-    p2, f2, _ = mps_tasks._resolve_mps_task_routes(
+    p2, f2, _ = mps_tasks.resolve_mps_task_routes(
         task_index=2,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -1015,7 +1015,7 @@ def test_resolve_mps_task_routes_rotates_geo_fallbacks_across_tasks() -> None:
     assert {geo_map[url] for url in f2} == {"US", "DE"}
     selected = set()
     for task_index in range(100):
-        _, fallbacks, _ = mps_tasks._resolve_mps_task_routes(
+        _, fallbacks, _ = mps_tasks.resolve_mps_task_routes(
             task_index=task_index, proxy_pool=pool, proxy_start_index=0,
             proxy_geo_map=geo_map,
         )
@@ -1037,7 +1037,7 @@ async def test_scrape_handler_recovers_via_geo_diverse_fallback_on_geoblock(
         "http://skipped-us:8080": "US",
         "http://fallback-gb:8080": "GB",
     }
-    primary_proxy, fallback_proxies, direct_idx = mps_tasks._resolve_mps_task_routes(
+    primary_proxy, fallback_proxies, direct_idx = mps_tasks.resolve_mps_task_routes(
         task_index=0,
         proxy_pool=pool,
         proxy_start_index=0,
@@ -1089,7 +1089,7 @@ async def test_scrape_handler_recovers_via_geo_diverse_fallback_on_geoblock(
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -1229,7 +1229,7 @@ async def test_scrape_handler_treats_2_not_found_plus_1_timeout_as_invalid_user(
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -1305,7 +1305,7 @@ async def test_scrape_handler_keeps_inconclusive_when_only_1_not_found_and_2_tim
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -1382,7 +1382,7 @@ async def test_scrape_handler_early_exits_when_custom_conclusive_threshold_reach
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -1462,7 +1462,7 @@ async def test_scrape_handler_defaults_to_3_hops_when_unspecified(
     mark_invalid_mock = AsyncMock()
 
     monkeypatch.setattr(
-        "ultima_scraper_backend.job_system.handlers.scrape.handler._resolve_guest_auth",
+        "ultima_scraper_backend.job_system.handlers.scrape.handler.resolve_guest_auth",
         fake_resolve_guest_auth,
     )
     monkeypatch.setattr(
@@ -1502,7 +1502,7 @@ def test_build_mps_task_batch_forwards_custom_options() -> None:
         "http://proxy2:8080",
         "http://proxy3:8080",
     ]
-    tasks = mps_tasks._build_mps_task_batch(
+    tasks = mps_tasks.build_mps_task_batch(
         job_id="test-mps-custom",
         site_display="OnlyFans",
         target_user_ids=[101, 102],
@@ -1555,7 +1555,7 @@ async def test_deferred_primary_remains_available_after_healthy_alternative(monk
         return SimpleNamespace(proxy_url=proxy_url, release_user=Mock())
     async def lookup(authed, **kwargs):
         return resolved if (authed.proxy_url == fallback if fallback_finds else authed.proxy_url == primary) else None
-    monkeypatch.setattr(handler, "_resolve_guest_auth", auth)
+    monkeypatch.setattr(handler, "resolve_guest_auth", auth)
     monkeypatch.setattr(handler, "_resolve_scrape_user", lookup)
     task = build_task(TaskType.SCRAPE, site_name="OnlyFans", user_id=8800, user_username="8800",
         content_type=ContentType.PROFILE, use_guest_auth=True, guest_proxy_url=primary,
@@ -1590,8 +1590,8 @@ def test_initialization_failures_defer_but_cancellations_do_not():
 async def test_guest_auth_observes_shared_login_and_cache_reuse(monkeypatch):
     from ultima_scraper_backend.job_system.handlers.scrape import handler
     authed = SimpleNamespace()
-    monkeypatch.setattr(guest_sessions, "_is_guest_auth", lambda value: value is authed)
-    monkeypatch.setattr(guest_sessions, "_get_auth_proxy_url", lambda value: "http://shared:8080")
+    monkeypatch.setattr(guest_sessions, "is_guest_auth", lambda value: value is authed)
+    monkeypatch.setattr(guest_sessions, "get_auth_proxy_url", lambda value: "http://shared:8080")
     monkeypatch.setattr(guest_sessions, "_iter_site_auths", lambda api: [])
     async def login(**kwargs):
         await asyncio.sleep(0.01)
@@ -1600,9 +1600,9 @@ async def test_guest_auth_observes_shared_login_and_cache_reuse(monkeypatch):
     observations = []
     token = handler._guest_auth_observer.set(lambda name, ms: observations.append((name, ms)))
     try:
-        results = await asyncio.gather(*(handler._resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") for _ in range(5)))
+        results = await asyncio.gather(*(handler.resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") for _ in range(5)))
         assert all(result is authed for result in results)
-        assert await handler._resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") is authed
+        assert await handler.resolve_guest_auth(api, proxy_url="http://shared:8080", worker_id="test") is authed
     finally:
         handler._guest_auth_observer.reset(token)
     names = [name for name, _ in observations]
@@ -1621,7 +1621,7 @@ async def test_failed_guest_login_records_reason_and_releases_lock(monkeypatch):
     observations = []
     token = handler._guest_auth_observer.set(lambda name, ms: observations.append(name))
     try:
-        assert await handler._resolve_guest_auth(api, proxy_url="http://failure:8080", worker_id="test") is None
+        assert await handler.resolve_guest_auth(api, proxy_url="http://failure:8080", worker_id="test") is None
     finally:
         handler._guest_auth_observer.reset(token)
     assert "guest_auth_login_timeout" in observations
@@ -1634,25 +1634,25 @@ async def test_cancelled_waiter_preserves_shared_login(monkeypatch):
     monkeypatch.setattr(guest_sessions, "_iter_site_auths", lambda api: [])
     entered, finish = asyncio.Event(), asyncio.Event()
     authed = SimpleNamespace()
-    monkeypatch.setattr(guest_sessions, "_is_guest_auth", lambda value: value is authed)
-    monkeypatch.setattr(guest_sessions, "_get_auth_proxy_url", lambda value: "http://cancelled:8080")
+    monkeypatch.setattr(guest_sessions, "is_guest_auth", lambda value: value is authed)
+    monkeypatch.setattr(guest_sessions, "get_auth_proxy_url", lambda value: "http://cancelled:8080")
     async def login(**kwargs):
         entered.set()
         await finish.wait()
         return authed
     api = SimpleNamespace(login=AsyncMock(side_effect=login))
-    first = asyncio.create_task(handler._resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test"))
+    first = asyncio.create_task(handler.resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test"))
     await entered.wait()
     first.cancel()
     with pytest.raises(asyncio.CancelledError):
         await first
     assert len(api._guest_auth_pending) == 1
-    second = asyncio.create_task(handler._resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test"))
+    second = asyncio.create_task(handler.resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test"))
     finish.set()
     assert await second is authed
     assert api.login.await_count == 1
     assert not api._guest_auth_pending
-    assert await handler._resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test") is authed
+    assert await handler.resolve_guest_auth(api, proxy_url="http://cancelled:8080", worker_id="test") is authed
 
 
 async def test_shared_login_deadline_cleans_up_and_allows_retry(monkeypatch):
@@ -1665,7 +1665,7 @@ async def test_shared_login_deadline_cleans_up_and_allows_retry(monkeypatch):
     observations = []
     token = handler._guest_auth_observer.set(lambda name, ms: observations.append(name))
     try:
-        assert await handler._resolve_guest_auth(api, proxy_url=None, worker_id="test") is None
+        assert await handler.resolve_guest_auth(api, proxy_url=None, worker_id="test") is None
     finally:
         handler._guest_auth_observer.reset(token)
     assert "guest_auth_shared_init_timeout" in observations
@@ -1673,7 +1673,7 @@ async def test_shared_login_deadline_cleans_up_and_allows_retry(monkeypatch):
     assert all(not lock.locked() for lock in api._guest_auth_locks.values())
     authed = SimpleNamespace()
     api.login = AsyncMock(return_value=authed)
-    assert await handler._resolve_guest_auth(api, proxy_url=None, worker_id="test") is authed
+    assert await handler.resolve_guest_auth(api, proxy_url=None, worker_id="test") is authed
 
 
 async def test_request_timeout_does_not_cancel_shared_initializer(monkeypatch):
@@ -1686,10 +1686,10 @@ async def test_request_timeout_does_not_cancel_shared_initializer(monkeypatch):
         return authed
     api = SimpleNamespace(login=AsyncMock(side_effect=login))
     with pytest.raises(TimeoutError):
-        await asyncio.wait_for(handler._resolve_guest_auth(api, proxy_url=None, worker_id="test"), timeout=0.01)
+        await asyncio.wait_for(handler.resolve_guest_auth(api, proxy_url=None, worker_id="test"), timeout=0.01)
     assert len(api._guest_auth_pending) == 1
     finish.set()
-    assert await handler._resolve_guest_auth(api, proxy_url=None, worker_id="test") is authed
+    assert await handler.resolve_guest_auth(api, proxy_url=None, worker_id="test") is authed
     assert api.login.await_count == 1
     assert not api._guest_auth_pending
 
@@ -1760,7 +1760,7 @@ async def test_healthy_retry_recovers_before_repeating_deferred_route(monkeypatc
             raise TimeoutError()
         healthy_lookups += 1
         return resolved if healthy_lookups == 2 else None
-    monkeypatch.setattr(handler, "_resolve_guest_auth", auth)
+    monkeypatch.setattr(handler, "resolve_guest_auth", auth)
     monkeypatch.setattr(handler, "_resolve_scrape_user", lookup)
     task = build_task(TaskType.SCRAPE, site_name="OnlyFans", user_id=8800, user_username="8800",
         content_type=ContentType.PROFILE, use_guest_auth=True, guest_proxy_url=primary,

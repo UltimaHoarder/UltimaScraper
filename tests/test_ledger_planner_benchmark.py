@@ -52,7 +52,7 @@ def test_native_planner_comparison(ledger, ledger_engine, monkeypatch, order):
         proxy_pool=proxies,
         site_session_factory=ledger.session_factory,
     )
-    tasks = mps_tasks._build_mps_task_batch(
+    tasks = mps_tasks.build_mps_task_batch(
         job_id=job.job_id,
         site_display="OnlyFans",
         target_user_ids=list(range(1, 5621)),

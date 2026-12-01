@@ -927,7 +927,7 @@ async def test_stream_local_media_resolves_drm_stream_when_urls_missing(
     monkeypatch.setattr(media_module, "proxy_stream_url", proxy_mock)
     monkeypatch.setattr(
         media_module,
-        "_resolve_all_content_info",
+        "resolve_all_content_info",
         lambda _session, _media_id: [("posts", 777)],
     )
     monkeypatch.setattr(

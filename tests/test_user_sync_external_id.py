@@ -7,7 +7,7 @@ from test_user_sync_aliases import _Session, _SiteDB
 from ultima_scraper_api.helpers.site_ids import native_id_to_db_id
 from ultima_scraper_backend.database.helpers.profile_bulk import plan_bulk_profiles
 from ultima_scraper_backend.database.helpers.user_sync import (
-    _UserSyncProfileCache,
+    UserSyncProfileCache,
     sync_user_from_api,
 )
 from ultima_scraper_backend.database.write_executor import serialize_user_write_payload
@@ -68,7 +68,7 @@ async def test_hash_collision_is_refused_not_merged():
 async def test_queued_payload_carries_the_site_id_to_the_bulk_plan():
     payload = await serialize_user_write_payload(_loyalfans_user())
     assert payload["user"]["uid"] == UID
-    plan = await plan_bulk_profiles(None, [payload], _UserSyncProfileCache())
+    plan = await plan_bulk_profiles(None, [payload], UserSyncProfileCache())
     assert plan.users_new[0]["id"] == native_id_to_db_id(UID)
     assert plan.users_new[0]["external_id"] == UID
 
@@ -76,7 +76,7 @@ async def test_queued_payload_carries_the_site_id_to_the_bulk_plan():
 @pytest.mark.asyncio
 async def test_bulk_plan_leaves_a_collision_to_the_orm_path():
     payload = await serialize_user_write_payload(_loyalfans_user())
-    cache = _UserSyncProfileCache()
+    cache = UserSyncProfileCache()
     cache.users[native_id_to_db_id(UID)] = UserModel(
         id=native_id_to_db_id(UID), external_id="other-uid", username="someone"
     )

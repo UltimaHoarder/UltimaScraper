@@ -404,9 +404,9 @@ def test_recovery_grace_uses_latest_sql_activity(recent):
     now = datetime.now(UTC)
     stale = now - 2 * job_views.GHOST_JOB_GRACE_PERIOD
     activity = {}
-    if "last_activity_at" in inspect.signature(jobs._is_stale_incomplete_active_job).parameters:
+    if "last_activity_at" in inspect.signature(jobs.is_stale_incomplete_active_job).parameters:
         activity["last_activity_at"] = now if recent else stale - timedelta(seconds=1)
-    assert jobs._is_stale_incomplete_active_job(
+    assert jobs.is_stale_incomplete_active_job(
         status="pending", created_at=stale, has_redis_artifact=False,
         has_canonical_artifacts=False, expected_task_count=201,
         **activity,

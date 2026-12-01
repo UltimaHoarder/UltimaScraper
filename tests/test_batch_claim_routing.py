@@ -280,7 +280,7 @@ async def test_worker_run_dispatches_claimed_batch(monkeypatch: pytest.MonkeyPat
             claimed = True
             return list(batch)
         # On subsequent iterations, stop the worker
-        worker._shutdown_event.set()
+        worker.shutdown_event.set()
         return []
 
     worker.backend_router.claim_ready_tasks = AsyncMock(side_effect=fake_claim_tasks)
@@ -326,7 +326,7 @@ async def test_worker_run_graceful_fallback_when_claim_ready_tasks_not_async(
         loop_count += 1
         if loop_count == 1:
             return ("job-single", "task-single")
-        worker._shutdown_event.set()
+        worker.shutdown_event.set()
         return None
 
     worker.backend_router.claim_ready_task = AsyncMock(side_effect=fake_single_claim)

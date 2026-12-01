@@ -248,7 +248,7 @@ async def test_reclaim_leaves_a_live_peers_entries_alone(redis_manager):
     await redis.delete(live.READY_KEY.format(consumer_name="live-peer"))
     replacement._last_reclaim_at = 0
     reclaimed = await replacement._claim_stale_entries()
-    assert [replacement._parse_entry(entry)[1].command_id for entry in reclaimed] == [
+    assert [replacement.parse_entry(entry)[1].command_id for entry in reclaimed] == [
         "first", "second",
     ]
 
@@ -480,10 +480,10 @@ async def test_stale_consumer_and_reclaimer_apply_a_profile_once(
         reclaimed = await owner._claim_stale_entries()
         assert len(reclaimed) == 1
         # Both copies run at once, as a stalled process and its replacement would.
-        pending = [stale._parse_entry(entry) for entry in stale_entries]
+        pending = [stale.parse_entry(entry) for entry in stale_entries]
         retries = await asyncio.gather(
             stale._execute_and_ack_batch(pending),
-            owner._execute_and_ack_batch([owner._parse_entry(reclaimed[0])]),
+            owner._execute_and_ack_batch([owner.parse_entry(reclaimed[0])]),
         )
         for service, retry in zip((stale, owner), retries, strict=True):
             if retry:  # receipt row locked by the other transaction

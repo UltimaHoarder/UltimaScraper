@@ -71,7 +71,7 @@ async def test_refresh_prices_refreshes_every_spender_balance(
         "_get_candidate_auth_ids",
         lambda site_name, price=None: [(1, "paid"), (3, "all"), (2, "free")],
     )
-    monkeypatch.setattr(orders_module, "_refresh_spender_balance_after_purchase", refresh_mock)
+    monkeypatch.setattr(orders_module, "refresh_spender_balance_after_purchase", refresh_mock)
 
     response = await orders_module.check_order(
         order_id=order.id,
@@ -99,7 +99,7 @@ async def test_spender_balance_comes_from_the_accounts_own_profile(
     )
     monkeypatch.setattr(orders_module, "sync_user_from_api", sync)
 
-    balance = await orders_module._refresh_spender_balance_after_purchase(
+    balance = await orders_module.refresh_spender_balance_after_purchase(
         site="onlyfans", authed=authed, auth_id=53348944
     )
 
@@ -247,7 +247,7 @@ async def test_the_chat_balance_asks_for_a_tax_it_does_not_have(
     monkeypatch.setattr(orders_module, "_get_stored_tax_percents", lambda site, ids: {})
     monkeypatch.setattr(orders_module, "_refresh_spender_tax", AsyncMock(return_value=8.25))
 
-    spendable = await orders_module._spendable_balance(
+    spendable = await orders_module.spendable_balance(
         site="onlyfans", authed=SimpleNamespace(), auth_id=53348944, balance=10.77
     )
 

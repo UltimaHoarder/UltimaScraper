@@ -202,7 +202,7 @@ async def test_archive_bounds_redis_and_sql_batches_and_preserves_all_results(
     monkeypatch.setattr(client, "eval", inspect_read)
     monkeypatch.setattr(storage, "_insert_central_tasks_sync", inspect_insert)
     assert (
-        await storage._archive_job_tasks_to_db(job.job_id, batch_size=count_budget)
+        await storage.archive_job_tasks_to_db(job.job_id, batch_size=count_budget)
         == 21
     )
     assert reads and writes
@@ -234,12 +234,12 @@ async def test_sql_output_expansion_cannot_exceed_the_archive_byte_budget(
     await storage._client().set(key, json.dumps(task.to_dict(), ensure_ascii=False))
     assert await storage._client().strlen(key) < 14000
     with pytest.raises(storage_module.TaskPayloadBudgetExceeded, match="SQL archive"):
-        await storage._archive_job_tasks_to_db(job.job_id, max_bytes=14000)
+        await storage.archive_job_tasks_to_db(job.job_id, max_bytes=14000)
     assert not await storage._client().exists(
         storage.TASK_ARCHIVE_MARKER_KEY.format(job_id=job.job_id)
     )
     assert await storage._client().exists(key)
-    assert await storage._archive_job_tasks_to_db(job.job_id, max_bytes=30000) == 1
+    assert await storage.archive_job_tasks_to_db(job.job_id, max_bytes=30000) == 1
 
 
 async def test_omitted_byte_budget_derives_from_writer_and_explicit_values_override_environment(
@@ -251,10 +251,10 @@ async def test_omitted_byte_budget_derives_from_writer_and_explicit_values_overr
     storage = JobStorage(window_runtime.redis)
     job = await saved_job(storage, count=3, size=10000)
     with pytest.raises(storage_module.TaskPayloadBudgetExceeded):
-        await storage._archive_job_tasks_to_db(job.job_id)
+        await storage.archive_job_tasks_to_db(job.job_id)
     monkeypatch.setenv("ULTIMA_JOB_TASK_ARCHIVE_MAX_BYTES", "1000")
     assert (
-        await storage._archive_job_tasks_to_db(
+        await storage.archive_job_tasks_to_db(
             job.job_id, batch_size=1, max_bytes=30000
         )
         == 3
@@ -352,4 +352,4 @@ async def test_invalid_archive_settings_fail_before_sql_mutation(
 
     monkeypatch.setattr(storage, "_delete_central_tasks_sync", unexpected_delete)
     with pytest.raises(ValueError, match="positive integer"):
-        await storage._archive_job_tasks_to_db("unread-job")
+        await storage.archive_job_tasks_to_db("unread-job")

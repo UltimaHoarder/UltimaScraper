@@ -114,7 +114,7 @@ def test_the_repeated_drive_probe_stays_quiet(caplog) -> None:
     with caplog.at_level("WARNING"):
         assert not drive_selection.has_usable_download_root(setup)
         assert not caplog.records
-        drive_selection._prepare_drive_root_for_storage(Path("/mnt/not-mounted-here/DHS"))
+        drive_selection.prepare_drive_root_for_storage(Path("/mnt/not-mounted-here/DHS"))
     assert "not-mounted-here" in caplog.text  # a real selection still says why
 
 

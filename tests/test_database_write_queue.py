@@ -717,7 +717,7 @@ async def test_terminal_rejection_is_not_retried_or_applied_to_neighbor(
             command_id=command_id,
         )
     entries = await service._read_new_entries()
-    pending = [service._parse_entry(entry) for entry in entries]
+    pending = [service.parse_entry(entry) for entry in entries]
     assert await service._execute_and_ack_batch(pending) == []
     assert len(executor.batches) == (3 if with_neighbor else 1)
     with pytest.raises(DatabaseWriteRejected, match="proof is unavailable"):
@@ -751,7 +751,7 @@ async def test_rejection_batch_split_keeps_transient_sibling_ahead_of_later_work
     for command_id in ("rejected", "transient", "later"):
         await client.enqueue(DatabaseWriteOperation.ARCHIVE_JOB_TASKS,
                              {"job_id": "same-lane", "generation": "fixture"}, command_id=command_id)
-    pending = [service._parse_entry(entry) for entry in await service._read_new_entries()]
+    pending = [service.parse_entry(entry) for entry in await service._read_new_entries()]
     assert await service._execute_and_ack_batch(pending) == pending[1:]
     assert len(executor.batches) == 3
     assert await redis_manager.client.xlen(client.STREAM_KEY) == 2
@@ -774,7 +774,7 @@ async def test_rejected_command_is_retained_when_failure_receipt_cannot_commit(
     await service._ensure_group()
     await client.enqueue(DatabaseWriteOperation.ARCHIVE_JOB_TASKS,
                          {"job_id": "legacy", "generation": "fixture"}, command_id="unreceipted")
-    pending = [service._parse_entry(entry) for entry in await service._read_new_entries()]
+    pending = [service.parse_entry(entry) for entry in await service._read_new_entries()]
     with pytest.raises(RuntimeError, match="Receipt database unavailable"):
         await service._execute_and_ack_batch(pending)
     assert await redis_manager.client.xlen(client.STREAM_KEY) == 1
@@ -1263,7 +1263,7 @@ async def test_receipt_busy_preserves_retry_budget_and_pending_input(redis_manag
     await client.enqueue(DatabaseWriteOperation.PREPARE_MPS_JOB, {"job_id":"busy"}, command_id="busy-receipt")
     # MPS submissions use the priority stream.
     pending = [
-        service._parse_entry(entry)
+        service.parse_entry(entry)
         for entry in await service._read_stream_entries(client.PRIORITY_STREAM_KEY)
     ]
     assert pending
@@ -1354,7 +1354,7 @@ async def test_stale_attempt_rejects_only_its_command_not_the_batch(redis_manage
             {"job_id": "fenced", "status": "completed"},
             command_id=command_id,
         )
-    pending = [service._parse_entry(entry) for entry in await service._read_new_entries()]
+    pending = [service.parse_entry(entry) for entry in await service._read_new_entries()]
     # One pass: the batch splits instead of being retried as a whole.
     assert await service._execute_and_ack_batch(pending) == []
     for command_id in ("valid-before", "valid-after"):

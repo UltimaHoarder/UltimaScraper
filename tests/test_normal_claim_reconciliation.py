@@ -39,7 +39,7 @@ async def test_unrunnable_claim_does_not_reactivate_or_recreate_a_window(
         assert await legacy.mark_task_started(storage, job.job_id, task.task_id)
     elif blocked_by == "missing_plan":
         await client.delete(plan_key)
-    async with mps_durable._schedule_edit_lock(storage, job.job_id):
+    async with mps_durable.schedule_edit_lock(storage, job.job_id):
         with mps_attempt.bind(job, task):
             assert not await legacy.mark_task_started(storage, job.job_id, task.task_id)
     activated = await client.hget(plan_key, "activated")

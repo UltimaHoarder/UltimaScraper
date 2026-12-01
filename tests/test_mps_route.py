@@ -11,7 +11,7 @@ from sqlmodel import Session
 from ultima_scraper_backend.api.routes import mps as mps_module
 from ultima_scraper_backend.api.routes.jobs import (
     JobStatus,
-    _is_stale_incomplete_active_job,
+    is_stale_incomplete_active_job,
 )
 from ultima_scraper_backend.job_system import materializer, mps_tasks
 
@@ -56,11 +56,11 @@ def test_active_materialization_is_not_reclassified_as_a_ghost_job() -> None:
         "expected_task_count": 10_000,
     }
 
-    assert not _is_stale_incomplete_active_job(
+    assert not is_stale_incomplete_active_job(
         **common,
         materialization_status="materializing",
     )
-    assert _is_stale_incomplete_active_job(
+    assert is_stale_incomplete_active_job(
         **common,
         materialization_status=None,
     )
@@ -74,21 +74,21 @@ async def test_materialization_lock_release_never_deletes_a_new_owner() -> None:
     lock_key = "test:mps:materialization:lock"
     await client.set(lock_key, "new-owner")
 
-    await materializer._release_mps_materialization_lock(
+    await materializer.release_mps_materialization_lock(
         client,
         lock_key=lock_key,
         owner="old-owner",
     )
     assert await client.get(lock_key) == b"new-owner"
 
-    await materializer._release_mps_materialization_lock(
+    await materializer.release_mps_materialization_lock(
         client,
         lock_key=lock_key,
         owner="new-owner",
     )
     assert not await client.exists(lock_key)
 
-    with pytest.raises(materializer._MPSMaterializationLockLost):
+    with pytest.raises(materializer.MPSMaterializationLockLost):
         await materializer._ensure_mps_materialization_lock(
             client,
             lock_key=lock_key,
@@ -112,7 +112,7 @@ async def test_invalid_only_scope_uses_invalid_table_bounds(
     bounds_mock = AsyncMock(return_value=(40, 90))
     monkeypatch.setattr(mps_module, "_query_min_max", bounds_mock)
 
-    scope = await mps_module._resolve_analysis_scope(
+    scope = await mps_module.resolve_analysis_scope(
         mps_module.MPSAnalyzeRequest(
             site="OnlyFans",
             ignore_missing_ids=True,
@@ -169,7 +169,7 @@ async def test_compute_analysis_summary_includes_batch_plan_metadata(
             end_id=200_000,
         )
 
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     _forbid_standalone_user_count(monkeypatch)
     monkeypatch.setattr(
         mps_module, "_query_invalid_counts", AsyncMock(return_value=(0, 0, True))
@@ -242,7 +242,7 @@ async def test_compute_analysis_summary_bounded(
             )
         return (500_000_000, 1, [(1, 500_000_000)], None)
 
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     monkeypatch.setattr(
         mps_module, "_query_invalid_counts", AsyncMock(return_value=(0, 0, True))
     )
@@ -294,7 +294,7 @@ async def test_compute_analysis_summary_detects_frontier_range(
             end_id=500_000_000,
         )
 
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     _forbid_standalone_user_count(monkeypatch)
     monkeypatch.setattr(
         mps_module, "_query_invalid_counts", AsyncMock(return_value=(0, 0, True))
@@ -344,7 +344,7 @@ async def test_compute_analysis_summary_detects_frontier_range(
 
 
 def test_batch_plan_allows_a_million_profile_job() -> None:
-    plan = mps_module._build_batch_plan(
+    plan = mps_module.build_batch_plan(
         candidate_count=1_500_000,
         candidate_offset=0,
         requested_batch_size=1_000_000,
@@ -382,7 +382,7 @@ async def test_compute_analysis_summary_supports_invalid_only_cooldown(
     missing_summary_mock = _full_missing_summary(
         (0, 0, [], None), existing_count=100, invalid_count=12
     )
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     _forbid_standalone_user_count(monkeypatch)
     monkeypatch.setattr(mps_module, "_query_invalid_counts", invalid_counts_mock)
     monkeypatch.setattr(
@@ -452,7 +452,7 @@ async def test_compute_analysis_selects_only_eligible_invalid_ids(
         )
 
     ids_mock = AsyncMock(return_value=([10], [2, 4, 10], [2, 4], True))
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     monkeypatch.setattr(mps_module, "_query_ids_in_range", ids_mock)
 
     analysis = await mps_module._compute_analysis(
@@ -489,7 +489,7 @@ async def test_compute_analysis_keeps_missing_and_eligible_invalid_ids_in_id_ord
             end_id=6,
         )
 
-    monkeypatch.setattr(mps_module, "_resolve_analysis_scope", fake_scope)
+    monkeypatch.setattr(mps_module, "resolve_analysis_scope", fake_scope)
     monkeypatch.setattr(
         mps_module,
         "_query_ids_in_range",
@@ -812,14 +812,14 @@ def test_build_mps_task_payloads_with_multi_proxy_pool_rotates_fallbacks() -> No
 
 def test_build_mps_task_batch_is_restart_idempotent_and_keeps_route_order() -> None:
     proxies = ["http://proxy1:8080", "http://proxy2:8080"]
-    first = mps_tasks._build_mps_task_batch(
+    first = mps_tasks.build_mps_task_batch(
         job_id="job-materialize",
         site_display="OnlyFans",
         target_user_ids=[101, 102],
         proxy_pool=proxies,
         candidate_offset=2,
     )
-    replay = mps_tasks._build_mps_task_batch(
+    replay = mps_tasks.build_mps_task_batch(
         job_id="job-materialize",
         site_display="OnlyFans",
         target_user_ids=[101, 102],
@@ -920,7 +920,7 @@ async def test_create_durable_mps_job_persists_include_direct_connection_metadat
     monkeypatch.setattr(jobs_routes, "publish_ws_event", AsyncMock())
     monkeypatch.setattr(
         mps_module,
-        "_resolve_analysis_scope",
+        "resolve_analysis_scope",
         AsyncMock(
             return_value=SimpleNamespace(
                 site_key="onlyfans", site_display="OnlyFans", start_id=1, end_id=10

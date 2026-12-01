@@ -63,8 +63,8 @@ def worker_for(runtime, storage, queued):
     worker.task_job_storage = storage
     worker.backend_router = SimpleNamespace(enqueue_ready_tasks=AsyncMock())
     worker.apis = {"onlyfans": object()}
-    worker._refresh_storage_config_before_task = AsyncMock()
-    worker._ensure_auth_loaded_for_task = AsyncMock()
+    worker.refresh_storage_config_before_task = AsyncMock()
+    worker.ensure_auth_loaded_for_task = AsyncMock()
     worker._requeue_deferred_tasks = AsyncMock()
     worker.event_log = EventLog(runtime.redis)
     worker.worker_registry = WorkerRegistry(
@@ -113,7 +113,7 @@ async def test_running_worker_discards_result_after_replacement(
             await release.wait()
             raise RuntimeError("obsolete setup failure")
 
-        worker._ensure_auth_loaded_for_task = setup_failure
+        worker.ensure_auth_loaded_for_task = setup_failure
     execution = asyncio.create_task(worker._execute_ready_task(job_id, old.task_id))
     try:
         await asyncio.wait_for(entered.wait(), 5)

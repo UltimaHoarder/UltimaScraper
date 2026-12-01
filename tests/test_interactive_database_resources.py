@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+from fastapi import BackgroundTasks
 import test_content_write_resources as database_fixtures
 from anyio import CancelScope, to_thread
 from sqlalchemy import event, text
@@ -323,7 +324,7 @@ async def test_user_list_bounds_tied_media_and_remains_responsive(
     event.listen(content_engine, "before_cursor_execute", slow_query)
     ticker = asyncio.create_task(pulse())
     try:
-        response = await users.list_users(**arguments)
+        response = await users.list_users(BackgroundTasks(), **arguments)
         assert response.success, response.error
         assert response.total == 2 and len(response.users) == 2
         assert loaded == [10000]
@@ -355,7 +356,7 @@ async def test_profile_reads_and_size_aggregation_share_owned_session(
     monkeypatch.setattr(
         users.StatisticsService, "get_statistics_availability", availability
     )
-    monkeypatch.setattr(users, "_ensure_profile_refresh_started", lambda *args: False)
+    monkeypatch.setattr(users, "ensure_profile_refresh_started", lambda *args: False)
     response = await users.get_user_profile(
         7, site="onlyfans", backend=SimpleNamespace(redis=None)
     )

@@ -67,7 +67,7 @@ def test_sql_pages_bound_mutations_and_preserve_every_task(database, count):
     seed(database, count)
     cursor, repaired, pages = None, 0, []
     while True:
-        result = JobStorage._reconcile_database_jobs_sync(
+        result = JobStorage.reconcile_database_jobs_sync(
             batch_size=3, after_task_id=cursor
         )
         assert 0 <= result["repaired_tasks"] <= 3
@@ -93,7 +93,7 @@ def test_reconciliation_keeps_each_jobs_own_timestamp(database):
     first = datetime(2026, 1, 1, tzinfo=UTC)
     seed(database, 2, job_id="a", when=first)
     seed(database, 2, job_id="b", when=first + timedelta(days=1))
-    JobStorage._reconcile_database_jobs_sync()
+    JobStorage.reconcile_database_jobs_sync()
     with database.connect() as connection:
         assert (
             connection.scalar(
@@ -120,7 +120,7 @@ def test_only_unfinished_tasks_of_terminal_jobs_are_repaired(database, status):
                 "UPDATE management.job_tasks SET status='failed', error='original task error' WHERE task_id='job-fixture-000000002'"
             )
         )
-    result = JobStorage._reconcile_database_jobs_sync(batch_size=3)
+    result = JobStorage.reconcile_database_jobs_sync(batch_size=3)
     assert result == {"repaired_tasks": 1, "next_task_id": None}
     assert pending_count(database) == 2
     with database.connect() as connection:
@@ -147,14 +147,14 @@ def test_invalid_budget_precedes_sql_session(monkeypatch, invalid):
         global_db, "global_session", lambda: pytest.fail("Invalid budget opened SQL")
     )
     with pytest.raises(ValueError, match="ULTIMA_JOB_RECONCILE_BATCH_SIZE"):
-        JobStorage._reconcile_database_jobs_sync()
+        JobStorage.reconcile_database_jobs_sync()
 
 
 def test_explicit_budget_overrides_environment(database, monkeypatch):
     monkeypatch.setenv("ULTIMA_JOB_RECONCILE_BATCH_SIZE", "2")
     seed(database, 7)
-    assert JobStorage._reconcile_database_jobs_sync()["repaired_tasks"] == 2
-    assert JobStorage._reconcile_database_jobs_sync(batch_size=4)["repaired_tasks"] == 4
+    assert JobStorage.reconcile_database_jobs_sync()["repaired_tasks"] == 2
+    assert JobStorage.reconcile_database_jobs_sync(batch_size=4)["repaired_tasks"] == 4
     assert pending_count(database) == 1
 
 

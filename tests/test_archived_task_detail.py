@@ -1,4 +1,4 @@
-"""Tests for `_central_task_row_to_detail` rehydration from archived rows."""
+"""Tests for `central_task_row_to_detail` rehydration from archived rows."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ultima_scraper_backend.api.routes.jobs import _central_task_row_to_detail
+from ultima_scraper_backend.api.routes.jobs import central_task_row_to_detail
 
 
 @dataclass
@@ -46,7 +46,7 @@ def test_rehydrates_result_json_with_download_results() -> None:
         result_json=json.dumps(payload),
     )
 
-    detail = _central_task_row_to_detail(row)  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(row)  # type: ignore[arg-type]
 
     assert detail.result is not None
     assert detail.result["message"] == "Scraped Posts: saved=1, failed=1"
@@ -59,7 +59,7 @@ def test_falls_back_to_message_column_when_result_json_missing() -> None:
         result_json=None,
     )
 
-    detail = _central_task_row_to_detail(row)  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(row)  # type: ignore[arg-type]
 
     assert detail.result == {"message": "Scraped Posts as diva: scraped=2, saved=2"}
 
@@ -67,7 +67,7 @@ def test_falls_back_to_message_column_when_result_json_missing() -> None:
 def test_returns_none_result_when_no_archive_fields() -> None:
     row = _FakeRow(message=None, result_json=None)
 
-    detail = _central_task_row_to_detail(row)  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(row)  # type: ignore[arg-type]
 
     assert detail.result is None
 
@@ -79,7 +79,7 @@ def test_message_column_does_not_override_result_json_message() -> None:
         result_json=json.dumps(payload),
     )
 
-    detail = _central_task_row_to_detail(row)  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(row)  # type: ignore[arg-type]
 
     assert detail.result is not None
     assert detail.result["message"] == "detailed"
@@ -88,7 +88,7 @@ def test_message_column_does_not_override_result_json_message() -> None:
 def test_invalid_result_json_still_yields_message_fallback() -> None:
     row = _FakeRow(message="fallback", result_json="{not valid json")
 
-    detail = _central_task_row_to_detail(row)  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(row)  # type: ignore[arg-type]
 
     assert detail.result == {"message": "fallback"}
 
@@ -101,7 +101,7 @@ def _unclaimed_scrape() -> _FakeRow:
 def test_an_unclaimed_signed_in_task_shows_no_route_rather_than_direct() -> None:
     payload = {"auth_id": 1, "use_guest_auth": False, "guest_proxy_url": None, "guest_fallback_proxy_urls": []}
 
-    detail = _central_task_row_to_detail(  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(  # type: ignore[arg-type]
         _unclaimed_scrape(), definition_json=json.dumps({"payload": payload})
     )
 
@@ -112,7 +112,7 @@ def test_an_unclaimed_signed_in_task_shows_no_route_rather_than_direct() -> None
 def test_an_unclaimed_guest_task_shows_its_routes() -> None:
     payload = {"use_guest_auth": True, "guest_proxy_url": "http://192.0.2.5:8000", "guest_fallback_proxy_urls": []}
 
-    detail = _central_task_row_to_detail(  # type: ignore[arg-type]
+    detail = central_task_row_to_detail(  # type: ignore[arg-type]
         _unclaimed_scrape(), definition_json=json.dumps({"payload": payload})
     )
 

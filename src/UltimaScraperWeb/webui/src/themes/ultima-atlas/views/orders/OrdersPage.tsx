@@ -4,6 +4,11 @@ import type { OrderItemInfo, OrderSummary } from '../../../../api/types/orders';
 import { OrdersTable } from '../../../../features/orders/components/OrdersTable';
 import { OrdersToast } from '../../../../features/orders/components/OrdersToast';
 import { useOrdersPageController } from '../../../../features/orders/hooks/useOrdersPageController';
+import {
+  combineSizeEstimates,
+  formatSizeEstimate,
+  sizeEstimateHint,
+} from '../../../../features/orders/lib/ordersUtils';
 import { ConfirmDialog } from '../../../../shared/ui/ConfirmDialog';
 import {
   OperationsNotice,
@@ -25,9 +30,24 @@ export function OrdersPage() {
       acc[order.status] = (acc[order.status] ?? 0) + 1;
       return acc;
     }, {});
+    const downloadSize = combineSizeEstimates(controller.filteredOrders);
 
     return [
       { label: 'Visible', value: String(controller.filteredOrders.length), tone: 'neutral' as const },
+      {
+        label: 'Est. download',
+        value: (
+          <span
+            data-testid="orders-total-download-size"
+            title={sizeEstimateHint(downloadSize.status)}
+          >
+            {controller.isLoading || controller.hasError
+              ? '—'
+              : formatSizeEstimate(downloadSize.size, downloadSize.status)}
+          </span>
+        ),
+        tone: downloadSize.status === 'known' ? ('accent' as const) : ('warning' as const),
+      },
       { label: 'Pending', value: String(statusCounts.pending ?? 0), tone: 'accent' as const },
       { label: 'Running', value: String(statusCounts.running ?? 0), tone: 'warning' as const },
       {
@@ -36,7 +56,7 @@ export function OrdersPage() {
         tone: (statusCounts.failed ?? 0) > 0 ? ('danger' as const) : ('neutral' as const),
       },
     ];
-  }, [controller.filteredOrders]);
+  }, [controller.filteredOrders, controller.isLoading, controller.hasError]);
 
   return (
     <div className="orders-page orders-page-v2">

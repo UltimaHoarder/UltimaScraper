@@ -7,7 +7,12 @@ import type {
   OrderSummary,
   SpenderAssignment,
 } from '../../../api/types/orders';
-import { formatDate, formatPrice } from '../lib/ordersUtils';
+import {
+  formatDate,
+  formatPrice,
+  formatSizeEstimate,
+  sizeEstimateHint,
+} from '../lib/ordersUtils';
 import { appUrl } from '../../../api/http';
 
 interface OrdersTableProps {
@@ -90,6 +95,7 @@ export function OrdersTable({
             <th>Status</th>
             <th>Users</th>
             <th>Total</th>
+            <th>Est. size</th>
             <th>Created</th>
           </tr>
         </thead>
@@ -136,12 +142,15 @@ export function OrdersTable({
                   </td>
                   <td data-label="Users">{order.item_count}</td>
                   <td data-label="Total">{formatPrice(order.total_price)}</td>
+                  <td data-label="Est. size" title={sizeEstimateHint(order.size_status)}>
+                    {formatSizeEstimate(order.estimated_size, order.size_status)}
+                  </td>
                   <td data-label="Created">{formatDate(order.created_at)}</td>
                 </tr>
 
                 {isExpanded && (
                   <tr className="orders-expanded-row">
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <div className="orders-expanded-content">
                         <div className="main-header">
                           <div className="main-header-left">
@@ -240,6 +249,7 @@ export function OrdersTable({
                                 <th>User</th>
                                 <th>User ID</th>
                                 <th>Price</th>
+                                <th>Est. size</th>
                                 <th>Status</th>
                                 {calcData && <th>Spender</th>}
                                 <th>Error</th>
@@ -249,7 +259,7 @@ export function OrdersTable({
                             <tbody>
                               {orderItems.length === 0 && (
                                 <tr>
-                                  <td colSpan={calcData ? 7 : 6} className="table-empty">
+                                  <td colSpan={calcData ? 8 : 7} className="table-empty">
                                     No users in this order
                                   </td>
                                 </tr>
@@ -273,6 +283,9 @@ export function OrdersTable({
                                   </td>
                                   <td data-label="User ID">{item.user_id}</td>
                                   <td data-label="Price">{formatPrice(item.price)}</td>
+                                  <td data-label="Est. size" title={sizeEstimateHint(item.size_status)}>
+                                    {formatSizeEstimate(item.estimated_size, item.size_status)}
+                                  </td>
                                   <td data-label="Status">
                                     <span className={`status-pill status-${item.status}`}>
                                       {item.status}

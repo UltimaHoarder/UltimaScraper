@@ -12,7 +12,20 @@ export interface OrderedPerformerInfo {
   updated_at: string | null;
 }
 
-export interface OrderSummary {
+/**
+ * known: the archive has a size for every media item. partial: some bytes are
+ * site averages, or some media has no size. unknown: no sizes yet.
+ */
+export type OrderSizeStatus = 'known' | 'partial' | 'unknown';
+
+export interface OrderSizeEstimate {
+  /** Bytes the items would download, from sizes the archive knows. */
+  estimated_size?: number | null;
+  /** Null or absent: this response wasn't estimated. */
+  size_status?: OrderSizeStatus | null;
+}
+
+export interface OrderSummary extends OrderSizeEstimate {
   id: number;
   status: string;
   total_price: number | null;
@@ -21,7 +34,7 @@ export interface OrderSummary {
   item_count: number;
 }
 
-export interface OrderItemInfo {
+export interface OrderItemInfo extends OrderSizeEstimate {
   id: number;
   user_id: number;
   username: string | null;

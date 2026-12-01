@@ -1,5 +1,5 @@
-from scripts.backfill_content_mentions import (
-    _mention_kind_for_archive,
+from ultima_scraper_backend.database.content_mentions_backfill import (
+    mention_kind_for_archive,
     extract_handles,
     extract_mentions,
 )
@@ -186,6 +186,6 @@ def test_extract_mentions_groups_excluded_routes_by_dynamic_token_shape() -> Non
 
 
 def test_cross_platform_profile_links_do_not_resolve_in_the_current_archive() -> None:
-    assert _mention_kind_for_archive(
+    assert mention_kind_for_archive(
         "https://fansly.com/karma", "profile_link", "onlyfans"
     ) == "cross_platform_profile_link"

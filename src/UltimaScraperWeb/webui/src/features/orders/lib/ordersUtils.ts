@@ -1,4 +1,5 @@
-import { formatPrice as formatUsd } from '../../../shared/lib/format';
+import type { OrderSizeEstimate, OrderSizeStatus } from '../../../api/types/orders';
+import { formatBytes, formatPrice as formatUsd } from '../../../shared/lib/format';
 
 export const ORDERS_LIVE_REFRESH_MS = 5000;
 
@@ -27,4 +28,56 @@ export function formatDate(value: string | null) {
   const hour = String(date.getHours()).padStart(2, '0');
   const minute = String(date.getMinutes()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day} ${hour}:${minute}`;
+}
+
+export interface CombinedSizeEstimate {
+  size: number;
+  status: OrderSizeStatus;
+}
+
+/** The estimate for several orders or items together, as the backend sums them. */
+export function combineSizeEstimates(
+  entries: readonly OrderSizeEstimate[],
+): CombinedSizeEstimate {
+  const statuses = new Set<OrderSizeStatus>();
+  let size = 0;
+  for (const entry of entries) {
+    // Not estimated counts as unknown.
+    statuses.add(entry.size_status ?? 'unknown');
+    size += entry.estimated_size ?? 0;
+  }
+  if (statuses.size === 0 || (statuses.size === 1 && statuses.has('known'))) {
+    return { size, status: 'known' };
+  }
+  if (statuses.size === 1 && statuses.has('unknown')) {
+    return { size: 0, status: 'unknown' };
+  }
+  return { size, status: 'partial' };
+}
+
+export function formatSizeEstimate(
+  size: number | null | undefined,
+  status: OrderSizeStatus | null | undefined,
+): string {
+  if (!status) {
+    return '—';
+  }
+  if (status === 'unknown') {
+    return 'Unknown';
+  }
+  const bytes = formatBytes(size ?? 0);
+  return status === 'partial' ? `~${bytes}` : bytes;
+}
+
+export function sizeEstimateHint(status: OrderSizeStatus | null | undefined): string {
+  switch (status) {
+    case 'known':
+      return 'From the media sizes in the archive';
+    case 'partial':
+      return 'Partly known: archive media sizes, plus site averages for media without a size';
+    case 'unknown':
+      return 'Unknown: the archive has no media sizes for this yet';
+    default:
+      return 'Not estimated yet';
+  }
 }

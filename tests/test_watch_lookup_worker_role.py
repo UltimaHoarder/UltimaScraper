@@ -27,6 +27,9 @@ class _FakeSession:
         self.users = users
 
     def get(self, model: Any, key: int) -> Any:
+        # The legacy ``ultima_scraper_db_archive.site.UserModel`` maps the same
+        # table without a ``watched`` column; a lookup through it can never work.
+        assert "watched" in model.__table__.columns, f"{model} has no watched column"
         return self.users.get(key)
 
 

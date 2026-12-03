@@ -672,6 +672,7 @@ async def test_stale_profile_returns_saved_snapshot_without_waiting_for_api(
         spend=False,
         performer=True,
         favorite=False,
+        watched=False,
         join_date=None,
         downloaded_at=None,
         created_at=None,

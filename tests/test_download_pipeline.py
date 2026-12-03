@@ -29,9 +29,10 @@ from ultima_scraper_backend.job_system.download_manager import (
 )
 from ultima_scraper_backend.job_system.drive_selection import UserDirectorySelection
 from ultima_scraper_backend.job_system.handlers.download.handler import (
-    _build_download_items,
+    _count_drm_items,
+    _DRMPipeline,
     _process_download_result,
-    _process_drm_items,
+    build_download_items,
 )
 from ultima_scraper_backend.job_system.handlers.download.results import (
     categorize_media_items,
@@ -447,6 +448,14 @@ def test_media_metadata_render_target_filename_matches_download_item_format(
     assert item.filename == rendered_filename
 
 
+async def _process_drm_items(items: list[DownloadItem], on_progress=None) -> None:
+    """Decrypt and merge downloaded DRM items, as the download handler does."""
+    pipeline = _DRMPipeline(_count_drm_items(items), on_progress)
+    for item in items:
+        pipeline.submit(item)
+    await pipeline.finish()
+
+
 def test_build_download_items_skips_media_without_urls(tmp_path) -> None:
     config = _build_config()
     api_user = _build_api_user(config)
@@ -471,7 +480,7 @@ def test_build_download_items_skips_media_without_urls(tmp_path) -> None:
     )
     content.medias.append(media)
 
-    items = _build_download_items(
+    items = build_download_items(
         [content],
         api_user,
         tmp_path / "OnlyFans" / "c" / "creator",
@@ -501,7 +510,7 @@ def test_build_download_items_renders_with_the_backend_download_settings(tmp_pat
     )
     content.medias.append(media)
 
-    items = _build_download_items(
+    items = build_download_items(
         [content],
         api_user,
         tmp_path / "OnlyFans" / "c" / "creator",
@@ -1868,7 +1877,7 @@ async def test_download_pipeline_decrypts_before_bulk_download_finishes(
             return {"total": 1, "completed": 1, "failed": 0, "success_rate": 100}
 
     manager = Manager()
-    stats = await download_handler_module._run_download_pipeline(manager, [item])
+    stats = await download_handler_module.run_download_pipeline(manager, [item])
 
     assert stats["completed"] == 1
     assert released == [item]

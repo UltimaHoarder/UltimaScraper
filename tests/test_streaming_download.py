@@ -79,6 +79,10 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
             ]
 
     class Manager:
+
+        # Downloads read the drive reserve settings from here.
+        config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+
         def __init__(self, **kwargs):
             pass
 
@@ -137,13 +141,14 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
     monkeypatch.setenv("ULTIMA_TASK_RESULT_PREVIEW_MAX_BYTES", "4096")
     monkeypatch.setattr(streaming, "MediaSelectionStore", Store)
     monkeypatch.setattr(streaming, "DownloadManager", Manager)
+    monkeypatch.setattr(streaming, "drive_keeps_reserve", lambda *args, **kwargs: True)
     monkeypatch.setattr(
         streaming,
         "prepare_download_selection",
         AsyncMock(return_value={"selection_id": "source"}),
     )
     monkeypatch.setattr(handler, "resolve_proxy_url", lambda *args: None)
-    monkeypatch.setattr(handler, "_download_content_batch", batch)
+    monkeypatch.setattr(handler, "download_content_batch", batch)
     monkeypatch.setattr(
         streaming,
         "select_user_destination",
@@ -228,6 +233,10 @@ async def test_real_batch_pipeline_finalizes_files_and_records_unusable_media(
         )
 
     class Manager:
+
+        # Downloads read the drive reserve settings from here.
+        config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+
         on_progress = []
         on_status = []
         on_downloaded = []
@@ -259,7 +268,7 @@ async def test_real_batch_pipeline_finalizes_files_and_records_unusable_media(
         requires_full_directory_render=False,
         directory_format=tmp_path,
     )
-    result = await handler._download_content_batch(
+    result = await handler.download_content_batch(
         task=task,
         context=context,
         user=user,
@@ -303,6 +312,10 @@ async def test_progress_never_expects_fewer_bytes_than_the_task_has_written(monk
     monkeypatch.setattr(handler, "publish_download_progress", AsyncMock(side_effect=published.append))
 
     class Manager:
+
+        # Downloads read the drive reserve settings from here.
+        config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+
         on_progress = []
         on_status = []
         on_downloaded = []
@@ -338,7 +351,7 @@ async def test_progress_never_expects_fewer_bytes_than_the_task_has_written(monk
         root=tmp_path, absolute_path=tmp_path, requires_full_directory_render=False, directory_format=tmp_path
     )
 
-    await handler._download_content_batch(
+    await handler.download_content_batch(
         task=task, context=context, user=user, db_user=SimpleNamespace(username="creator"),
         authed=user.get_authed(), config=config, content_metadatas=[content], content_type="posts",
         destination_selection=selection, download_manager=Manager(),
@@ -434,6 +447,10 @@ async def test_download_progress_keeps_the_proxy_route(monkeypatch, tmp_path):
     monkeypatch.setattr(handler, "publish_download_progress", AsyncMock())
 
     class Manager:
+
+        # Downloads read the drive reserve settings from here.
+        config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+
         on_progress = []
         on_status = []
         on_downloaded = []
@@ -467,7 +484,7 @@ async def test_download_progress_keeps_the_proxy_route(monkeypatch, tmp_path):
         root=tmp_path, absolute_path=tmp_path, requires_full_directory_render=False, directory_format=tmp_path
     )
 
-    await handler._download_content_batch(
+    await handler.download_content_batch(
         task=SimpleNamespace(task_id="task", site_name="onlyfans"), context=context, user=user,
         db_user=SimpleNamespace(username="creator"), authed=user.get_authed(), config=config,
         content_metadatas=[content], content_type="posts", destination_selection=selection,

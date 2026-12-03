@@ -11,7 +11,7 @@
     },
     "usdb_archive": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperDBArchive.git",
-      "commit": "e7b54bc3a09b195136f1f1cce8475925dadec9c6"
+      "commit": "a8d1ef1980be4b9d5585b9cdf9367ab7b31373b4"
     },
     "usr_api": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperAPI.git",

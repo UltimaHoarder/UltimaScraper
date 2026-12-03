@@ -291,7 +291,7 @@ async def test_destination_comes_from_the_owner_only_without_local_drives(monkey
     request = dict(site_name="onlyfans", user_id=7, usernames=["tester"], user_manager=None, config=None,
                    required_space=10, ignore_space_requirements=False)
 
-    assert await streaming._destination(None, **request) == (local, None)
+    assert await streaming.destination(None, **request) == (local, None)
 
     remote = _remote(tmp_path, _Client())
 
@@ -304,9 +304,9 @@ async def test_destination_comes_from_the_owner_only_without_local_drives(monkey
                 raise OffloadError("No backend can keep these files")
             return remote
 
-    assert await streaming._destination(Offload(False), **request) == (remote.selection, remote)
+    assert await streaming.destination(Offload(False), **request) == (remote.selection, remote)
     with pytest.raises(DriveSelectionError):
-        await streaming._destination(Offload(True), **request)
+        await streaming.destination(Offload(True), **request)
 
 
 @pytest.mark.asyncio
@@ -634,7 +634,7 @@ async def test_a_download_task_reserves_its_space_and_releases_it_however_it_end
     monkeypatch.setattr("ultima_scraper_backend.offload.remote.open_offload", no_offload)
 
     async def download(*, reservation, offload, **kwargs):
-        await streaming._destination(offload, reservation, site_name="onlyfans", user_id=7, usernames=["t"],
+        await streaming.destination(offload, reservation, site_name="onlyfans", user_id=7, usernames=["t"],
                                      user_manager=None, config=None, required_space=9000,
                                      ignore_space_requirements=False)
         assert drive_reservations.reserved_on(tmp_path) == 9000
@@ -646,7 +646,8 @@ async def test_a_download_task_reserves_its_space_and_releases_it_however_it_end
 
     with pytest.raises(RuntimeError):
         await streaming.download_selected_media(
-            context=SimpleNamespace(redis=None), config=None, task=SimpleNamespace(task_id="task-9")
+            context=SimpleNamespace(redis=None), config=None, task=SimpleNamespace(task_id="task-9"),
+            user=None, db_user=None, db_manager=None, authed=None, content_type="Posts", resolved_auth_id=None,
         )
 
     assert asked["reservation_key"] == "task-9"

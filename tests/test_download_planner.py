@@ -72,7 +72,7 @@ def _plan(monkeypatch, items, failures=(), shared=None):
         return list(items)
 
     failures_to_add = list(failures)
-    monkeypatch.setattr(handler_module, "_build_download_items", build)
+    monkeypatch.setattr(handler_module, "build_download_items", build)
     return plan_downloads(
         [],
         SimpleNamespace(),

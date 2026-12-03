@@ -371,6 +371,10 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
             ]
 
     class Manager:
+
+        # Downloads read the drive reserve settings from here.
+        config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+
         def __init__(self, **kwargs):
             pass
 
@@ -434,9 +438,10 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
     monkeypatch.setenv("ULTIMA_TASK_RESULT_PREVIEW_MAX_BYTES", "4096")
     monkeypatch.setattr(streaming, "MediaSelectionStore", Store)
     monkeypatch.setattr(streaming, "DownloadManager", Manager)
+    monkeypatch.setattr(streaming, "drive_keeps_reserve", lambda *args, **kwargs: True)
     monkeypatch.setattr(streaming, "select_user_destination", destination)
     monkeypatch.setattr(handler, "resolve_proxy_url", lambda *args: None)
-    monkeypatch.setattr(handler, "_download_content_batch", batch)
+    monkeypatch.setattr(handler, "download_content_batch", batch)
     task = SimpleNamespace(
         task_id="download",
         site_name="onlyfans",

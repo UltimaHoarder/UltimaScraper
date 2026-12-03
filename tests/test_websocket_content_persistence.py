@@ -165,3 +165,166 @@ async def test_list_chats_spawns_sync_inside_event_loop(monkeypatch: pytest.Monk
     assert response.success is True
     assert response.syncing is True
     assert len(spawned) == 1
+
+
+async def test_watched_published_post_with_media_queues_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ultima_scraper_api import ContentType
+    from ultima_scraper_backend.database import task_admission
+    from ultima_scraper_backend.job_system.models import TaskType
+
+    authed = _FakeAuthed()
+    handler, calls = _handler(monkeypatch, authed)
+    author = authed.resolve_user({"id": FAN_ID})
+    author.username = "yandielee"
+
+    async def get_post(post_id: int) -> SimpleNamespace:
+        return SimpleNamespace(id=post_id, author=author, media=[SimpleNamespace(id=999)])
+
+    author.get_post = get_post
+
+    async def fake_lookup(user_id: int, site_name: str) -> tuple[bool, str | None]:
+        return True, "yandielee"
+
+    async def fake_paused() -> bool:
+        return False
+
+    monkeypatch.setattr(handler, "_lookup_watched_user", fake_lookup)
+    monkeypatch.setattr(handler, "_are_watches_paused", fake_paused)
+
+    submitted: list[dict[str, Any]] = []
+
+    def fake_prepare_task_plan(**kwargs: Any) -> dict[str, Any]:
+        submitted.append(kwargs)
+        return kwargs["job_config"]
+
+    monkeypatch.setattr(task_admission, "prepare_task_plan", fake_prepare_task_plan)
+
+    await handler._handle_post_published(
+        {"id": "777", "user_id": str(FAN_ID)}, AUTH_ID, "user", "onlyfans"
+    )
+
+    assert len(calls) == 1
+    assert len(submitted) == 1
+    task = submitted[0]["tasks"][0]
+    assert task.task_type == TaskType.DOWNLOAD
+    assert task.content_type == ContentType.POSTS
+    assert task.user_id == FAN_ID
+    assert task.user_username == "yandielee"
+    assert task.auth_id == AUTH_ID
+    assert task.payload.media_ids == [777]
+
+
+async def test_watched_chat_message_with_media_queues_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ultima_scraper_api import ContentType
+    from ultima_scraper_backend.database import task_admission
+    from ultima_scraper_backend.job_system.models import TaskType
+
+    authed = _FakeAuthed()
+    handler, calls = _handler(monkeypatch, authed)
+
+    async def fake_lookup(user_id: int, site_name: str) -> tuple[bool, str | None]:
+        return True, "yandielee"
+
+    async def fake_paused() -> bool:
+        return False
+
+    monkeypatch.setattr(handler, "_lookup_watched_user", fake_lookup)
+    monkeypatch.setattr(handler, "_are_watches_paused", fake_paused)
+
+    submitted: list[dict[str, Any]] = []
+
+    def fake_prepare_task_plan(**kwargs: Any) -> dict[str, Any]:
+        submitted.append(kwargs)
+        return kwargs["job_config"]
+
+    monkeypatch.setattr(task_admission, "prepare_task_plan", fake_prepare_task_plan)
+
+    await handler._handle_chat_message(
+        _chat_payload(
+            FAN_ID,
+            media=[{"id": 888, "type": "photo", "canView": True, "full": "https://cdn.example/1.jpg"}],
+        ),
+        AUTH_ID,
+        "onlyfans",
+    )
+
+    assert len(calls) == 1
+    assert len(submitted) == 1
+    task = submitted[0]["tasks"][0]
+    assert task.task_type == TaskType.DOWNLOAD
+    assert task.content_type == ContentType.MESSAGES
+    assert task.user_id == FAN_ID
+    assert task.auth_id == AUTH_ID
+    assert task.payload.media_ids == [555]
+
+
+async def test_unwatched_or_paused_post_skips_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ultima_scraper_backend.database import task_admission
+
+    authed = _FakeAuthed()
+    handler, calls = _handler(monkeypatch, authed)
+    author = authed.resolve_user({"id": FAN_ID})
+    author.username = "yandielee"
+
+    async def get_post(post_id: int) -> SimpleNamespace:
+        return SimpleNamespace(id=post_id, author=author, media=[SimpleNamespace(id=999)])
+
+    author.get_post = get_post
+
+    submitted: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        task_admission,
+        "prepare_task_plan",
+        lambda **kwargs: submitted.append(kwargs) or kwargs["job_config"],
+    )
+
+    # Unwatched user
+    async def not_watched(user_id: int, site_name: str) -> tuple[bool, str | None]:
+        return False, "yandielee"
+
+    async def not_paused() -> bool:
+        return False
+
+    monkeypatch.setattr(handler, "_lookup_watched_user", not_watched)
+    monkeypatch.setattr(handler, "_are_watches_paused", not_paused)
+    await handler._handle_post_published(
+        {"id": "777", "user_id": str(FAN_ID)}, AUTH_ID, "user", "onlyfans"
+    )
+    assert len(calls) == 1
+    assert submitted == []
+
+    # Watched user, but watches globally paused
+    async def is_watched(user_id: int, site_name: str) -> tuple[bool, str | None]:
+        return True, "yandielee"
+
+    async def is_paused() -> bool:
+        return True
+
+    monkeypatch.setattr(handler, "_lookup_watched_user", is_watched)
+    monkeypatch.setattr(handler, "_are_watches_paused", is_paused)
+    await handler._handle_post_published(
+        {"id": "778", "user_id": str(FAN_ID)}, AUTH_ID, "user", "onlyfans"
+    )
+    assert len(calls) == 2
+    assert submitted == []
+
+
+def test_subscription_and_user_models_expose_watched() -> None:
+    from ultima_scraper_backend.api.routes.subscriptions import SubscriptionInfo
+    from ultima_scraper_backend.api.routes.users import (
+        DatabaseUserInfo,
+        DetailedUserInfo,
+    )
+
+    sub = SubscriptionInfo(id=1, user_id=2101934, site="onlyfans", watched=True)
+    assert sub.watched is True
+
+    db_user = DatabaseUserInfo(
+        id=2101934, user_id=2101934, username="yandielee", site="onlyfans", watched=True
+    )
+    assert db_user.watched is True
+
+    detailed = DetailedUserInfo(
+        id=2101934, user_id=2101934, username="yandielee", site="onlyfans", watched=True
+    )
+    assert detailed.watched is True

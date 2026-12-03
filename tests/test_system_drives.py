@@ -30,13 +30,20 @@ class Partition(NamedTuple):
 GIB = 1024**3
 
 
+def _clear_probe_state() -> None:
+    # A probe released at teardown can still be writing its reading; clearing
+    # before it finishes lets that reading leak into the next test.
+    for probe in list(system_routes._disk_usage_probes.values()):
+        probe.done.wait(2)
+    system_routes._disk_usage_probes.clear()
+    system_routes._disk_usage_cache.clear()
+
+
 @pytest.fixture(autouse=True)
 def fresh_probe_state() -> Iterator[None]:
-    system_routes._disk_usage_probes.clear()
-    system_routes._disk_usage_cache.clear()
+    _clear_probe_state()
     yield
-    system_routes._disk_usage_probes.clear()
-    system_routes._disk_usage_cache.clear()
+    _clear_probe_state()
 
 
 @pytest.fixture

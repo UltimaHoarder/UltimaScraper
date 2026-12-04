@@ -37,6 +37,12 @@ def _free_space(monkeypatch: pytest.MonkeyPatch, free: dict[Path, int]) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def no_archive(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Route scans match folder names through the archive; tests have none."""
+    monkeypatch.setattr(consolidation, "archive_owner_lookup", lambda site_name: lambda names: {})
+
+
 def _only_split(setup: DownloadPathSetup) -> consolidation.SplitPerformer:
     (performer,) = consolidation.find_split_performers(setup, "OnlyFans")
     return performer
@@ -571,7 +577,7 @@ async def test_a_running_scan_can_be_paused_resumed_and_cancelled(
     monkeypatch.setattr(routes, "_local_status", {})
     checkpoints = threading.Event()
 
-    def endless_scan(setup, site_name, *, checkpoint):
+    def endless_scan(setup, site_name, *, checkpoint, owners=None):
         while True:
             checkpoint(tmp_path / "a", 0)
             checkpoints.set()
@@ -801,3 +807,192 @@ async def test_folders_gone_since_the_scan_are_not_listed(
             "/consolidation/preview", json={"relative_path": "OnlyFans/T/tester"}
         )
         assert preview.status_code == 404
+
+
+# A performer renamed from oldname to newname; the letter folder changes too.
+OLD_NAME = Path("OnlyFans/O/oldname")
+NEW_NAME = Path("OnlyFans/N/newname")
+
+
+def _owners(**names: tuple[int, str]) -> consolidation.OwnerLookup:
+    """A stand-in for the archive: folder name to (user id, current username)."""
+
+    def lookup(wanted: list[str]) -> dict[str, consolidation.Owner]:
+        assert wanted == sorted(wanted)
+        return {
+            name: consolidation.Owner(user_id=user_id, username=username)
+            for name, (user_id, username) in names.items()
+            if name in wanted
+        }
+
+    return lookup
+
+
+def test_folders_under_an_old_username_on_one_drive_are_one_performer(tmp_path: Path) -> None:
+    a = tmp_path / "a"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(a / NEW_NAME / "Posts/2.jpg", 10)
+    _write(a / "OnlyFans/S/someone/Posts/3.jpg", 10)
+    owners = _owners(oldname=(7, "newname"), newname=(7, "newname"), someone=(8, "someone"))
+
+    (performer,) = consolidation.find_split_performers(_setup((a, 0)), "OnlyFans", owners=owners)
+
+    assert performer.relative_path == NEW_NAME
+    assert (performer.user_id, performer.username) == (7, "newname")
+    assert sorted(folder.relative_path for folder in performer.folders) == [NEW_NAME, OLD_NAME]
+
+
+def test_without_the_archive_renamed_folders_are_not_matched(tmp_path: Path) -> None:
+    a = tmp_path / "a"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(a / NEW_NAME / "Posts/2.jpg", 10)
+
+    assert consolidation.find_split_performers(_setup((a, 0)), "OnlyFans") == []
+    assert consolidation.find_split_performers(_setup((a, 0)), "OnlyFans", owners=lambda names: {}) == []
+
+
+def test_a_placeholder_username_is_not_merged_under(tmp_path: Path) -> None:
+    a = tmp_path / "a"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(a / "OnlyFans/U/u7/Posts/2.jpg", 10)
+    owners = _owners(oldname=(7, "u7"), u7=(7, "u7"))
+
+    assert consolidation.find_split_performers(_setup((a, 0)), "OnlyFans", owners=owners) == []
+
+
+def test_a_name_two_performers_have_used_belongs_to_neither() -> None:
+    owners = consolidation.owners_from_rows(
+        [("shared", 1, "first"), ("shared", 2, "second"), ("first", 1, "first"), ("Mixed", 3, "Mixed")]
+    )
+
+    assert owners == {
+        "first": consolidation.Owner(user_id=1, username="first"),
+        "mixed": consolidation.Owner(user_id=3, username="Mixed"),
+    }
+
+
+def test_renamed_folders_merge_into_the_current_username_on_the_same_drive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    a = tmp_path / "a"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(a / OLD_NAME / "Posts/same.jpg", 5)
+    _write(a / NEW_NAME / "Posts/same.jpg", 5)
+    _write(a / NEW_NAME / "Posts/2.jpg", 20)
+    _free_space(monkeypatch, {a: 0})
+    owners = _owners(oldname=(7, "newname"), newname=(7, "newname"))
+    (performer,) = consolidation.find_split_performers(_setup((a, 0)), "OnlyFans", owners=owners)
+
+    plan = consolidation.plan_consolidation(performer)
+    updates: list[tuple[str, str]] = []
+    result = consolidation.execute_consolidation(plan, updates.extend)
+
+    # Moving within a drive is a rename, so even a full drive can take it.
+    assert plan.target is not None and plan.target.path == a / NEW_NAME
+    assert (plan.needed, plan.no_space) == (0, False)
+    assert plan.folder_bytes == {a / NEW_NAME: 25, a / OLD_NAME: 15}
+    assert (result.moved, result.duplicates) == (1, 1)
+    assert (a / NEW_NAME / "Posts/1.jpg").exists()
+    # The old folder and its letter folder are gone.
+    assert not (a / "OnlyFans/O").exists()
+    assert sorted(updates) == [
+        (str(a / OLD_NAME / "Posts/1.jpg"), str(a / NEW_NAME / "Posts/1.jpg")),
+        (str(a / OLD_NAME / "Posts/same.jpg"), str(a / NEW_NAME / "Posts/same.jpg")),
+    ]
+
+
+def test_a_drive_with_only_the_old_name_gets_a_folder_under_the_new_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write(a / OLD_NAME / "Posts/1.mp4", 100)
+    _write(b / NEW_NAME / "Posts/2.jpg", 10)
+    _free_space(monkeypatch, {a: 10**6, b: 10**6})
+    owners = _owners(oldname=(7, "newname"), newname=(7, "newname"))
+    (performer,) = consolidation.find_split_performers(_setup((a, 0), (b, 0)), "OnlyFans", owners=owners)
+
+    # a holds the most, so it is the target, under the current username.
+    plan = consolidation.plan_consolidation(performer)
+    assert plan.target is not None and plan.target.path == a / NEW_NAME
+    assert plan.folder_needed == {a: 10, b: 100}
+
+    consolidation.execute_consolidation(plan, lambda pairs: None)
+
+    assert sorted(p.relative_to(a).as_posix() for p in a.rglob("*.*")) == [
+        "OnlyFans/N/newname/Posts/1.mp4",
+        "OnlyFans/N/newname/Posts/2.jpg",
+    ]
+    assert not (b / NEW_NAME).exists()
+
+
+def test_a_renamed_performer_with_no_current_folder_merges_under_the_new_name(tmp_path: Path) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(b / OLD_NAME / "Posts/2.jpg", 10)
+    _write(b / "OnlyFans/O/older/Posts/3.jpg", 10)
+    owners = _owners(oldname=(7, "newname"), older=(7, "newname"))
+
+    (performer,) = consolidation.find_split_performers(_setup((a, 0), (b, 0)), "OnlyFans", owners=owners)
+
+    assert performer.relative_path == NEW_NAME
+    assert len(performer.folders) == 3
+
+
+def test_the_folder_name_follows_the_download_format(tmp_path: Path) -> None:
+    names = consolidation._FolderNames(["{site_name}", "{first_letter}", "{user_id}_{user_username}"], ["OnlyFans"])
+
+    assert names.username(Path("OnlyFans/O/12_oldname")) == "oldname"
+    assert names.renamed(Path("OnlyFans/O/12_oldname"), "newname") == Path("OnlyFans/N/12_newname")
+    assert names.username(Path("Fansly/O/12_oldname")) is None
+
+
+async def test_the_routes_list_and_merge_a_renamed_performer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import asyncio
+
+    import httpx
+    from fastapi import FastAPI
+    from ultima_scraper_backend.api import dependencies
+    from ultima_scraper_backend.api.routes import consolidation as routes
+    from ultima_scraper_backend.config import UltimaScraperCollectionConfig
+
+    a = tmp_path / "a"
+    _write(a / OLD_NAME / "Posts/1.jpg", 10)
+    _write(a / NEW_NAME / "Posts/2.jpg", 10)
+    _free_space(monkeypatch, {a: 10**6})
+    config = UltimaScraperCollectionConfig()
+    config.settings.download_setup = _setup((a, 0))
+    owners = _owners(oldname=(7, "newname"), newname=(7, "newname"))
+    monkeypatch.setattr(routes.consolidation, "archive_owner_lookup", lambda site_name: owners)
+    monkeypatch.setattr(routes.consolidation, "database_path_updater", lambda site: lambda pairs: None)
+    monkeypatch.setattr(routes, "_local_status", {})
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[dependencies.get_config] = lambda: config
+    app.dependency_overrides[dependencies.get_backend_instance] = lambda: SimpleNamespace(
+        redis=None, instance_id="test"
+    )
+
+    async def settle() -> None:
+        while routes._tasks:
+            await asyncio.gather(*routes._tasks)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        await client.post("/consolidation/scan")
+        await settle()
+        (listed,) = (await client.get("/consolidation/split")).json()["performers"]
+        preview = (await client.post("/consolidation/preview", json={"relative_path": NEW_NAME.as_posix()})).json()
+        await client.post("/consolidation/run", json={"relative_paths": [NEW_NAME.as_posix()]})
+        await settle()
+        status = (await client.get("/consolidation/status")).json()
+        after = (await client.get("/consolidation/split")).json()
+
+    assert (listed["relative_path"], listed["username"], listed["user_id"]) == ("OnlyFans/N/newname", "newname", 7)
+    assert sorted(folder["relative_path"] for folder in listed["folders"]) == [NEW_NAME.as_posix(), OLD_NAME.as_posix()]
+    assert (preview["target_root"], preview["target_path"]) == (str(a), str(a / NEW_NAME))
+    assert sorted(folder["bytes"] for folder in preview["folders"]) == [10, 10]
+    assert status["performers"][0]["moved"] == 1
+    assert status["performers"][0]["target_path"] == str(a / NEW_NAME)
+    assert after["performers"] == []

@@ -11,6 +11,7 @@ import {
   type ConsolidationRunEntry,
   type ConsolidationStatus,
   type ScanCommand,
+  type SplitPerformer,
   type SplitScan,
 } from '../../../api/consolidation';
 import { copyText } from '../../../utils/clipboard';
@@ -72,6 +73,20 @@ function refusalNote(
     };
   }
   return { tone: 'error', text: 'Not enough free space on any drive holding this performer.' };
+}
+
+/** The last segment of a folder path: the username it is saved under. */
+function folderName(path: string): string {
+  return path.split('/').filter(Boolean).pop() ?? path;
+}
+
+/** Usernames, other than the current one, that the performer's folders are saved under. */
+function oldNames(performer: SplitPerformer): string[] {
+  const current = folderName(performer.relative_path).toLowerCase();
+  const names = performer.folders
+    .map((folder) => folderName(folder.relative_path ?? folder.path))
+    .filter((name) => name.toLowerCase() !== current);
+  return [...new Set(names)];
 }
 
 function runOutcome(entry: ConsolidationRunEntry): string {
@@ -270,7 +285,7 @@ export function SplitPerformersTool() {
       setSelected([]);
       await refresh();
     } catch (runError) {
-      setError(requestErrorMessage(runError, 'Failed to start consolidation'));
+      setError(requestErrorMessage(runError, 'Failed to start merging'));
     }
   };
 
@@ -286,11 +301,12 @@ export function SplitPerformersTool() {
       <div className="tools-panel-head">
         <span className="tools-step">FS</span>
         <div>
-          <h2>Split Performers</h2>
+          <h2>Merge Performers</h2>
           <p>
-            Performers whose folder is on more than one drive. Each is previewed in turn to show which drive their files
-            would move to: the highest-priority drive that already holds them and keeps its reserve. A move may use a
-            drive's reserve, with a warning, but never more than its free space.
+            Performers with more than one folder: on several drives, or under usernames they had before. Each is
+            previewed in turn to show where their files would go: the folder named after their current username, on
+            the highest-priority drive that already holds them and keeps its reserve. A move may use a drive's reserve,
+            with a warning, but never more than its free space.
           </p>
         </div>
       </div>
@@ -316,7 +332,7 @@ export function SplitPerformersTool() {
             <div className="split-progress" role="status">
               <div className="split-progress__label">
                 <span>
-                  Consolidating {(status.done ?? 0) + 1} of {status.total}
+                  Merging {(status.done ?? 0) + 1} of {status.total}
                 </span>
                 {status.current && <code>{status.current}</code>}
               </div>
@@ -348,17 +364,21 @@ export function SplitPerformersTool() {
 
           {performers.length === 0 ? (
             <div className="split-empty">
-              <strong>{scan?.scanned_at ? 'No performer is split across drives.' : 'No scan yet'}</strong>
+              <strong>{scan?.scanned_at ? 'No performer has more than one folder.' : 'No scan yet'}</strong>
               <span>
                 {scan?.scanned_at
                   ? `Last scanned ${formatTime(scan.scanned_at)}.`
-                  : 'Scan the drives to find performers whose folder is on more than one of them.'}
+                  : 'Scan the drives to find performers with folders on several drives or under old usernames.'}
               </span>
             </div>
           ) : (
-            <ul className="split-list" aria-label="Split performers">
+            <ul className="split-list" aria-label="Performers to merge">
               {performers.map((performer) => {
                 const result = previews[performer.relative_path];
+                const renamedFrom = oldNames(performer);
+                const folders = result?.folders ?? performer.folders;
+                const targetIsNew =
+                  Boolean(result?.target_path) && !folders.some((folder) => folder.path === result?.target_path);
                 const isSelected = selected.includes(performer.relative_path);
                 const fit = fitOf(performer.relative_path);
                 const blocked = !isSelected && fit?.fit === 'no_space';
@@ -388,20 +408,30 @@ export function SplitPerformersTool() {
                     <div className="split-row__body">
                       <div className="split-row__title">
                         <CopyPath path={performer.relative_path} className="split-copy--title" />
-                        <span className="split-muted">{(result?.folders ?? performer.folders).length} drives</span>
+                        <span className="split-muted">{folders.length} folders</span>
                       </div>
+                      {renamedFrom.length > 0 && (
+                        <p className="split-row__renamed">
+                          Also saved as <strong>{renamedFrom.join(', ')}</strong>
+                          {performer.username ? `, now ${performer.username}` : ''}
+                        </p>
+                      )}
                       <ul className="split-drives">
-                        {(result?.folders ?? performer.folders).map((folder) => {
+                        {folders.map((folder) => {
                           const chosen = targets[performer.relative_path] === folder.root;
-                          const isTarget = result?.target_root === folder.root;
+                          const isTarget = result?.target_path
+                            ? result.target_path === folder.path
+                            : result?.target_root === folder.root;
+                          const name = folderName(folder.relative_path ?? folder.path);
+                          const isOldName = renamedFrom.includes(name);
                           return (
                             <li
-                              key={folder.root}
+                              key={folder.path}
                               className={`split-drive${isTarget ? ' is-target' : ''}${chosen ? ' is-chosen' : ''}${
                                 chosen && result?.no_space ? ' is-short' : ''
                               }`}
                             >
-                              <CopyPath path={folder.path} label={folder.root} />
+                              <CopyPath path={folder.path} label={isOldName ? `${folder.root} · ${name}` : folder.root} />
                               <button
                                 type="button"
                                 className="split-drive__choose"
@@ -415,6 +445,7 @@ export function SplitPerformersTool() {
                                   P{folder.priority}
                                   {folder.bytes != null && ` · ${folder.files} files · ${formatBytes(folder.bytes)}`}
                                 </span>
+                                {isOldName && <span className="split-drive__tag is-old">old name</span>}
                                 {isTarget && <span className="split-drive__tag">{chosen ? 'chosen' : 'target'}</span>}
                               </button>
                             </li>
@@ -447,6 +478,12 @@ export function SplitPerformersTool() {
                       )}
                       {result?.target_root && (
                         <p className="split-row__plan">
+                          {result.target_path && (renamedFrom.length > 0 || targetIsNew) && (
+                            <>
+                              Into <CopyPath path={result.target_path} />
+                              {targetIsNew ? ' (a new folder)' : ''}.{' '}
+                            </>
+                          )}
                           Moves <strong>{result.move_files}</strong> files ({formatBytes(result.move_bytes)}), removes{' '}
                           <strong>{result.duplicates}</strong> duplicates. Leaves {result.conflicts.length} same-named
                           files of a different size, {result.recent} changed in the last 10 minutes and{' '}
@@ -502,11 +539,11 @@ export function SplitPerformersTool() {
           )}
         </div>
 
-        <aside className="split-run" aria-label="Consolidation">
+        <aside className="split-run" aria-label="Merge">
           <header>Run</header>
           <dl className="split-run__stats">
             <div>
-              <dt>Split performers</dt>
+              <dt>To merge</dt>
               <dd>{performers.length.toLocaleString()}</dd>
             </div>
             <div>
@@ -573,7 +610,7 @@ export function SplitPerformersTool() {
                 onClick={() => void scanNow()}
                 disabled={busy}
               >
-                Scan for split performers
+                Scan for performers to merge
               </button>
             )}
             <button
@@ -582,7 +619,7 @@ export function SplitPerformersTool() {
               onClick={() => void run()}
               disabled={selected.length === 0 || busy}
             >
-              Consolidate {selected.length} selected
+              Merge {selected.length} selected
             </button>
             <p className="split-muted" role="status">
               {previewing

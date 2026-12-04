@@ -7,6 +7,8 @@ const SLOW_REQUEST_MS = 10 * 60 * 1000;
 export interface ConsolidationFolder {
   root: string;
   path: string;
+  /** Below the root; differs from the performer's when saved under an old username. */
+  relative_path?: string | null;
   priority: number;
   files?: number | null;
   bytes?: number | null;
@@ -19,8 +21,12 @@ export interface ConsolidationFolder {
 }
 
 export interface SplitPerformer {
+  /** The folder the others merge into, named after the current username. */
   relative_path: string;
   folders: ConsolidationFolder[];
+  /** Set when folders under several usernames were matched to one performer. */
+  user_id?: number | null;
+  username?: string | null;
 }
 
 export interface SplitScan {
@@ -42,6 +48,8 @@ export interface ConsolidationPreview {
   relative_path: string;
   folders: ConsolidationFolder[];
   target_root: string | null;
+  /** The merged folder on the target drive; it may not exist yet. */
+  target_path?: string | null;
   reason: string;
   /** Bytes the target drive gains. */
   needed_bytes: number;
@@ -60,6 +68,7 @@ export interface ConsolidationPreview {
 export interface ConsolidationRunEntry {
   relative_path: string;
   target_root?: string;
+  target_path?: string;
   moved?: number;
   moved_bytes?: number;
   duplicates?: number;

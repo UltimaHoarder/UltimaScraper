@@ -392,6 +392,27 @@ def test_a_file_seen_through_two_paths_is_never_deleted_as_a_duplicate(tmp_path:
     assert real.exists()
 
 
+def test_a_hardlinked_file_seen_through_two_paths_is_never_deleted(tmp_path: Path) -> None:
+    real = _write(tmp_path / "real/file.jpg", 10)
+    os.link(real, tmp_path / "real/other.jpg")
+    (tmp_path / "alias").symlink_to(tmp_path / "real")
+
+    assert consolidation._move_file(real, tmp_path / "alias/file.jpg") == "same_file"
+    assert real.exists()
+
+
+def test_a_hardlink_under_an_old_username_is_removed_as_a_duplicate(tmp_path: Path) -> None:
+    kept = _write(tmp_path / "DHS" / NEW_NAME / "Posts/file.jpg", 10)
+    old = tmp_path / "DHS" / OLD_NAME / "Posts/file.jpg"
+    old.parent.mkdir(parents=True)
+    os.link(kept, old)
+
+    assert consolidation._move_file(old, kept) == "duplicate"
+    assert not old.exists()
+    assert kept.stat().st_size == 10
+    assert kept.stat().st_nlink == 1
+
+
 def test_moving_to_another_filesystem_copies_under_a_temporary_name(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

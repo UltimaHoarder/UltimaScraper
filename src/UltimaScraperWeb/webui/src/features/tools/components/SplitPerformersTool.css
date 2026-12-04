@@ -314,6 +314,29 @@
   text-transform: uppercase;
 }
 
+.split-drive__tag.is-old {
+  background: none;
+  color: var(--color-text-tertiary);
+  outline: 1px solid var(--color-border-primary);
+}
+
+.split-row__renamed {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.split-row__renamed strong {
+  color: var(--color-text-primary);
+  font: 600 12px var(--font-mono);
+}
+
+/* The merged folder's path sits in the sentence. */
+.split-row__plan .split-copy code {
+  overflow-wrap: anywhere;
+}
+
 .split-row__plan {
   margin: 0;
   color: var(--color-text-secondary);

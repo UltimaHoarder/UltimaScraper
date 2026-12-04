@@ -84,13 +84,13 @@ async function mockConsolidation(page: Page, scanning: boolean) {
 }
 
 for (const scanning of [false, true]) {
-  test(`split performers tool ${scanning ? 'shows scan progress' : 'previews and selects performers'}`, async ({ page }) => {
+  test(`merge performers tool ${scanning ? 'shows scan progress' : 'previews and selects performers'}`, async ({ page }) => {
     await seedConfiguredApp(page);
     await installApiMocks(page);
     const calls = await mockConsolidation(page, scanning);
     await page.goto('/tools');
-    await page.getByRole('button', { name: /Split Performers/ }).click();
-    await expect(page.getByRole('heading', { name: 'Split Performers' })).toBeVisible();
+    await page.getByRole('button', { name: /Merge Performers/ }).click();
+    await expect(page.getByRole('heading', { name: 'Merge Performers' })).toBeVisible();
     if (!scanning) {
       // Every performer is previewed on its own, one at a time; there is no Preview button.
       await expect(page.getByRole('button', { name: /^Preview/ })).toHaveCount(0);
@@ -176,14 +176,14 @@ for (const scanning of [false, true]) {
       await expect(bellaTick).toBeDisabled();
       await bella.getByRole('button', { name: 'Use best drive' }).click();
       await expect(bellaNote).toHaveText('Not enough free space on any drive holding this performer.');
-      await expect(page.getByRole('button', { name: 'Consolidate 1 selected' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Merge 1 selected' })).toBeEnabled();
 
       await page.locator('.split-results summary').click();
       await page.screenshot({ path: test.info().outputPath('split.png'), fullPage: true });
 
       // A finished run moved files, so every performer is previewed again.
-      await page.getByRole('button', { name: 'Consolidate 1 selected' }).click();
-      await expect(page.getByText('Consolidating 1 of 1')).toBeVisible();
+      await page.getByRole('button', { name: 'Merge 1 selected' }).click();
+      await expect(page.getByText('Merging 1 of 1')).toBeVisible();
       expect(calls.runBody).toMatchObject({
         relative_paths: ['OnlyFans/A/alice_example'],
         targets: { 'OnlyFans/A/alice_example': '/mnt/UltimaDrive2/DHS' },

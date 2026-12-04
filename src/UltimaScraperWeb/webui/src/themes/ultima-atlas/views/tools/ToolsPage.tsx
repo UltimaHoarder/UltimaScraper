@@ -14,7 +14,7 @@ export function ToolsPage() {
   const tools = [
     { id: 'mps', label: 'Mass Profile Scraper', icon: '◎' },
     { id: 'api', label: 'API Requests', icon: '{ }' },
-    { id: 'split', label: 'Split Performers', icon: '⇄' },
+    { id: 'split', label: 'Merge Performers', icon: '⇄' },
     { id: 'dedupe', label: 'Duplicate Media', icon: '⧉' },
   ] as const;
   const visibleTools = tools.filter((tool) =>

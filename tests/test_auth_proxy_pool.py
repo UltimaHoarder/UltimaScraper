@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -15,6 +16,15 @@ from ultima_scraper_backend.job_system import guest_sessions
 from ultima_scraper_backend.job_system.handlers.download import handler as download_handler
 
 A, B, C, D = (f"socks5://proxy-{name}.local:1080" for name in "abcd")
+
+
+@pytest.fixture(autouse=True)
+def no_bench_listener() -> Iterator[None]:
+    """task_proxy installs a process-wide listener in the API library."""
+    from ultima_scraper_api.managers import session_manager
+
+    yield
+    session_manager.configure_route_benched_listener(None)
 
 
 def _network(**pools: AuthProxyPool) -> Network:
@@ -306,3 +316,123 @@ async def test_every_listed_proxy_must_be_configured(monkeypatch: pytest.MonkeyP
     with pytest.raises(HTTPException) as refused:
         await _guard({"proxy_ids": [A, "socks5://gone.local:1080"]}, monkeypatch)
     assert refused.value.status_code == 409
+
+
+
+# -- Proxies benched after HTTP 429 -------------------------------------------
+
+
+async def test_a_benched_proxy_is_skipped_until_its_bench_ends() -> None:
+    leases = auth_proxy_pools.TaskProxyLeases(fakeredis.aioredis.FakeRedis())
+
+    await leases.bench(A, 30)
+
+    assert await leases.benched([A, B]) == {A}
+    assert await auth_proxy_pools.pick(leases, [A, B]) == B
+
+
+async def test_when_every_proxy_is_benched_the_least_busy_is_used() -> None:
+    leases = auth_proxy_pools.TaskProxyLeases(fakeredis.aioredis.FakeRedis())
+    await leases.bench(A, 30)
+    await leases.bench(B, 30)
+
+    async with auth_proxy_pools.holding(leases, A, "busy"):
+        assert await auth_proxy_pools.pick(leases, [A, B]) == B
+
+
+async def test_a_shorter_bench_does_not_cut_a_longer_one() -> None:
+    redis = fakeredis.aioredis.FakeRedis()
+    leases = auth_proxy_pools.TaskProxyLeases(redis)
+
+    await leases.bench(A, 120)
+    await leases.bench(A, 5)
+
+    assert await redis.ttl(auth_proxy_pools._bench_key(A)) > 100
+
+
+def test_a_route_key_names_its_configured_proxy() -> None:
+    network = _network()
+
+    assert auth_proxy_pools.proxy_id_for_route(network, "socks5://user:pass@proxy-b.local:1080") == B
+    assert auth_proxy_pools.proxy_id_for_route(network, "http://elsewhere.local:1080") is None
+    assert auth_proxy_pools.proxy_id_for_route(network, "__direct__") is None
+
+
+async def test_the_api_librarys_bench_reaches_every_worker(api_routes: list[str | None]) -> None:
+    from ultima_scraper_api.managers import session_manager
+
+    config = _config(_network(onlyfans_7=AuthProxyPool(proxy_ids=[A, B])))
+    redis = fakeredis.aioredis.FakeRedis()
+    async with auth_proxy_pools.task_proxy(config, redis, site="OnlyFans", auth_id=8, task_id="any"):
+        pass
+
+    session_manager._notify_route_benched("socks5://user:secret@proxy-a.local:1080", 60.0)
+    await asyncio.gather(*auth_proxy_pools._bench_writes)
+
+    async with auth_proxy_pools.task_proxy(config, redis, site="OnlyFans", auth_id=7, task_id="t") as chosen:
+        assert chosen == B
+
+
+async def test_a_download_keeps_its_scrapes_proxy_even_while_benched(api_routes: list[str | None]) -> None:
+    config = _config(_network(onlyfans_7=AuthProxyPool(proxy_ids=[A, B])))
+    redis = fakeredis.aioredis.FakeRedis()
+    await auth_proxy_pools.TaskProxyLeases(redis).bench(B, 60)
+
+    async with auth_proxy_pools.task_proxy(
+        config, redis, site="OnlyFans", auth_id=7, task_id="dl", previous_output={auth_proxy_pools.OUTPUT_KEY: B}
+    ) as chosen:
+        assert chosen == B
+
+
+# -- The setup wizard ----------------------------------------------------------
+
+
+async def test_the_setup_wizard_stores_each_accounts_proxies(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    from unittest.mock import MagicMock
+
+    from ultima_scraper_backend import config_settings_sync
+    from ultima_scraper_backend.api import dependencies
+    from ultima_scraper_backend.api.routes import curl_parser, setup
+    from ultima_scraper_backend.config_settings_sync import PersistedConfigSnapshot
+    from ultima_scraper_db_archive import global_db
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(global_db, "get_postgres_engine", lambda: None)
+    monkeypatch.setattr(global_db, "set_postgres_url", MagicMock())
+    monkeypatch.setattr(
+        setup, "SettingsService", lambda: SimpleNamespace(invalidate=lambda: None, get_model=lambda *args: None)
+    )
+    persist = MagicMock(return_value=PersistedConfigSnapshot(1, "setup-fixture", 1, None))
+    monkeypatch.setattr(config_settings_sync, "persist_config_snapshot", persist)
+    monkeypatch.setattr(dependencies, "get_backend_manager", lambda: None)
+    added: list[Any] = []
+
+    async def add_auth_from_curl(request: Any, backend_manager: Any) -> Any:
+        added.append(request)
+        return curl_parser.AddAuthFromCurlResponse(success=True, auth_id=40 + len(added))
+
+    monkeypatch.setattr(curl_parser, "add_auth_from_curl", add_auth_from_curl)
+    request = setup.InitialSetupRequest.model_validate(
+        {
+            "database": {"name": "fixture", "host": "db.invalid", "username": "fixture", "password": "x"},
+            "network": {
+                "max_connections": -1,
+                "proxies": [{"url": A}, {"url": B, "group": "fast"}, {"url": C, "group": "fast"}],
+            },
+            "auths": [
+                {"site": "onlyfans", "curl_command": "curl one", "proxy_ids": [C, A]},
+                {"site": "onlyfans", "curl_command": "curl two", "proxy_ids": [], "proxy_groups": ["fast"]},
+                {"site": "onlyfans", "curl_command": "curl three", "proxy_id": A},
+            ],
+            "hostname": "setup-fixture",
+        }
+    )
+
+    assert (await setup.complete_setup(request)).success
+
+    assert [item.proxy_id for item in added] == [C, B, A]
+    pools = persist.call_args.args[0].settings.network.auth_proxy_pools
+    assert pools == {
+        "onlyfans:41": AuthProxyPool(proxy_ids=[C, A]),
+        "onlyfans:42": AuthProxyPool(proxy_groups=["fast"]),
+    }

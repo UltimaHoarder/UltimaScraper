@@ -206,7 +206,7 @@ function InlineBackendConfigurator({
         <SetupAuthsStep
           auths={auths}
           setAuths={setAuths}
-          availableProxies={networkConfig.proxies.map((proxy) => proxy.url)}
+          availableProxies={networkConfig.proxies}
           onBack={() => setSubStep('drm')}
           onNext={() => setSubStep('review')}
         />

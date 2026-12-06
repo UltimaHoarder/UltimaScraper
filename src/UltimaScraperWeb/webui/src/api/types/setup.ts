@@ -107,6 +107,9 @@ export interface SetupAuthRequest {
   site: string;
   curl_command: string;
   proxy_id?: string | null;
+  /** The account's proxies, primary first; with these, the backend sets proxy_id. */
+  proxy_ids?: string[];
+  proxy_groups?: string[];
 }
 
 export interface InitialSetupRequest {

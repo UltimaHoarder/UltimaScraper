@@ -1,11 +1,15 @@
-import type { SetupAuthRequest } from '../../../api/types/setup';
+import type { NetworkProxy } from '../../../api/types/network';
+import type { SetupAuthRequest, SetupProxy } from '../../../api/types/setup';
+import { ProxyPoolPicker } from '../../auths/components/ProxyPoolPicker';
+import { proxyPoolRequest, type ProxyPool } from '../../auths/lib/proxyPool';
 import { SetupHint } from './SetupHint';
 import { SITES } from '../../../shared/lib/sites';
 
 interface SetupAuthsStepProps {
   auths: SetupAuthRequest[];
   setAuths: (auths: SetupAuthRequest[]) => void;
-  availableProxies: string[];
+  /** The proxies from the network step, which accounts can pick from. */
+  availableProxies: SetupProxy[];
   onBack: () => void;
   onNext: () => void;
 }
@@ -20,11 +24,27 @@ export function SetupAuthsStep({
   const addAuth = () => setAuths([...auths, { site: 'onlyfans', curl_command: '' }]);
   const removeAuth = (index: number) =>
     setAuths(auths.filter((_, currentIndex) => currentIndex !== index));
-  const updateAuth = (index: number, field: keyof SetupAuthRequest, value: string) => {
+  const updateAuth = (index: number, changes: Partial<SetupAuthRequest>) => {
     const nextAuths = [...auths];
-    nextAuths[index] = { ...nextAuths[index], [field]: value };
+    nextAuths[index] = { ...nextAuths[index], ...changes };
     setAuths(nextAuths);
   };
+  // The picker lists proxies as the Network page does; none exist yet.
+  const pickerProxies: NetworkProxy[] = availableProxies
+    .filter((proxy) => proxy.url.trim())
+    .map((proxy) => ({
+      id: proxy.url,
+      url: proxy.url,
+      username: proxy.username ?? null,
+      enabled: true,
+      max_connections: proxy.max_connections,
+      group: proxy.group ?? null,
+      assigned_auths: [],
+    }));
+  const poolOf = (auth: SetupAuthRequest): ProxyPool => ({
+    proxyIds: auth.proxy_ids ?? (auth.proxy_id ? [auth.proxy_id] : []),
+    proxyGroups: auth.proxy_groups ?? [],
+  });
 
   return (
     <>
@@ -56,7 +76,7 @@ export function SetupAuthsStep({
                       aria-label="Site"
                       title="The site this account belongs to"
                       value={auth.site}
-                      onChange={(event) => updateAuth(index, 'site', event.target.value)}
+                      onChange={(event) => updateAuth(index, { site: event.target.value })}
                       style={{ flex: 1 }}
                     >
                       {SITES.map((entry) => (
@@ -65,28 +85,18 @@ export function SetupAuthsStep({
                         </option>
                       ))}
                     </select>
-                    <select
-                      className="setup-form-input"
-                      aria-label="Proxy"
-                      title="Route this account through one of the proxies from the previous step"
-                      value={auth.proxy_id || ''}
-                      onChange={(event) => updateAuth(index, 'proxy_id', event.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      <option value="">No Proxy (Direct)</option>
-                      {availableProxies
-                        .filter((proxy) => proxy.trim())
-                        .map((proxy, proxyIndex) => (
-                          <option key={proxyIndex} value={proxy}>
-                            {proxy}
-                          </option>
-                        ))}
-                    </select>
+
                   </div>
+                  <ProxyPoolPicker
+                    proxies={pickerProxies}
+                    value={poolOf(auth)}
+                    onChange={(pool) => updateAuth(index, proxyPoolRequest(pool))}
+                    label="Proxies (optional, from the previous step)"
+                  />
                   <textarea
                     className="setup-form-input"
                     value={auth.curl_command}
-                    onChange={(event) => updateAuth(index, 'curl_command', event.target.value)}
+                    onChange={(event) => updateAuth(index, { curl_command: event.target.value })}
                     placeholder="Paste cURL command here..."
                     rows={3}
                     style={{ resize: 'vertical' }}

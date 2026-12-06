@@ -262,7 +262,7 @@ export function SetupPage() {
           <SetupAuthsStep
             auths={auths}
             setAuths={setAuths}
-            availableProxies={networkConfig.proxies.map((proxy) => proxy.url)}
+            availableProxies={networkConfig.proxies}
             onBack={goBack ?? (() => undefined)}
             onNext={goNext}
           />

@@ -213,4 +213,28 @@ describe("AuthsMatrix", () => {
     expect(within(alice).getByRole('img', { name: 'valid' })).toBeInTheDocument();
     expect(within(alice).getByRole('img', { name: 'proxy error, invalid' })).toBeInTheDocument();
   });
+
+  it("shows the primary proxy and how many more the account uses", () => {
+    renderMatrix([
+      auth({
+        proxy_id: "nl-1",
+        proxy_ids: ["nl-1", "de-2"],
+        proxy_groups: ["Residential"],
+      }),
+      auth({ id: 2, username: "bob", user_id: 22, proxy_id: null, proxy_groups: ["Datacenter"] }),
+    ]);
+
+    const alice = screen.getByRole("row", { name: /@alice/ });
+    expect(within(alice).getByText("nl-1")).toBeInTheDocument();
+    expect(within(alice).getByText("+2")).toBeInTheDocument();
+    expect(within(alice).getByText("+2").closest("[title]")).toHaveAttribute(
+      "title",
+      "nl-1 (primary)\nde-2\nGroup: Residential",
+    );
+
+    const bob = screen.getByRole("row", { name: /@bob/ });
+    expect(within(bob).getByText("Group Datacenter")).toBeInTheDocument();
+    expect(within(bob).queryByText(/^\+/)).not.toBeInTheDocument();
+    expect(within(bob).queryByText("Direct")).not.toBeInTheDocument();
+  });
 });

@@ -10,7 +10,12 @@ export interface AuthCredential {
   cookie_preview: string | null;
   has_authorization: boolean;
   user_agent_preview: string | null;
+  /** The primary proxy: the first chosen one, or the first enabled member of the first chosen group. */
   proxy_id: string | null;
+  /** Every proxy the account's tasks may use, primary first. Older backends leave it out. */
+  proxy_ids?: string[];
+  /** Proxy groups whose enabled members the account's tasks may also use. */
+  proxy_groups?: string[];
   worker_shard: number | null;
   is_age_verified: boolean | null;
   age_verification_required: boolean | null;
@@ -68,6 +73,8 @@ export interface AuthEditRequest {
   user_agent?: string;
   active?: boolean;
   proxy_id?: string | null;
+  proxy_ids?: string[];
+  proxy_groups?: string[];
   spend?: boolean;
   spender_type?: string | null;
   email_notifications_enabled?: boolean | null;

@@ -39,6 +39,23 @@ export async function getAuthList(
   return response.data;
 }
 
+/** Every stored auth on every site, enabled or not, read page by page. */
+export async function getAllAuths(pageSize = 500): Promise<AuthCredential[]> {
+  const auths: AuthCredential[] = [];
+  for (;;) {
+    const page = await getAuthList(
+      undefined,
+      false,
+      undefined,
+      undefined,
+      pageSize,
+      auths.length,
+    );
+    auths.push(...page.auths);
+    if (page.auths.length === 0 || auths.length >= page.total) return auths;
+  }
+}
+
 export async function getAuthById(id: number, site: string): Promise<AuthCredential> {
   const response = await http.get<AuthCredential>(`/api/v1/auths/${id}`, {
     params: { site },
@@ -174,6 +191,8 @@ export async function addAuthFromCurl(
   emailNotificationsEnabled?: boolean | null,
   /** Mark the account a spender; leave out to keep an existing account's setting. */
   spender?: { spenderType: SpenderType } | null,
+  /** Every proxy and proxy group the account's tasks may use; `proxyId` is the primary. */
+  proxyPool?: { proxyIds: string[]; proxyGroups: string[] } | null,
 ): Promise<AddAuthFromCurlResponse> {
   const normalizedCommand =
     inputType === 'json' ? normalizeToAuthJson(curlCommand) : curlCommand;
@@ -184,6 +203,9 @@ export async function addAuthFromCurl(
     proxy_id: proxyId ?? null,
     email_notifications_enabled: emailNotificationsEnabled ?? null,
     ...(spender ? { spend: true, spender_type: spender.spenderType } : {}),
+    ...(proxyPool
+      ? { proxy_ids: proxyPool.proxyIds, proxy_groups: proxyPool.proxyGroups }
+      : {}),
   });
   return response.data;
 }

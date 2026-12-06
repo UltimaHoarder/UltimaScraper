@@ -1,0 +1,145 @@
+.proxy-pool {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.proxy-pool__title {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.proxy-pool__empty {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--color-border-primary);
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.proxy-pool__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.proxy-pool__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-primary);
+  border-radius: 6px;
+  background: var(--color-bg-secondary);
+}
+
+.proxy-pool__item-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.proxy-pool__url {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.proxy-pool__primary {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--color-accent-primary);
+  border-radius: 999px;
+  color: var(--color-accent-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.proxy-pool__meta {
+  color: var(--color-text-tertiary);
+}
+
+.proxy-pool__warn {
+  color: var(--color-warning);
+}
+
+.proxy-pool__item-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.proxy-pool__item-actions button {
+  min-width: 30px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border-primary);
+  border-radius: 4px;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.proxy-pool__item-actions button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.proxy-pool__add {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.proxy-pool__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+.proxy-pool__groups-title {
+  flex: 1 0 100%;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.form-group .proxy-pool__group,
+.proxy-pool__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: normal;
+}
+
+.proxy-pool .proxy-pool__group input {
+  width: auto;
+  margin: 0;
+}
+
+.proxy-pool__group small {
+  color: var(--color-text-tertiary);
+}
+
+.proxy-pool__hint {
+  overflow-wrap: anywhere;
+}

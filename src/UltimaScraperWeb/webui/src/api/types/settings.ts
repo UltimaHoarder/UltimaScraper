@@ -62,6 +62,7 @@ export interface ProxySettings {
   max_connections: number;
   downloads: DownloadConcurrencySettings | null;
   guest_lookup_timeout?: number | null;
+  group?: string | null;
 }
 
 export interface NetworkSettings {

@@ -19,6 +19,8 @@ import {
   type AuthImportTab,
   type EmailNotificationPreference,
 } from '../lib/authsUtils';
+import { authProxyPool, proxyPoolRequest, sameProxyPool, type ProxyPool } from '../lib/proxyPool';
+import { ProxyPoolPicker } from './ProxyPoolPicker';
 
 type ManageAuthTab = 'refresh' | 'credentials' | 'account';
 
@@ -58,10 +60,10 @@ export function ManageAuthModal({
     authorization: '',
     user_agent: '',
     active: auth.active,
-    proxy_id: auth.proxy_id,
     spend: auth.spend,
     spender_type: auth.spender_type || 'all',
   });
+  const [proxyPool, setProxyPool] = useState<ProxyPool>(() => authProxyPool(auth));
   const [emailNotificationPreference, setEmailNotificationPreference] =
     useState<EmailNotificationPreference>('');
   const [curlCommand, setCurlCommand] = useState('');
@@ -254,8 +256,8 @@ export function ManageAuthModal({
     if (formData.user_agent) {
       updates.user_agent = formData.user_agent;
     }
-    if (formData.proxy_id !== auth.proxy_id) {
-      updates.proxy_id = formData.proxy_id;
+    if (!sameProxyPool(proxyPool, authProxyPool(auth))) {
+      Object.assign(updates, proxyPoolRequest(proxyPool));
     }
     if (formData.spend !== auth.spend) {
       updates.spend = formData.spend;
@@ -512,25 +514,11 @@ export function ManageAuthModal({
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="edit-proxy">Proxy (optional)</label>
-                  <select
-                    id="edit-proxy"
-                    value={formData.proxy_id || ''}
-                    onChange={(e) =>
-                      setFormData({ ...formData, proxy_id: e.target.value || null })
-                    }
-                  >
-                    <option value="">🌐 Direct connection (no proxy)</option>
-                    {proxiesData?.map((proxy) => (
-                      <option key={proxy.id} value={proxy.url} disabled={proxy.enabled === false}>
-                        {proxy.url} {proxy.username ? `(${proxy.username})` : ''}
-                        {proxy.enabled === false ? ' — disabled' : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {formData.proxy_id && (
-                    <span className="form-hint">⚠️ All requests will use this proxy</span>
-                  )}
+                  <ProxyPoolPicker
+                    proxies={proxiesData}
+                    value={proxyPool}
+                    onChange={setProxyPool}
+                  />
                 </div>
               </div>
             )}

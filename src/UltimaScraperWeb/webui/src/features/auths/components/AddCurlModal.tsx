@@ -16,6 +16,8 @@ import {
   type EmailNotificationPreference,
 } from '../lib/authsUtils';
 import { SITES } from '../../../shared/lib/sites';
+import { proxyPoolRequest, type ProxyPool } from '../lib/proxyPool';
+import { ProxyPoolPicker } from './ProxyPoolPicker';
 
 interface AddCurlModalProps {
   onClose: () => void;
@@ -26,7 +28,7 @@ export function AddCurlModal({ onClose, onSuccess }: AddCurlModalProps) {
   const [activeTab, setActiveTab] = useState<AuthImportTab>('curl');
   const [curlCommand, setCurlCommand] = useState('');
   const [site, setSite] = useState('onlyfans');
-  const [proxyId, setProxyId] = useState('');
+  const [proxyPool, setProxyPool] = useState<ProxyPool>({ proxyIds: [], proxyGroups: [] });
   const [emailNotificationPreference, setEmailNotificationPreference] =
     useState<EmailNotificationPreference>('');
   const [spend, setSpend] = useState(false);
@@ -183,13 +185,15 @@ export function AddCurlModal({ onClose, onSuccess }: AddCurlModalProps) {
     try {
       const payloadToAdd =
         activeTab === 'json' ? normalizeToAuthJson(curlCommand) : curlCommand;
+      const poolFields = proxyPoolRequest(proxyPool);
       const result = await addAuthFromCurl(
         payloadToAdd,
         site,
         activeTab,
-        proxyId || null,
+        poolFields.proxy_id,
         parseEmailNotificationPreference(emailNotificationPreference),
         spend ? { spenderType } : null,
+        { proxyIds: poolFields.proxy_ids ?? [], proxyGroups: poolFields.proxy_groups ?? [] },
       );
       if (result.success) {
         onSuccess();
@@ -238,20 +242,11 @@ export function AddCurlModal({ onClose, onSuccess }: AddCurlModalProps) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="curl-proxy">Proxy (optional):</label>
-            <select
-              id="curl-proxy"
-              value={proxyId}
-              onChange={(e) => setProxyId(e.target.value)}
-            >
-              <option value="">🌐 Direct connection (no proxy)</option>
-              {proxiesData?.map((proxy) => (
-                <option key={proxy.id} value={proxy.url} disabled={proxy.enabled === false}>
-                  {proxy.url} {proxy.username ? `(${proxy.username})` : ''}
-                  {proxy.enabled === false ? ' — disabled' : ''}
-                </option>
-              ))}
-            </select>
+            <ProxyPoolPicker
+              proxies={proxiesData}
+              value={proxyPool}
+              onChange={setProxyPool}
+            />
           </div>
 
           {site.toLowerCase() === 'onlyfans' && (

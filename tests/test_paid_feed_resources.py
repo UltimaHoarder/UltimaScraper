@@ -319,7 +319,7 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
 
     total_authors, files_each = 201, 5
     targets_seen = completed = opened = closed = 0
-    written_evidence = {"files": 0, "download_results": 0}
+    written_evidence = {"files": 0, "download_results": 0, "errors": 0}
     selected_aliases = []
     plan = {"selection_id": "source", "total": total_authors * files_each}
 
@@ -483,7 +483,7 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
         and result.metrics["items_processed"] == total_authors * files_each
     )
     assert result.output["files_total"] == total_authors * files_each
-    assert written_evidence == {"files": 1005, "download_results": 1005}
+    assert written_evidence == {"files": 1005, "download_results": 1005, "errors": 0}
     assert targets_seen == completed == total_authors
     assert opened == closed == 1
     assert selected_aliases[0] == ["u1", "old_1", "1"]

@@ -1340,7 +1340,7 @@ async def test_download_manager_covers_full_file_when_part_count_hits_cap(
         path.write_bytes(b"x")
         return path
 
-    async def fake_merge_parts(dest_path: Path, part_paths: list[Path]) -> bool:
+    async def fake_merge_parts(dest_path: Path, part_paths: list[Path], item=None) -> bool:
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         dest_path.write_bytes(b"merged")
         return True

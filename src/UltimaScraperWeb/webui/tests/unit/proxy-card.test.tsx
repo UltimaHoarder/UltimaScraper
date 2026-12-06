@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AuthCredential } from '../../src/api/types/auths';
 import type { NetworkProxy } from '../../src/api/types/network';
 import { ProxyCard } from '../../src/features/network/components/ProxyCard';
 
@@ -162,5 +163,107 @@ describe('ProxyCard', () => {
     );
 
     expect(screen.getByText('✓ 65ms')).toBeVisible();
+  });
+
+  describe('accounts using the proxy', () => {
+    const credential = (overrides: Partial<AuthCredential>): AuthCredential => ({
+      id: 1,
+      site: 'onlyfans',
+      username: 'alice',
+      user_id: 11,
+      status: 'active',
+      active: true,
+      last_tested_at: null,
+      created_at: null,
+      cookie_preview: null,
+      has_authorization: false,
+      user_agent_preview: null,
+      proxy_id: null,
+      worker_shard: null,
+      is_age_verified: null,
+      age_verification_required: null,
+      spend: false,
+      spender_type: null,
+      ...overrides,
+    });
+
+    const proxy: NetworkProxy = {
+      id: 'http://pool.example:8080',
+      url: 'http://pool.example:8080',
+      username: null,
+      enabled: true,
+      group: 'Residential',
+      max_connections: 8,
+      assigned_auths: [],
+      active_assigned_count: 0,
+    };
+
+    const ACCOUNTS = [
+      // Primary proxy, from a backend that sends only proxy_id.
+      credential({ id: 1, username: 'primary', proxy_id: proxy.url }),
+      // Second proxy of a pool.
+      credential({
+        id: 1,
+        site: 'fansly',
+        username: 'pooled',
+        proxy_id: 'http://other.example:1',
+        proxy_ids: ['http://other.example:1', proxy.url],
+      }),
+      // Through a group only.
+      credential({ id: 3, username: 'grouped', proxy_groups: ['Residential'] }),
+      // Disabled accounts are listed but not counted.
+      credential({ id: 4, username: 'sleeping', active: false, proxy_ids: [proxy.url] }),
+      credential({ id: 5, username: 'elsewhere', proxy_id: 'http://other.example:1' }),
+    ];
+
+    const renderCard = (onRemoveAuth = vi.fn()) => {
+      render(
+        <ProxyCard
+          proxy={proxy}
+          isExpanded
+          authList={[]}
+          accounts={ACCOUNTS}
+          isAuthsLoading={false}
+          isAnalyzing={false}
+          isStateChanging={false}
+          onEdit={vi.fn()}
+          onToggleExpanded={vi.fn()}
+          onOpenAnalyzer={vi.fn()}
+          onDelete={vi.fn()}
+          onRemoveAuth={onRemoveAuth}
+          onToggleEnabled={vi.fn()}
+        />,
+      );
+      return onRemoveAuth;
+    };
+
+    it('counts accounts by primary proxy, pool and group', () => {
+      renderCard();
+
+      expect(screen.getByText('3 assigned accounts')).toBeVisible();
+      expect(screen.getByText('In use', { exact: false, selector: '.network-proxy__state' })).toBeVisible();
+      for (const name of ['primary', 'pooled', 'grouped', 'sleeping']) {
+        expect(screen.getByText(name)).toBeVisible();
+      }
+      expect(screen.queryByText('elsewhere')).not.toBeInTheDocument();
+      expect(screen.getByText(/via group Residential/)).toBeVisible();
+    });
+
+    it('disconnects an account that chose this proxy, but not one that reaches it through a group', () => {
+      const onRemoveAuth = renderCard();
+
+      fireEvent.click(screen.getByRole('button', { name: `Disconnect pooled from ${proxy.url}` }));
+      expect(onRemoveAuth).toHaveBeenCalledWith({
+        id: 1,
+        site: 'fansly',
+        username: 'pooled',
+        status: 'active',
+        active: true,
+      });
+
+      const viaGroup = screen.getByRole('button', { name: 'VIA GROUP' });
+      expect(viaGroup).toBeDisabled();
+      expect(screen.queryByRole('button', { name: `Disconnect grouped from ${proxy.url}` })).not.toBeInTheDocument();
+    });
   });
 });

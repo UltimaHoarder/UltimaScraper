@@ -151,4 +151,73 @@ describe('ManageAuthModal', () => {
 
     expect(screen.queryByRole('button', { name: /Apply Parsed Values/i })).not.toBeInTheDocument();
   });
+
+  describe('proxies', () => {
+    const renderModal = (auth: AuthCredential, onSave = vi.fn()) => {
+      renderWithProviders(
+        <ManageAuthModal
+          auth={auth}
+          onClose={vi.fn()}
+          onSave={onSave}
+          isSaving={false}
+          onTest={vi.fn()}
+          onUpdateSubscriptions={vi.fn()}
+          onScrapePaidContent={vi.fn()}
+          onVerifyAge={vi.fn()}
+          onVerifyIdentity={vi.fn()}
+          isUpdatingSubscriptions={false}
+          isScrapingPaidContent={false}
+        />,
+      );
+      return onSave;
+    };
+
+    beforeEach(() => {
+      mockListProxies.mockResolvedValue([
+        { id: 'a', url: 'http://a.example:1', username: null, enabled: true, max_connections: 4, group: null, assigned_auths: [] },
+        { id: 'b', url: 'http://b.example:1', username: null, enabled: true, max_connections: 4, group: 'Residential', assigned_auths: [] },
+      ]);
+    });
+
+    it('shows a proxy_id-only auth as its single primary proxy and leaves it alone on save', async () => {
+      const onSave = renderModal({ ...sampleAuth, proxy_id: 'http://a.example:1' });
+
+      const chosen = screen.getByRole('list', { name: 'Chosen proxies' });
+      expect(chosen).toHaveTextContent('Primary');
+      expect(chosen).toHaveTextContent('http://a.example:1');
+      await screen.findByRole('checkbox', { name: /Residential/ });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      expect(onSave).toHaveBeenCalledWith({});
+    });
+
+    it('sends the reordered proxies, the chosen groups and the new primary', async () => {
+      const onSave = renderModal({
+        ...sampleAuth,
+        proxy_id: 'http://a.example:1',
+        proxy_ids: ['http://a.example:1', 'http://b.example:1'],
+        proxy_groups: [],
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Move http://b.example:1 up' }));
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Residential/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+      expect(onSave).toHaveBeenCalledWith({
+        proxy_id: 'http://b.example:1',
+        proxy_ids: ['http://b.example:1', 'http://a.example:1'],
+        proxy_groups: ['Residential'],
+      });
+    });
+
+    it('goes back to a direct connection when every proxy is removed', () => {
+      const onSave = renderModal({ ...sampleAuth, proxy_id: 'http://a.example:1' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove http://a.example:1' }));
+      expect(screen.getByText('🌐 Direct connection')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+      expect(onSave).toHaveBeenCalledWith({ proxy_id: null, proxy_ids: [], proxy_groups: [] });
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ProxyCard } from './ProxyCard';
 import { OperationsState } from '../../../shared/ui/operations/OperationsChrome';
 import type { AuthAccount, NetworkProxy } from '../../../api/types/network';
+import type { AuthCredential } from '../../../api/types/auths';
 
 interface ProxyListSectionProps {
   searchQuery: string;
@@ -23,7 +24,10 @@ interface ProxyListSectionProps {
   onToggleExpandedProxy: (proxyId: string) => void;
   onOpenAnalyzer: (proxy: NetworkProxy) => void;
   onDeleteProxy: (proxy: NetworkProxy) => void;
-  onRemoveAuth: (authId: number) => void;
+  /** Takes this proxy out of the account's proxies. */
+  onRemoveAuth: (proxy: NetworkProxy, auth: AuthAccount) => void;
+  /** Every account with its proxies and groups, when loaded. */
+  poolAuths?: AuthCredential[];
   onToggleProxyEnabled: (proxy: NetworkProxy) => void;
   existingGroups?: string[];
   selectedGroupFilter?: string | null;
@@ -70,6 +74,7 @@ export function ProxyListSection({
   onOpenAnalyzer,
   onDeleteProxy,
   onRemoveAuth,
+  poolAuths,
   onToggleProxyEnabled,
   existingGroups = [],
   selectedGroupFilter = null,
@@ -649,7 +654,8 @@ export function ProxyListSection({
                           onToggleExpanded={() => onToggleExpandedProxy(proxy.id)}
                           onOpenAnalyzer={onOpenAnalyzer}
                           onDelete={onDeleteProxy}
-                          onRemoveAuth={onRemoveAuth}
+                          accounts={poolAuths}
+                          onRemoveAuth={(auth) => onRemoveAuth(proxy, auth)}
                           onToggleEnabled={onToggleProxyEnabled}
                           onTestReachability={onTestReachability}
                           quickTestResult={proxyQuickTestResults?.[proxy.url]}

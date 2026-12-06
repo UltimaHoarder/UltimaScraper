@@ -926,6 +926,11 @@
 .auths-matrix-site { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .auths-matrix-site > span { font-size: 9px; }
 .auths-matrix-muted { color: var(--color-text-tertiary); }
+/* The proxy column takes what room is left and clips long URLs instead of widening the table. */
+.auths-matrix-table .auths-matrix-col-proxy { width: 16%; max-width: 0; }
+.auths-matrix-proxy { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.auths-matrix-proxy code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.auths-matrix-proxy-more { flex: none; padding: 0 5px; border: 1px solid var(--color-border-primary); border-radius: 999px; color: var(--color-text-secondary); font-size: 11px; }
 .auths-matrix-date { color: var(--color-text-tertiary); font: 11px var(--font-mono); white-space: nowrap; }
 
 .auths-matrix-state { display: inline-flex; align-items: center; gap: 7px; font: 11px var(--font-mono); text-transform: uppercase; white-space: nowrap; }
@@ -967,6 +972,7 @@
 
 @container auths-matrix (max-width: 660px) {
   .auths-matrix-col-proxy, .auths-matrix-col-added { display: flex; }
+  .auths-matrix-table .auths-matrix-col-proxy { width: auto; max-width: none; }
   .auths-matrix-frame { overflow: visible; border: 0; background: transparent; }
   .auths-matrix-table { display: block; min-width: 0; }
   .auths-matrix-table thead { display: none; }

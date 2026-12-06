@@ -5,6 +5,7 @@ import type { AuthCredential } from '../../../api/types/auths';
 import { formatRelativeTime } from '../../user-profile/lib/userProfileUtils';
 import { authKey, formatAuthDate, getSiteIcon, spenderTypeLabel } from '../lib/authsUtils';
 import { siteLabel } from '../../../shared/lib/sites';
+import { authProxyGroups, authProxyIds } from '../lib/proxyPool';
 
 const siteName = (site: string) => siteLabel(site);
 const profilePath = (auth: AuthCredential) => `/users/${auth.user_id}?site=${encodeURIComponent(auth.site)}`;
@@ -125,12 +126,42 @@ function RelativeTime({ value }: { value: string | null }) {
 }
 
 /** What several auths add up to: one value when they agree, a count when they don't. */
-function summarise(values: (string | null)[], none: string, plural: string) {
-  const distinct = [...new Set(values)];
-  if (distinct.length === 1) {
-    return distinct[0] === null ? <span className="auths-matrix-muted">{none}</span> : <code>{distinct[0]}</code>;
+/** The primary proxy, then "+N" for the account's other proxies and groups. */
+function ProxySummary({ auth }: { auth: AuthCredential }) {
+  const ids = authProxyIds(auth);
+  const groups = authProxyGroups(auth);
+  const primary = auth.proxy_id ?? ids[0] ?? null;
+  const proxies = [...new Set([...(primary ? [primary] : []), ...ids])];
+  if (proxies.length === 0 && groups.length === 0) {
+    return <span className="auths-matrix-muted">Direct</span>;
   }
-  return <span>{distinct.length} {plural}</span>;
+  const shown = primary ?? `Group ${groups[0]}`;
+  const more = proxies.length + groups.length - 1;
+  const title = [
+    ...proxies.map((url) => (url === primary ? `${url} (primary)` : url)),
+    ...groups.map((group) => `Group: ${group}`),
+  ].join('\n');
+  return (
+    <span className="auths-matrix-proxy" title={title}>
+      <code>{shown}</code>
+      {more > 0 ? (
+        <span className="auths-matrix-proxy-more" aria-label={`and ${more} more`}>
+          +{more}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** One account's proxies in a form that is equal when two auths route alike. */
+function proxyPoolKey(auth: AuthCredential) {
+  return JSON.stringify([auth.proxy_id ?? null, authProxyIds(auth), [...authProxyGroups(auth)].sort()]);
+}
+
+function summariseProxies(auths: AuthCredential[]) {
+  const distinct = new Set(auths.map(proxyPoolKey));
+  if (distinct.size === 1) return <ProxySummary auth={auths[0]} />;
+  return <span>{distinct.size} proxies</span>;
 }
 
 interface AuthsMatrixProps {
@@ -228,7 +259,7 @@ export function AuthsMatrix({
         <td data-label="Status">
           <StatusDot status={auth.status} />
         </td>
-        <td data-label="Proxy" className="auths-matrix-col-proxy">{auth.proxy_id ? <code>{auth.proxy_id}</code> : <span className="auths-matrix-muted">Direct</span>}</td>
+        <td data-label="Proxy" className="auths-matrix-col-proxy"><ProxySummary auth={auth} /></td>
         <td data-label="Worker">
           {auth.worker_shard !== null ? (
             <code title="Worker shard">Shard {auth.worker_shard}</code>
@@ -338,7 +369,7 @@ export function AuthsMatrix({
         <td data-label="Status">
           <StatusDots statuses={group.auths.map((auth) => auth.status)} />
         </td>
-        <td data-label="Proxy" className="auths-matrix-col-proxy">{summarise(group.auths.map((auth) => auth.proxy_id), 'Direct', 'proxies')}</td>
+        <td data-label="Proxy" className="auths-matrix-col-proxy">{summariseProxies(group.auths)}</td>
         <td data-label="Auths">
           <span className="auths-matrix-count">{group.auths.length} auths</span>
         </td>

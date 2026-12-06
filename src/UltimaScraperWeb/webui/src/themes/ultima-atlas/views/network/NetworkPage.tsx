@@ -42,7 +42,8 @@ const NetworkPage = () => {
     applyOptimalSettings,
     applySettingsNotice,
     applySettingsPending,
-    assignProxyMutation,
+    handleRemoveAuthFromProxy,
+    poolAuths,
     bulkAddProxiesMutation,
     bulkAssignGroupMutation,
     bulkEditMutation,
@@ -288,7 +289,8 @@ const NetworkPage = () => {
           }
           onOpenAnalyzer={openAnalyzerModal}
           onDeleteProxy={(proxy) => setDeleteTarget(proxy)}
-          onRemoveAuth={(authId) => assignProxyMutation.mutate({ auth_id: authId, proxy_url: null })}
+          onRemoveAuth={handleRemoveAuthFromProxy}
+          poolAuths={poolAuths}
           onToggleProxyEnabled={handleToggleProxyEnabled}
           existingGroups={existingGroups}
           selectedGroupFilter={selectedGroupFilter}

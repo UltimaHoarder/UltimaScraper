@@ -194,4 +194,56 @@ describe('AddCurlModal', () => {
     }
     expect(screen.queryByText('❌ Not found')).not.toBeInTheDocument();
   });
+
+  it('adds the account with the chosen proxies and groups, the first one primary', async () => {
+    vi.spyOn(networkApi, 'listProxies').mockResolvedValue([
+      { id: 'a', url: 'http://a.example:1', username: null, enabled: true, max_connections: 4, group: null, assigned_auths: [] },
+      { id: 'b', url: 'http://b.example:1', username: null, enabled: true, max_connections: 4, group: 'Residential', assigned_auths: [] },
+    ]);
+    vi.spyOn(authsApi, 'parseCurl').mockResolvedValue({
+      error: null,
+      x_bc: null,
+      authorization: 'Bearer fake',
+      user_agent: 'Mozilla/5.0',
+      app_token: null,
+      success: true,
+      site: 'fansly',
+      auth_id: null,
+      user_id: null,
+      sess: null,
+      cookie: null,
+      raw_headers: {},
+    });
+    const addAuthMock = vi.spyOn(authsApi, 'addAuthFromCurl').mockResolvedValue({
+      error: null,
+      success: true,
+      auth_id: 1,
+      user_id: 22,
+      username: 'pooled',
+    });
+
+    renderWithProviders(<AddCurlModal onClose={vi.fn()} onSuccess={vi.fn()} />);
+    expect(screen.getByText('🌐 Direct connection')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Site:'), { target: { value: 'fansly' } });
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: "curl 'https://apiv3.fansly.com/api/v1/account/me' -H 'authorization: fake'" },
+    });
+
+    const add = screen.getByRole('combobox', { name: 'Add proxy' });
+    await waitFor(() => expect(add).not.toBeDisabled());
+    fireEvent.change(add, { target: { value: 'http://b.example:1' } });
+    fireEvent.change(add, { target: { value: 'http://a.example:1' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Residential/ }));
+
+    const addButton = screen.getByRole('button', { name: /Add Account/i });
+    await waitFor(() => expect(addButton).not.toBeDisabled());
+    fireEvent.click(addButton);
+
+    await waitFor(() => expect(addAuthMock).toHaveBeenCalled());
+    expect(addAuthMock.mock.calls[0][3]).toBe('http://b.example:1');
+    expect(addAuthMock.mock.calls[0][6]).toEqual({
+      proxyIds: ['http://b.example:1', 'http://a.example:1'],
+      proxyGroups: ['Residential'],
+    });
+  });
 });

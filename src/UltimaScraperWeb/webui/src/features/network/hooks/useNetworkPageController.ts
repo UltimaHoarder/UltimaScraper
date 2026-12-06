@@ -22,6 +22,9 @@ import {
   updateProxy,
   updateProxySettings,
 } from '../../../api/network';
+import { getAllAuths, updateAuth } from '../../../api/auths';
+import type { AuthCredential, AuthEditRequest } from '../../../api/types/auths';
+import { removeProxyFromPool } from '../../auths/lib/proxyPool';
 import {
   DIRECT_CONNECTION_PROXY,
   type AnalyzerErrorDetail,
@@ -132,6 +135,14 @@ export function useNetworkPageController() {
     queryKey: ['proxy-auths', expandedProxy],
     queryFn: () => (expandedProxy ? getProxyAuths(expandedProxy) : Promise.resolve([])),
     enabled: Boolean(expandedProxy),
+  });
+
+  // Every account with the proxies and groups it uses, so a proxy card can
+  // count accounts that reach it through a pool or group, not only by proxy_id.
+  const { data: poolAuths } = useQuery<AuthCredential[]>({
+    queryKey: ['auths', 'proxy-pools'],
+    queryFn: () => getAllAuths(),
+    refetchInterval: 30000,
   });
 
   const existingGroups = useMemo(() => {
@@ -268,6 +279,33 @@ export function useNetworkPageController() {
       }
     },
   });
+
+  const removeProxyFromAuthMutation = useMutation({
+    mutationFn: ({ auth, edit }: { auth: AuthAccount; edit: AuthEditRequest }) =>
+      updateAuth(auth.id, auth.site, edit),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['proxies'] });
+      queryClient.invalidateQueries({ queryKey: ['proxy-auths'] });
+      queryClient.invalidateQueries({ queryKey: ['auths'] });
+      invalidateMpsProxyPreview();
+    },
+  });
+
+  /**
+   * Takes one proxy out of an account's proxies. An account left with no
+   * proxy and no group goes back to a direct connection.
+   */
+  const handleRemoveAuthFromProxy = (proxy: NetworkProxy, auth: AuthAccount) => {
+    const credential = poolAuths?.find(
+      (entry) => entry.id === auth.id && entry.site === auth.site,
+    );
+    const edit = credential ? removeProxyFromPool(credential, proxy.url) : null;
+    if (edit) {
+      removeProxyFromAuthMutation.mutate({ auth, edit });
+    } else {
+      assignProxyMutation.mutate({ auth_id: auth.id, proxy_url: null });
+    }
+  };
 
   const testProxyMutation = useMutation({
     mutationFn: () =>
@@ -1230,6 +1268,9 @@ export function useNetworkPageController() {
     applySettingsNotice,
     applySettingsPending,
     assignProxyMutation,
+    handleRemoveAuthFromProxy,
+    poolAuths,
+    removeProxyFromAuthMutation,
     bulkAddProxiesMutation,
     bulkAssignGroupMutation,
     bulkDeleteMutation,

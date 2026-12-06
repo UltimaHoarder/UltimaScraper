@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { AuthAccount, NetworkProxy } from '../../../api/types/network';
+import type { AuthCredential } from '../../../api/types/auths';
+import { proxyUseOf } from '../../auths/lib/proxyPool';
 
 interface ProxyCardProps {
   proxy: NetworkProxy;
@@ -7,6 +9,12 @@ interface ProxyCardProps {
   isSelected?: boolean;
   onToggleSelect?: (proxy: NetworkProxy) => void;
   authList?: AuthAccount[];
+  /**
+   * Every account with its proxies and groups. When given, an account counts
+   * as using this proxy if it is its primary proxy, one of its chosen proxies,
+   * or a member of one of its groups.
+   */
+  accounts?: AuthCredential[];
   isAuthsLoading: boolean;
   analyzerError?: string | null;
   stateError?: string | null;
@@ -16,7 +24,8 @@ interface ProxyCardProps {
   onToggleExpanded: () => void;
   onOpenAnalyzer: (proxy: NetworkProxy) => void;
   onDelete: (proxy: NetworkProxy) => void;
-  onRemoveAuth: (authId: number) => void;
+  /** Takes this proxy out of the account's proxies. */
+  onRemoveAuth: (auth: AuthAccount) => void;
   onToggleEnabled: (proxy: NetworkProxy) => void;
   onTestReachability?: (proxy: NetworkProxy) => Promise<{ success: boolean; latency_ms?: number | null; message: string }>;
   quickTestResult?: { testing?: boolean; success?: boolean; latency_ms?: number | null; message?: string } | null;
@@ -34,6 +43,7 @@ export function ProxyCard({
   isSelected,
   onToggleSelect,
   authList,
+  accounts,
   isAuthsLoading,
   analyzerError,
   stateError,
@@ -56,8 +66,40 @@ export function ProxyCard({
   } | null>(null);
 
   const quickTest = quickTestResult ?? localQuickTest;
+  const users = useMemo(() => {
+    if (!accounts) return null;
+    const found: { auth: AuthAccount; group: string | null }[] = [];
+    for (const account of accounts) {
+      const use = proxyUseOf(account, proxy);
+      if (!use) continue;
+      found.push({
+        auth: {
+          id: account.id,
+          site: account.site,
+          username: account.username,
+          status: account.status,
+          active: account.active,
+        },
+        group: use.kind === 'group' ? use.group : null,
+      });
+    }
+    return found;
+  }, [accounts, proxy]);
   // Only active accounts make a proxy "in use"; disabled auths are ignored here.
-  const assignedCount = proxy.active_assigned_count ?? 0;
+  const assignedCount = users
+    ? users.filter((entry) => entry.auth.active).length
+    : proxy.active_assigned_count ?? 0;
+  /** The backend's list of pinned accounts, plus those that use this proxy through a pool or group. */
+  const listedAuths = useMemo(() => {
+    const rows = new Map<string, { auth: AuthAccount; group: string | null }>();
+    for (const auth of authList ?? []) {
+      rows.set(`${auth.site}-${auth.id}`, { auth, group: null });
+    }
+    for (const entry of users ?? []) {
+      rows.set(`${entry.auth.site}-${entry.auth.id}`, entry);
+    }
+    return [...rows.values()];
+  }, [authList, users]);
   const geo = proxy.geolocation;
   const isEnabled = proxy.enabled !== false;
 
@@ -191,18 +233,37 @@ export function ProxyCard({
           </div>
           {isAuthsLoading ? (
             <p className="network-muted">Polling assigned accounts…</p>
-          ) : !authList?.length ? (
+          ) : !listedAuths.length ? (
             <p className="network-muted">No accounts are pinned to this route.</p>
           ) : (
             <div className="network-assignment-list">
-              {authList.map((auth) => (
-                <div key={auth.id} className="network-assignment">
+              {listedAuths.map(({ auth, group }) => (
+                <div key={`${auth.site}-${auth.id}`} className="network-assignment">
                   <span className={`network-status-dot ${auth.active && auth.status === 'active' ? 'network-status-dot--ready' : 'network-status-dot--idle'}`} />
                   <div>
                     <strong>{auth.username || `AUTH #${auth.id}`}</strong>
-                    <small>{auth.site} · {auth.status}</small>
+                    <small>
+                      {auth.site} · {auth.status}
+                      {group ? ` · via group ${group}` : ''}
+                    </small>
                   </div>
-                  <button type="button" onClick={() => onRemoveAuth(auth.id)}>DISCONNECT</button>
+                  {group ? (
+                    <button
+                      type="button"
+                      disabled
+                      title={`Uses this proxy through group ${group}. Edit the account to leave the group.`}
+                    >
+                      VIA GROUP
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveAuth(auth)}
+                      aria-label={`Disconnect ${auth.username || `auth #${auth.id}`} from ${proxy.url}`}
+                    >
+                      DISCONNECT
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

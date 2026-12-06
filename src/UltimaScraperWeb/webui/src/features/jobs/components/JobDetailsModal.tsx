@@ -65,6 +65,8 @@ import {
   RECOVERY_CAUSES,
 } from '../lib/jobRecoveryCatalog';
 import { getTaskProxySummary } from '../lib/taskProxyUtils';
+import { failureFacts, taskDownloadRows } from '../lib/downloadFailures';
+import { MoreFailedDownloads, type LoadedFailedRows } from './MoreFailedDownloads';
 import './JobDetailsModal.css';
 import { JobDeletionProgress } from './JobDeletionProgress';
 import { copyText } from '../../../utils/clipboard';
@@ -324,6 +326,8 @@ function JobExecutionDetailsModal({
   });
   const [errorTab, setErrorTab] = useState<string>('all');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
+  // Failed files paged in from tasks whose reports kept more than they inline.
+  const [loadedFailedRows, setLoadedFailedRows] = useState<LoadedFailedRows>({});
   const [diagnosticCopyState, setDiagnosticCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [taskStateFilter, setTaskStateFilter] = useState('');
   const [taskTypeFilter, setTaskTypeFilter] = useState('');
@@ -937,8 +941,7 @@ function JobExecutionDetailsModal({
         }
       }
 
-      const downloadResults = (output as { download_results?: unknown }).download_results;
-      if (!Array.isArray(downloadResults)) continue;
+      const downloadResults = taskDownloadRows(output, loadedFailedRows[String(task.task_id)]?.rows);
 
       for (const [downloadIndex, entry] of downloadResults.entries()) {
         if (!entry || typeof entry !== 'object') continue;
@@ -978,7 +981,7 @@ function JobExecutionDetailsModal({
     }
 
     return { breakdown, failedItems };
-  }, [details?.site, tasksToUse]);
+  }, [details?.site, loadedFailedRows, tasksToUse]);
 
   const totalDownloadErrorEvents = Math.max(
     totalDownloadErrors,
@@ -1104,6 +1107,9 @@ function JobExecutionDetailsModal({
               {String(errorEntry.message || 'Unknown error')}
             </span>
           ))}
+          {failureFacts(item).length > 0 ? (
+            <span className="jdm-error-msg jdm-error-facts">{failureFacts(item).join(' · ')}</span>
+          ) : null}
         </span>
       );
     }
@@ -1967,6 +1973,20 @@ function JobExecutionDetailsModal({
                               +{selectedDownloadFailureItems.length - 50} more loaded records
                             </div>
                           )}
+
+                          {errorTab !== 'task_issues' ? (
+                            <MoreFailedDownloads
+                              jobId={job.job_id}
+                              tasks={tasksToUse}
+                              loaded={loadedFailedRows}
+                              onLoaded={(taskId, rows, after) =>
+                                setLoadedFailedRows((current) => ({
+                                  ...current,
+                                  [taskId]: { rows: [...(current[taskId]?.rows ?? []), ...rows], after },
+                                }))
+                              }
+                            />
+                          ) : null}
 
                           {hasMoreTasks && (
                             <button

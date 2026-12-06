@@ -57,7 +57,8 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
 
     total = 1003
     pages = []
-    evidence = {"files": 0, "download_results": 0}
+    evidence = {"files": 0, "download_results": 0, "errors": 0}
+    stored_errors = []
     max_output = 0
     opened = closed = 0
 
@@ -127,6 +128,8 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
             if fail_evidence and category["offset"] >= 7:
                 raise DatabaseWriteError("fixture unavailable")
             evidence[category["kind"]] += len(category["values"])
+            if category["kind"] == "errors":
+                stored_errors.extend(category["values"])
         return {"stored": True}
 
     async def persist_task(*, task, **kwargs):
@@ -189,7 +192,11 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
         assert result.output["download_results_total"] == total
         assert result.output["failure_breakdown"] == {"network_error": 100}
         assert len(result.output["download_results"]) == 2
-        assert evidence == {"files": total, "download_results": total}
+        assert evidence == {"files": total, "download_results": total, "errors": 100}
+        # Failed rows past the inline preview are still listed and stored.
+        assert [row["media_id"] for row in result.output["download_errors"]] == [10, 20]
+        assert result.output["download_errors_total"] == 100
+        assert {row["media_id"] for row in stored_errors} == set(range(10, total + 1, 10))
     assert opened == closed == 1
     assert streaming.prepare_download_selection.call_args.args[2]["auth_id"] == (
         None if guest else 99

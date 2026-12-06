@@ -3,7 +3,7 @@
   "components": {
     "usr_backend": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperBackend.git",
-      "commit": "829fefa3f52ebeff182d5c59009fd5cca43928b7"
+      "commit": "5d17dda4eb17bb0e37e5bc1321d2fc62f620b1f6"
     },
     "usdb": {
       "repository": "https://github.com/DATAHOARDERS/UltimaScraperDB.git",
@@ -15,7 +15,7 @@
     },
     "usr_api": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperAPI.git",
-      "commit": "e5bfc582481156fb41c5cd8a88295b4ce1cc82ef"
+      "commit": "23b202981735da3a114192605915a2cbef60e676"
     },
     "usr_core": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperCore.git",

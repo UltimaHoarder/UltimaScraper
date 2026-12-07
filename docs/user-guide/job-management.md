@@ -1,62 +1,85 @@
 # Job Execution & Diagnostics
 
-The **Jobs** module is the central command center for queueing scrape workflows, inspecting active worker threads, watching live download speeds, and troubleshooting failed tasks.
+The **Jobs** page is where you queue scrapes and downloads, watch them run, and find out why a file didn't download.
 
 ---
 
-## Submitting a Scrape Job
+## Creating a Job
 
-You can initiate a job from any creator's profile page or from the **Jobs** tab:
+Click **New job** on the Jobs page. The job builder opens with two tabs: **Build from Tasks** and **Use Template**.
 
-1. Click **Queue Scrape** on a performer profile or click **New Job** in the Jobs view.
-2. Configure your scraping scope:
+![The job builder: job details, schedule and the task queue](../assets/screenshots/job-creator.png)
 
-| Scope Option | Description |
+1. **Job Details**: name the job. Tick **Save as template** to reuse the setup later from **Use Template**.
+2. **Task Builder**: pick a task type, fill in its fields and click **Add Task to Queue**. Add as many tasks as you
+   like; the **Task Queue** on the right lists them.
+3. **Schedule** (optional): tick **Enable scheduling** to run the job once at a set time, every few minutes, hours
+   or days, or on a cron expression.
+
+The backend lists its task types, each with a short description:
+
+| Task type | What it does |
 |---|---|
-| **Timeline Posts** | Scrapes all public and subscriber posts from the user's primary feed. |
-| **Archived Posts** | Captures older posts archived by the creator. |
-| **Stories & Highlights** | Gathers ephemeral stories and pinned story highlights. |
-| **Messages (DMs)** | Extracts private chat histories and purchased pay-per-view (PPV) attachments. |
-| **Streams / VODs** | Captures recorded livestreams and broadcast archives. |
+| **Scrape User Profile** | Scrapes a creator's profile and the content types you pick (Posts, Messages, Stories, Highlights, Archived Posts, Profile), and downloads their media unless you turn **Download Media** off. |
+| **Scrape Paid Content** | Scrapes purchased posts and messages from an account's paid feed, optionally for one creator. |
+| **Download Media** | Downloads the media of content that is already in the archive. |
+| **Refresh Subscriptions** | Updates the list of active subscriptions for every account on a site. |
 
-3. **Execution Filters**:
-   - **Download Mode**: Choose *Download Media Immediately* or *Metadata Indexing Only* (indexes posts into PostgreSQL without pulling raw media files).
-   - **Date Filtering**: Limit processing to posts published *Since Last Scrape* or specify a custom date window.
-   - **Media Types**: Filter by Photos, Videos, Audio, or Documents.
+Tasks that use an account let you choose one under **Auth Account**, or **All active auths**, which repeats the task
+for each active account.
+
+You can also start a job from the **Users** and **Subscriptions** pages: select creators and click **Scrape**, or use
+**Download** on a creator's card.
 
 ---
 
-## Live Telemetry & Job Statuses
-
-The **Jobs** table provides real-time status updates powered by WebSocket event broadcasting:
+## The Jobs Table
 
 ![The Jobs table: queued, running, completed and cancelled jobs with their progress](../assets/screenshots/jobs.png)
 
-```
-┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ ID   Performer      Status      Progress         Speed        Workers    Actions      │
-├───────────────────────────────────────────────────────────────────────────────────────┤
-│ #42  @alice         RUNNING     [██████░░░] 68%  48.2 MB/s    12 / 16    [View] [✕]   │
-│ #41  @bob           COMPLETED   [█████████] 100% 0.0 MB/s      0 / 16    [View] [↻]   │
-│ #40  @carol         FAILED      [████░░░░░] 44%  0.0 MB/s      0 / 16    [Inspect]    │
-└───────────────────────────────────────────────────────────────────────────────────────┘
-```
+The table updates live. Search by job name, ID, creator or owner, filter by status with the tabs (**Running**,
+**Queued**, **Failed**, **Completed**, **Cancelled**, **Deleting**), and choose which columns to show with
+**Columns**. Tick jobs to delete several at once.
 
-### Job Lifecycle States
+### Job states
 
-- **`PENDING`**: Job recorded in the execution ledger; waiting for Redis task scheduling.
-- **`RUNNING`**: Worker pool is actively pulling API data, streaming media, and pushing write receipts.
-- **`COMPLETED`**: All content and media have been committed to PostgreSQL and disk.
-- **`FAILED`**: One or more critical tasks failed (inspectable in the diagnostics report).
-- **`CANCELLED`**: Gracefully terminated by the operator.
+- **Queued**: the job is waiting for a worker.
+- **Running**: workers are scraping and downloading.
+- **Completed**: every task finished. Some files may still have failed; the **Errors** tab lists them.
+- **Failed**: one or more tasks failed.
+- **Cancelled**: you stopped the job.
+
+If a worker crashes mid-job, its tasks go back in the queue and another worker picks them up.
 
 ---
 
-## Job Diagnostics & Troubleshooting
+## Job Details
 
-Click **Inspect** on any completed or failed job to open the **Job Diagnostics Modal**:
+Click a job to open its details. The header shows the creator, progress, task counts and run time. Four tabs follow:
 
-- **Diagnostics Summary**: Displays total API requests made, cache hit rates, byte throughput, and average response latencies.
-- **Task Error Log**: Lists specific post IDs or media download URLs that encountered HTTP 403, 404, or checksum verification failures.
-- **One-Click Retry**: Click **Retry Failed Tasks** to re-queue only the unsuccessful items without repeating already completed tasks.
-- **Terminal Re-conciliation**: If a worker node crashes mid-job, the supervisor automatically detects orphaned leases and transitions tasks back to the queue.
+- **Pipeline**: every task in the job, with its status and progress. Search and filter the tasks by type.
+- **Diagnostics**: charts of the job's run, such as tasks over time and throughput. **Compare** sets it against an
+  earlier run, and **Copy Markdown Report** copies a summary to paste into an issue.
+- **Errors**: every failed task and file, grouped by cause.
+- **Config**: the job's settings and task parameters.
+
+### The Errors tab
+
+![The Errors tab: failed files grouped by cause, with the host, HTTP status and diagnosis for each](../assets/screenshots/job-errors.png)
+
+The tab's title shows how many errors the job recorded. On the left, **Cause groups** sorts them by cause, such as an
+expired signed URL, a transfer failure, content the creator removed, or a size mismatch. Pick a group to see only
+those files.
+
+**Affected evidence** lists every failed file. Each one shows:
+
+- the post and media IDs, and where the file would have been saved;
+- the cause and the error message;
+- the HTTP status, the host the file came from, and a diagnosis when there is one;
+- the source URL. **Inspect evidence** opens the raw record.
+
+A download task keeps its first failed files in its report. When it failed more than that, a
+**Load N more failed files** button pages in the rest.
+
+**Recovery plan** explains what a retry would cover. **Create retry job** queues a new job for the failed tasks, or
+for every task when none failed outright. **Copy summary** copies a text summary of the errors.

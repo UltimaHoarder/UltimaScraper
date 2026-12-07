@@ -31,6 +31,7 @@ const JOBS: DemoJob[] = [
   { id: 'job-4a1f07', name: 'Weekly full refresh', status: 'completed', tasks: 120, done: 120, failed: 0, creator: 'demo_fern', ageMinutes: 180 },
   { id: 'job-3b9c62', name: 'Highlights backfill', status: 'completed', tasks: 36, done: 35, failed: 1, creator: 'demo_basil', ageMinutes: 340 },
   { id: 'job-2e7d58', name: 'Profile checks', status: 'completed', tasks: 240, done: 240, failed: 0, creator: 'demo_dahlia', ageMinutes: 720 },
+  { id: 'job-0b5e27', name: 'Fansly posts download', status: 'completed', tasks: 1, done: 1, failed: 0, creator: 'demo_cedar', ageMinutes: 95 },
   { id: 'job-1c4a93', name: 'Purchased media', status: 'cancelled', tasks: 18, done: 7, failed: 0, creator: 'demo_aurora', ageMinutes: 1_440 },
 ];
 
@@ -156,6 +157,18 @@ export async function installDemoMocks(page: Page) {
     }],
   }));
 
+  await onPath(page, (path) => path === '/api/v1/system/database', (route) => {
+    const database = (site: string, gib: number, rows: number, bloat: number, vacuumHours: number) => ({
+      site, database_name: 'ultima_archive', schema_name: site, host: 'postgres', port: 5432, is_connected: true, status: 'healthy',
+      total_size_bytes: gib * 1_073_741_824, total_size_pretty: `${gib} GB`, table_count: 24, total_live_tuples: rows, row_counts_estimated: true,
+      total_dead_tuples: Math.round(rows * bloat / 100), bloat_percent: bloat, last_vacuum: iso(vacuumHours * 60), last_analyze: iso(vacuumHours * 60), tables: [],
+    });
+    const databases = [database('onlyfans', 182, 412_000_000, 3.1, 20), database('fansly', 37, 61_000_000, 1.4, 9)];
+    return json(route, {
+      success: true, backend_id: BACKEND_ID, databases, total_databases: databases.length,
+      total_size_bytes: databases.reduce((sum, db) => sum + db.total_size_bytes, 0), server_version: '18.1', active_operations: [],
+    });
+  });
   await onPath(page, (path) => path === '/api/v1/jobs', (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const jobs = JOBS.map((job) => jobPayload(job, startedAt));
@@ -283,4 +296,95 @@ export async function installDemoSetupMocks(page: Page) {
     recommended_components: { backend: 'install', worker: 'install', postgres: 'install', redis: 'install', webui: 'reuse' },
     needs_sudo_for: [], recommended_image_source: 'registry', recommended_version: VERSION,
   }));
+}
+
+/** A finished download job with failed files, for the job details Errors tab. */
+export const FAILED_JOB_ID = 'job-0b5e27';
+
+function failedFile(index: number, reason: string, message: string, status: number | null, host: string, diagnosis: string) {
+  const mediaId = 7_310_000 + index;
+  return {
+    content_id: 5_200_000 + index, media_id: mediaId, status: 'failed',
+    url: `https://${host}/files/${mediaId}.mp4`, path: `/data/downloads/demo_cedar/Posts/Videos/${mediaId}.mp4`,
+    http_status: status,
+    errors: [{ reason, message, details: { http_status: status, url_host: host, diagnosis } }],
+  };
+}
+
+export async function installDemoFailedJobMocks(page: Page) {
+  const started = iso(95);
+  const completed = iso(61);
+  const rows = [
+    failedFile(1, 'url_expired', 'The signed URL expired before the transfer started.', 403, 'cdn.demo-media.test', 'Signed URL expired; a fresh scrape signs it again.'),
+    failedFile(2, 'url_expired', 'The signed URL expired before the transfer started.', 403, 'cdn.demo-media.test', 'Signed URL expired; a fresh scrape signs it again.'),
+    failedFile(3, 'network_error', 'Connection reset while reading the response.', null, 'cdn2.demo-media.test', 'The proxy closed the connection mid-transfer.'),
+    failedFile(4, 'content_expired', 'The file is no longer available.', 404, 'cdn.demo-media.test', 'The creator removed this post.'),
+    failedFile(5, 'size_mismatch', 'Received 41.2 MB, expected 58.9 MB.', 200, 'cdn2.demo-media.test', 'The transfer ended early.'),
+  ];
+  const task = {
+    task_id: `${FAILED_JOB_ID}-task-1`, task_type: 'download_media', status: 'completed',
+    site: 'fansly', username: 'demo_cedar', content_type: 'Posts', payload: { auth_id: 1 },
+    started_at: started, completed_at: completed, progress: 1, items_processed: 1_284, items_total: 1_284, error: null,
+    result: { output: {
+      failure_breakdown: { url_expired: 9, network_error: 3, content_expired: 2, size_mismatch: 1 },
+      download_results: [],
+      download_errors: rows,
+      download_errors_total: 15,
+      media_evidence: { selection_id: 'demo-selection' },
+    } },
+  };
+  await page.route(new RegExp(`/api/v1/jobs/${FAILED_JOB_ID}(?:\\?|$)`), (route) => json(route, {
+    job_id: FAILED_JOB_ID, job_name: 'Fansly posts download', job_type: 'scrape', status: 'completed',
+    site: 'fansly', priority: 0, worker_id: 'worker-2', retries: 0, max_retries: 3,
+    created_at: started, started_at: started, completed_at: completed,
+    result_success: true, result_message: '1,269 of 1,284 files saved', result_error: null, args: {},
+    tasks: [task], task_stats: { total: 1, ready: 0, blocked: 0, inflight: 0, deferred: 0, completed: 1, failed: 0, task_type_counts: { download_media: 1 } },
+  }));
+  await page.route(new RegExp(`/api/v1/jobs/${FAILED_JOB_ID}/tasks(?:\\?|$)`), (route) => json(route, {
+    tasks: [task], next_cursor: null, has_more: false, scanned_count: 1, offset: 0, limit: 100,
+  }));
+  await page.route(new RegExp(`/api/v1/jobs/${FAILED_JOB_ID}/runtime-samples(?:\\?|$)`), (route) => json(route, {
+    samples: [], next_after_id: null, has_more: false,
+  }));
+}
+
+/** Proxies on documentation addresses, and accounts that spread work over several of them. */
+const DEMO_PROXIES = [
+  { host: 'res-1.proxy.example', group: 'Residential', ip: '203.0.113.21', city: 'Amsterdam', region: 'North Holland', country: 'Netherlands', flag: '🇳🇱', auths: [1] },
+  { host: 'res-2.proxy.example', group: 'Residential', ip: '203.0.113.48', city: 'Frankfurt', region: 'Hesse', country: 'Germany', flag: '🇩🇪', auths: [1, 2] },
+  { host: 'res-3.proxy.example', group: 'Residential', ip: '203.0.113.77', city: 'London', region: 'England', country: 'United Kingdom', flag: '🇬🇧', auths: [2] },
+  { host: 'dc-1.proxy.example', group: 'Datacenter', ip: '198.51.100.12', city: 'Ashburn', region: 'Virginia', country: 'United States', flag: '🇺🇸', auths: [1, 3] },
+  { host: 'dc-2.proxy.example', group: 'Datacenter', ip: '198.51.100.40', city: 'Toronto', region: 'Ontario', country: 'Canada', flag: '🇨🇦', auths: [3] },
+].map((proxy) => {
+  const url = `http://${proxy.host}:8080`;
+  return {
+    id: url, url, username: 'demo', enabled: true, max_connections: proxy.group === 'Residential' ? 16 : 32, group: proxy.group,
+    assigned_auths: proxy.auths,
+    geolocation: {
+      ip: proxy.ip, success: true, city: proxy.city, region: proxy.region, country: proxy.country,
+      flag: { emoji: proxy.flag }, connection: { isp: `Demo ${proxy.group} Network` },
+    },
+  };
+});
+
+function demoAuth(id: number, site: string, username: string, proxies: string[], groups: string[], spend: boolean) {
+  return {
+    id, site, username, user_id: 9_000_000 + id, status: 'ok', active: true,
+    last_tested_at: iso(40 * id), created_at: iso(60 * 24 * 30 * id), cookie_preview: null, has_authorization: false, user_agent_preview: null,
+    proxy_id: proxies[0] ?? null, proxy_ids: proxies, proxy_groups: groups, worker_shard: id - 1,
+    is_age_verified: true, age_verification_required: false, spend, spender_type: spend ? 'primary' : null,
+  };
+}
+
+export async function installDemoNetworkMocks(page: Page) {
+  const url = (index: number) => DEMO_PROXIES[index].url;
+  const auths = [
+    demoAuth(1, 'onlyfans', 'demo_account', [url(0), url(1), url(3)], ['Residential'], true),
+    demoAuth(2, 'onlyfans', 'demo_backup', [url(1), url(2)], [], false),
+    demoAuth(3, 'fansly', 'demo_fansly', [url(3), url(4)], ['Datacenter'], true),
+  ];
+  await onPath(page, (path) => path === '/api/v1/proxies/' || path === '/api/v1/proxies', (route) =>
+    route.request().method() === 'GET' ? json(route, DEMO_PROXIES) : route.fallback());
+  await onPath(page, (path) => path === '/api/v1/auths/' || path === '/api/v1/auths', (route) =>
+    route.request().method() === 'GET' ? json(route, { success: true, total: auths.length, error: null, auths }) : route.fallback());
 }

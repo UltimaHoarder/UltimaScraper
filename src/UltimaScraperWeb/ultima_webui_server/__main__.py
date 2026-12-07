@@ -28,6 +28,9 @@ class RedactTokens(logging.Filter):
         return True
 
 
+_GRACEFUL_SHUTDOWN_SECONDS = 5
+
+
 def server_options(settings: Settings) -> dict:
     """uvicorn options: address, forwarded headers, and HTTPS when configured."""
     options: dict = {
@@ -37,6 +40,9 @@ def server_options(settings: Settings) -> dict:
         # only from a proxy named in USR_WEBUI_TRUSTED_PROXIES (the dev server).
         "proxy_headers": settings.trusted_proxies is not None,
         "forwarded_allow_ips": settings.trusted_proxies,
+        # Open event streams would otherwise keep a stopped WebUI alive, holding
+        # its port and database while the next runtime starts.
+        "timeout_graceful_shutdown": _GRACEFUL_SHUTDOWN_SECONDS,
     }
     tls = tls_files(settings.data_dir)
     if tls is not None:

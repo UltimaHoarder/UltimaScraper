@@ -211,10 +211,17 @@ def _deployment(row: tuple) -> DeploymentRecord:
     return DeploymentRecord(row[0], row[1], row[2], json.loads(row[3]), row[4], row[5], row[6], row[7])
 
 
+_BUSY_TIMEOUT_SECONDS = 30.0
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        # A WebUI that is still stopping can hold the database for a few
+        # seconds; wait for it instead of failing at SQLite's default 5.
+        self._connection = sqlite3.connect(
+            path, check_same_thread=False, isolation_level=None, timeout=_BUSY_TIMEOUT_SECONDS
+        )
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.executescript(_SCHEMA)
         for table, columns in {"connections": _CONNECTION_COLUMNS, **_ADDED_COLUMNS}.items():

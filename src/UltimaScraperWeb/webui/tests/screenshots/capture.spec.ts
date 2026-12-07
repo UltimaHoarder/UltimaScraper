@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { installApiMocks, seedConfiguredApp, seedSetupApp } from '../smoke/helpers';
-import { installDemoMocks, installDemoSetupMocks } from './demoData';
+import { FAILED_JOB_ID, installDemoFailedJobMocks, installDemoMocks, installDemoNetworkMocks, installDemoSetupMocks } from './demoData';
 
 // Writes docs/assets/screenshots/*.png. SCREENSHOT_DIR writes elsewhere, e.g.
 // to review a capture before replacing the committed images.
@@ -21,6 +21,10 @@ const PAGES: Array<{ name: string; url: string; settleMs?: number }> = [
   { name: 'statistics', url: '/statistics', settleMs: 4_000 },
   { name: 'users', url: '/users' },
   { name: 'system', url: '/system' },
+  { name: 'job-creator', url: '/jobs/new' },
+  { name: 'auths', url: '/auths' },
+  { name: 'network', url: '/network' },
+  { name: 'settings', url: '/settings' },
 ];
 
 for (const { name, url, settleMs } of PAGES) {
@@ -29,10 +33,37 @@ for (const { name, url, settleMs } of PAGES) {
     await seedConfiguredApp(page);
     await installApiMocks(page);
     await installDemoMocks(page);
+    await installDemoNetworkMocks(page);
     await page.goto(url);
     await capture(page, name, settleMs);
   });
 }
+
+test('job-errors', async ({ page }) => {
+  test.setTimeout(60_000);
+  await seedConfiguredApp(page);
+  await installApiMocks(page);
+  await installDemoMocks(page);
+  await installDemoFailedJobMocks(page);
+  await page.goto('/jobs');
+  await page.getByRole('button', { name: new RegExp(`Fansly posts download ${FAILED_JOB_ID}`) }).click();
+  const modal = page.locator('.jdm-modal');
+  await modal.getByRole('tab', { name: /Errors/ }).click();
+  await capture(page, 'job-errors');
+});
+
+test('auth-proxies', async ({ page }) => {
+  test.setTimeout(60_000);
+  await seedConfiguredApp(page);
+  await installApiMocks(page);
+  await installDemoMocks(page);
+  await installDemoNetworkMocks(page);
+  await page.goto('/auths');
+  const row = page.getByRole('row', { name: /@demo_account/ });
+  await row.getByRole('button', { name: 'Manage', exact: true }).click();
+  await page.locator('.manage-auth-modal .proxy-pool').scrollIntoViewIfNeeded();
+  await capture(page, 'auth-proxies');
+});
 
 test('setup', async ({ page }) => {
   await seedSetupApp(page);

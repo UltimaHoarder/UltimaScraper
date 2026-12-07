@@ -42,6 +42,19 @@ The sidebar groups the pages into five sections:
 
 ![System: clusters, workers, storage and the shared PostgreSQL and Redis](../assets/screenshots/system.png)
 
+**Network** holds your proxies: add, test and analyze them, import or edit many at once, and sort them into groups.
+Each proxy shows where it exits, its connection limit and the accounts that use it. **Download Limits** sets how many
+downloads run at once, overall and per domain. See [Proxies for an account](accounts-profiles.md#proxies-for-an-account) for spreading an
+account over several proxies.
+
+![Network: proxies grouped into Residential and Datacenter, with their exit location and assigned accounts](../assets/screenshots/network.png)
+
+**Settings** covers this WebUI: its password and sessions, the backends it connects to, language and theme, developer
+mode, and version details. **System Fleet (Scraper Config)** opens each backend's own settings: storage directories, worker pools, Redis
+and site scraping options.
+
+![Settings: Security & Access, with the WebUI password and active sessions](../assets/screenshots/settings.png)
+
 ---
 
 ## Multi-Backend Switching

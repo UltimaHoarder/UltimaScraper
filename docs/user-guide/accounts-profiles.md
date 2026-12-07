@@ -1,52 +1,66 @@
 # Profiles & Authentications
 
-UltimaScraper connects to supported platforms using authenticated user sessions or guest pools. This guide describes how to configure platform authentications, test credentials, manage performer subscriptions, and customize profile metadata.
+UltimaScraper signs in to each site with your own accounts, which it calls **auths**. This guide covers adding an
+account, spreading its work over proxies, and browsing the creators you follow.
 
 ---
 
-## Configuring Platform Authentications
+## The Auths Page
 
-To add or update account credentials, navigate to **Settings → Authentications**.
+Open **Auths** in the sidebar. It lists every saved account with its site, status, proxies, worker shard, spending
+rule and when it was added and last tested.
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│ Platform: [ OnlyFans ▼ ]                                         │
-│ Account Label: "Main Personal Account"                           │
-│ User ID (auth_id): 12345678                                      │
-│ Cookie String: auth_id=12345678; sess=abcdef123456...            │
-│ User Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)...         │
-│ Dynamic Token (x-bc): e7f9b8c2...                                │
-│                                                                  │
-│ [ Test Connection ]   [ Save Authentication ]                    │
-└──────────────────────────────────────────────────────────────────┘
-```
+![The Auths page: three accounts, each with its proxies, shard and spending rule](../assets/screenshots/auths.png)
 
-### Supported Platforms & Required Credentials
+- **Refresh** signs the account in again and updates its details. **Manage** edits it, and **Delete** removes it.
+- Tick several accounts to **Test**, **Enable** or **Disable** them together.
+- **Update Subscriptions** refreshes the list of creators each account follows.
 
-| Platform | Required Auth Fields | Extraction Method |
-|---|---|---|
-| **OnlyFans** | `auth_id`, `sess` (Cookie), `user_agent`, `x-bc` token | Browser DevTools (Network tab -> any `api2.onlyfans.com` request) or browser cookie export extensions. |
-| **Fansly** | `token`, `user_agent` | Browser DevTools -> Application/Storage -> Local Storage (`session_token_v2`). |
-| **LoyalFans** | `cookie` (Session token), `user_agent` | Browser DevTools -> Storage -> Cookies. |
+## Adding an Account
 
-### Testing Credential Validity
+Click **Add Account**, choose the site, and paste one of these:
 
-Always click **Test Connection** after entering credentials. The backend performs an authenticated pre-flight API handshake:
-- **Active & Valid**: Displays your account username, display name, and subscription tier.
-- **Expired / Expiring**: Emits an alert if session cookies have expired or two-factor authentication has been invalidated.
+- **cURL**: in your browser's DevTools, open the Network tab while signed in to the site, right-click a request to
+  the site's API and choose **Copy as cURL**.
+- **Auth JSON**: the account's values as JSON, such as `sess`, `auth_id`, `user_agent` and `x_bc`.
+
+UltimaScraper reads the credentials out of what you paste, shows them, and checks the account before saving it. It
+keeps these parts of the request for each site:
+
+| Site | Credentials kept |
+|---|---|
+| **OnlyFans** | App token, cookie, X-BC and user agent |
+| **Fansly** | Authorization and user agent |
+| **Privacy** | Authorization and user agent |
+| **DarkFans** | Cookie and user agent |
+
+Other sites keep every part they find.
+
+**Spender Type** decides which subscriptions the account may pay for: any price, free only, or paid only.
+
+Saved credentials are encrypted. Back up the encryption key; see the [Docker guide](../operations/docker.md).
 
 ---
 
-## Guest Session Pools
+## Proxies for an Account
 
-To protect your primary paid accounts from aggressive platform rate limits during broad catalog discovery, UltimaScraper supports **Guest Session Pools**:
+An account can use several proxies. Its tasks are spread across them, so the site sees the account from several IPs
+at once. Add the proxies on the **Network** page first, then open **Manage** on the account:
 
-- Located in **Settings → Network → Guest Session Pool**.
-- Automatically rotates unauthenticated or ephemeral guest cookies when indexing public posts, free performer profiles, or search directories.
-- Automatically fails over to paid session credentials only when accessing restricted paywalled content.
+![Manage Auth: an account with three proxies, the first one primary, and the Residential proxy group](../assets/screenshots/auth-proxies.png)
+
+- **Add a proxy** adds one to the account's list. The first one is the **primary**; the arrows reorder the list and
+  **×** removes a proxy.
+- **Proxy groups** adds every enabled proxy in a group. Group proxies on the **Network** page.
+- With no proxies, the account connects directly.
+
+When a site rate-limits one of the proxies, the account's tasks skip that proxy for a while and use the others.
+
+The setup wizard asks for the same things: you add proxies in its storage and network step, and pick them for each
+account in its accounts step.
 
 !!! tip "Need proxies?"
-    Guest sessions and scrapes can run through proxies, which you add on the **Network** page.
+    Scrapes can run through proxies, which you add on the **Network** page.
     Sign up for [Webshare](https://www.webshare.io/?referral_code=s8w96gu8w77g){ rel="sponsored noopener" target="_blank" } through our
     affiliate link and you'll get **10 free proxies** to see how much they help. It also
     supports UltimaScraper.
@@ -57,15 +71,17 @@ To protect your primary paid accounts from aggressive platform rate limits durin
 
 ---
 
-## Managing Performer Profiles & Subscriptions
+## Creators: Users and Subscriptions
 
-Navigate to **Profiles** (or **Users**) to browse creator channels:
+**Users** lists every creator in your archive; **Subscriptions** lists the ones your accounts follow.
 
 ![The Users page: creator cards with their site, status, counts and actions](../assets/screenshots/users.png)
 
-- **Subscription Status**: Filter by *Active*, *Expired*, or *Free Following*.
-- **Profile Card Actions**:
-  - **Queue Scrape**: Directly submits a scraping job for the selected creator.
-  - **Refresh Profile**: Fetches updated avatars, banners, bio text, and subscriber counts from the upstream API.
-  - **Set Aliases & Folders**: Assign custom folder naming rules and tags to categorize creators across your media storage drives.
-  - **Favourites**: Mark performers as favourites for prioritized automated sync jobs.
+- Search by name or by description, and filter by site, status and more with **Filters**.
+- Each card shows the creator's site, whether they're active, downloaded or subscribed, and their post, photo and
+  video counts and price.
+- **Download** queues a job for that creator. **+ Watch** adds them to the watch list, so new content is fetched as
+  it appears.
+- Click cards to select several, then **Scrape**, **Watch** or **Ignore** them together. `Ctrl`/`Cmd`+`A` selects
+  every visible card.
+- The star marks a creator as a favourite; the **Favourites** page lists them.

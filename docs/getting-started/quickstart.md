@@ -66,27 +66,23 @@ docker run -d \
 
 ### 2. Complete the Unified Setup Wizard at `/setup`
 
-Open **`http://localhost:21120`**, create your password, and the **Unified Setup Wizard** guides you through:
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│  Host  ──>  Components  ──>  Connections  ──>  Deploy  ──>  Configure  │
-└────────────────────────────────────────────────────────────────────────┘
-```
+Open **`http://localhost:21120`**, create your password, and the **Setup Wizard** walks you through these steps:
 
 ![Review & Install: the wizard shows what the install adds before it starts](../assets/screenshots/setup-review.png)
 
-1. **Host Detection**: Automatically probes Docker Engine version, CPU architecture (`amd64` / `arm64`), sudo requirements, and checks if port `5432` (Postgres) or `6379` (Redis) are already listening.
-2. **Component Selection**: Select what you want to run:
-   - **Backend & Worker**: Choose `install here` or distribute workers across separate nodes.
-   - **PostgreSQL & Redis**: Choose `bundled container` (isolated) or `existing` (connect to an external database). An existing PostgreSQL must have [pgvector](../operations/docker.md#postgresql-requirements-pgvector) installed; the bundled one already does.
-3. **Pre-flight Service Checks**: If using external databases, the **Check** button tests live TCP reachability from the target host before any deployment proceeds.
-4. **Deploy**: Reviews selections, prompts for a sudo password only if required by system permissions, and streams installation logs in real time.
-5. **Inline Backend Configuration**:
-   - **Storage & Paths**: Choose directories for downloaded media, temporary buffers, and staging.
-   - **DRM Configuration**: Register Widevine Content Decryption Modules (CDM) for protected media playback/download.
-   - **Site Authentications**: Input login sessions for supported platforms (OnlyFans, Fansly, LoyalFans).
-6. **Done**: The wizard opens your ready-to-use backend at `/b/{connection_id}/`.
+1. **Cluster**: create a new cluster, or join an existing one with an invite from another WebUI.
+2. **Host**: install on this machine (**Local**) or on another one over SSH (**Remote**). The wizard checks the host's Docker Engine version, CPU architecture (`amd64` / `arm64`), whether it needs sudo, and whether PostgreSQL (`5432`) or Redis (`6379`) already listen there.
+3. **Components**: select what runs on the host:
+   - **Backend & Worker**: install them here, or run workers on separate hosts.
+   - **PostgreSQL & Redis**: Choose **Install here** (a bundled container) or **Use existing** (an external database). An existing PostgreSQL must have [pgvector](../operations/docker.md#postgresql-requirements-pgvector) installed; the bundled one already does.
+4. **Connections**: for an existing PostgreSQL or Redis, the **Check** button tests that the host can reach it before anything is installed.
+5. **Review & Install**: shows a diagram of what the install adds, asks for a sudo password only if the host needs one, and streams the installation log.
+6. **Configure Backend**:
+   - **Storage & Network**: choose the download and staging directories, and add your proxies.
+   - **DRM**: register a Widevine Content Decryption Module (CDM) for protected media.
+   - **Accounts**: add your site accounts, and pick one or more proxies for each.
+   - **Review**: check the settings and save them.
+7. **Done**: The wizard opens your ready-to-use backend at `/b/{connection_id}/`.
 
 ---
 

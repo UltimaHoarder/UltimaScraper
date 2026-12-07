@@ -12,10 +12,14 @@ and gives you a beautiful dashboard to run it all from your browser.
 <table>
   <tr>
     <td><a href="docs/assets/screenshots/jobs.png"><img src="docs/assets/screenshots/jobs.png" alt="Jobs"></a><br><sub>⚡ Jobs: the queue and its history</sub></td>
-    <td><a href="docs/assets/screenshots/statistics.png"><img src="docs/assets/screenshots/statistics.png" alt="Statistics"></a><br><sub>📊 Statistics: how your archive grows</sub></td>
+    <td><a href="docs/assets/screenshots/job-errors.png"><img src="docs/assets/screenshots/job-errors.png" alt="Job errors"></a><br><sub>🩺 Errors: every failed file and why it failed</sub></td>
   </tr>
   <tr>
     <td><a href="docs/assets/screenshots/users.png"><img src="docs/assets/screenshots/users.png" alt="Users"></a><br><sub>👥 Users: creators and their archives</sub></td>
+    <td><a href="docs/assets/screenshots/statistics.png"><img src="docs/assets/screenshots/statistics.png" alt="Statistics"></a><br><sub>📊 Statistics: how your archive grows</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/assets/screenshots/auths.png"><img src="docs/assets/screenshots/auths.png" alt="Auths"></a><br><sub>🔑 Auths: accounts spread over several proxies</sub></td>
     <td><a href="docs/assets/screenshots/setup-review.png"><img src="docs/assets/screenshots/setup-review.png" alt="Setup wizard"></a><br><sub>🧙 Setup wizard: up and running in a few clicks</sub></td>
   </tr>
 </table>
@@ -30,8 +34,11 @@ and gives you a beautiful dashboard to run it all from your browser.
   messages with their attachments, and recorded streams.
 - ⚡ **Fast and parallel.** Workers download many creators at once, and new
   work slots in the moment a download finishes.
-- 🔁 **Pick up where you left off.** Failed items retry with one click, and a
-  crashed worker's tasks go straight back in the queue.
+- 🔁 **Pick up where you left off.** Every failed file is listed with its cause,
+  failed items retry with one click, and a crashed worker's tasks go straight
+  back in the queue.
+- 🌐 **Proxies built in.** Give each account several proxies or a proxy group,
+  and its work spreads across them.
 - 🖼️ **A library you'll actually use.** Search captions and messages, filter by
   creator, type or date, and preview photos, videos and audio right in the page.
 - 📊 **See your archive grow.** Charts of new accounts, posting activity and
@@ -72,20 +79,20 @@ that `docker compose logs webui` prints.
 
 > [!IMPORTANT]
 > UltimaScraper creates an encryption key on first start. Back it up: your saved
-> logins can't be read without it. The [Docker guide](docs/operations/docker.md)
+> logins can't be read without it. The [Docker guide](https://ultimahoarder.github.io/UltimaScraper/operations/docker/)
 > shows where it lives.
 
 ## 📚 Learn more
 
 The full documentation is at [ultimahoarder.github.io/UltimaScraper](https://ultimahoarder.github.io/UltimaScraper/).
 
-- 🏁 [Quick start guide](docs/getting-started/quickstart.md)
-- 🧭 [Using the WebUI](docs/user-guide/webui-overview.md)
-- ⚡ [Running jobs](docs/user-guide/job-management.md)
-- 🔑 [Accounts and creators](docs/user-guide/accounts-profiles.md)
-- 🐳 [Docker guide](docs/operations/docker.md)
-- ⬆️ [Upgrading](docs/operations/upgrades.md)
-- 🛠️ [Developing UltimaScraper](docs/getting-started/native-development.md)
+- 🏁 [Quick start guide](https://ultimahoarder.github.io/UltimaScraper/getting-started/quickstart/)
+- 🧭 [Using the WebUI](https://ultimahoarder.github.io/UltimaScraper/user-guide/webui-overview/)
+- ⚡ [Running jobs](https://ultimahoarder.github.io/UltimaScraper/user-guide/job-management/)
+- 🔑 [Accounts, proxies and creators](https://ultimahoarder.github.io/UltimaScraper/user-guide/accounts-profiles/)
+- 🐳 [Docker guide](https://ultimahoarder.github.io/UltimaScraper/operations/docker/)
+- ⬆️ [Upgrading](https://ultimahoarder.github.io/UltimaScraper/operations/upgrades/)
+- 🛠️ [Developing UltimaScraper](https://ultimahoarder.github.io/UltimaScraper/getting-started/native-development/)
 
 ## ⚖️ Use responsibly
 
@@ -104,7 +111,7 @@ If you find UltimaScraper helpful, consider supporting the project:
 at no extra cost to you.
 
 > **What I use:** I've personally scraped **500 million public OnlyFans profiles in two to three months**
-> with UltimaScraper's [Mass Profile Scraper](docs/user-guide/mps.md) (**Tools → Mass Profile Scraper**) and this
+> with UltimaScraper's [Mass Profile Scraper](https://ultimahoarder.github.io/UltimaScraper/user-guide/mps/) (**Tools → Mass Profile Scraper**) and this
 > Webshare setup, for around **$30**:
 >
 > - Proxy server: **Shared**

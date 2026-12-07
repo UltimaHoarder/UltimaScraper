@@ -103,7 +103,11 @@ async def test_a_server_that_ignores_ranges_is_named(tmp_path) -> None:
 
 async def test_an_unexpected_error_is_reported_without_the_link(tmp_path) -> None:
     item = await _fail(_RaisingSession(b"x" * 64), tmp_path)
-    assert item.failure_message == "Part 0 failed: RuntimeError: proxy said no to <redacted URL>"
+    # Parts download concurrently, so any of them may be the first to fail.
+    assert item.failure_message is not None
+    assert re.fullmatch(
+        r"Part \d+ failed: RuntimeError: proxy said no to <redacted URL>", item.failure_message
+    )
     assert "secret" not in item.failure_message
 
 

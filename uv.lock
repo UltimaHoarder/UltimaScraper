@@ -563,18 +563,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ffmpeg-python"
-version = "0.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "future" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/dd/5e/d5f9105d59c1325759d838af4e973695081fbbc97182baf73afc78dec266/ffmpeg-python-0.2.0.tar.gz", hash = "sha256:65225db34627c578ef0e11c8b1eb528bb35e024752f6f10b78c011f6f64c4127", size = 21543, upload-time = "2019-07-06T00:19:08.989Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/0c/56be52741f75bad4dc6555991fabd2e07b432d333da82c11ad701123888a/ffmpeg_python-0.2.0-py3-none-any.whl", hash = "sha256:ac441a0404e053f8b6a1113a77c0f452f1cfc62f6344a769475ffdc0f56c23c5", size = 25024, upload-time = "2019-07-06T00:19:07.215Z" },
-]
-
-[[package]]
 name = "frozenlist"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -613,15 +601,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/89/76/c615883b7b521ead2944bb3480398cbb07e12b7b4e4d073d3752eb721558/frozenlist-1.8.0-cp314-cp314t-win_amd64.whl", hash = "sha256:06be8f67f39c8b1dc671f5d83aaefd3358ae5cdcf8314552c57e7ed3e6475bdd", size = 49451, upload-time = "2025-10-06T05:37:53.425Z" },
     { url = "https://files.pythonhosted.org/packages/e0/a3/5982da14e113d07b325230f95060e2169f5311b1017ea8af2a29b374c289/frozenlist-1.8.0-cp314-cp314t-win_arm64.whl", hash = "sha256:102e6314ca4da683dca92e3b1355490fed5f313b768500084fbe6371fddfdb79", size = 42507, upload-time = "2025-10-06T05:37:54.513Z" },
     { url = "https://files.pythonhosted.org/packages/9a/9a/e35b4a917281c0b8419d4207f4334c8e8c5dbf4f3f5f9ada73958d937dcc/frozenlist-1.8.0-py3-none-any.whl", hash = "sha256:0c18a16eab41e82c295618a77502e17b195883241c563b00f0aa5106fc4eaa0d", size = 13409, upload-time = "2025-10-06T05:38:16.721Z" },
-]
-
-[[package]]
-name = "future"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a7/b2/4140c69c6a66432916b26158687e821ba631a4c9273c474343badf84d3ba/future-1.0.0.tar.gz", hash = "sha256:bd2968309307861edae1458a4f8a4f3598c03be43b97521076aebf5d94c07b05", size = 1228490, upload-time = "2024-02-21T11:52:38.461Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/71/ae30dadffc90b9006d77af76b393cb9dfbfc9629f339fc1574a1c52e6806/future-1.0.0-py3-none-any.whl", hash = "sha256:929292d34f5872e70396626ef385ec22355a1fae8ad29e1a734c3e43f9fbc216", size = 491326, upload-time = "2024-02-21T11:52:35.956Z" },
 ]
 
 [[package]]
@@ -1746,7 +1725,7 @@ wheels = [
 
 [[package]]
 name = "ultima-scraper-api"
-version = "3.0.0b6"
+version = "3.0.0b7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1755,7 +1734,6 @@ dependencies = [
     { name = "alive-progress" },
     { name = "beautifulsoup4" },
     { name = "dill" },
-    { name = "ffmpeg-python" },
     { name = "httpx" },
     { name = "inflection" },
     { name = "lxml" },
@@ -1772,14 +1750,14 @@ dependencies = [
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/02/1d0d22fd6c8ead4e74eb6bd50e22c27aaa7c46e0aaaab421cb81e6b92105/ultima_scraper_api-3.0.0b6.tar.gz", hash = "sha256:909e8b8eecca627bb5596a1dbf09034a1622573a12e2ba42eb91742478bff6f4", size = 540758, upload-time = "2026-11-21T12:00:01.183Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d1/91/be9878270d66ed87b612a8f7176c5437ea20acd73453bd5ff25871f2d872/ultima_scraper_api-3.0.0b7.tar.gz", hash = "sha256:5ee77fbe7421636a7a6768235ec6cfb0daa889defc88428ec25c636e14fa2a9b", size = 472630, upload-time = "2026-12-08T20:17:52.389Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/72/12fa6b695fd94cd2aa13e6694bd0f086b517aecdc3be8cb5a0d5b485929d/ultima_scraper_api-3.0.0b6-py3-none-any.whl", hash = "sha256:118b3f27e2e60fcd5565c258d42b2b79a2cf848624de9f6cf44e0302a4592677", size = 263018, upload-time = "2026-11-21T11:59:59.605Z" },
+    { url = "https://files.pythonhosted.org/packages/74/aa/67b02a225c7b21284d953dad23827bcf0f3793d807ea2df891d4d071b1d5/ultima_scraper_api-3.0.0b7-py3-none-any.whl", hash = "sha256:16957a235e4c10d3e282b3aa02c4e2adea4fa21a07bf78e14d29700bef165d20", size = 268757, upload-time = "2026-12-08T20:17:50.916Z" },
 ]
 
 [[package]]
 name = "ultima-scraper-backend"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1808,9 +1786,9 @@ dependencies = [
     { name = "uvloop", marker = "sys_platform != 'win32'" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/1f/132508c742d2452a336ce21bb29e068fe1feaeae5dd7e0dc451773b16562/ultima_scraper_backend-0.4.0.tar.gz", hash = "sha256:5ba1da369c32e3817bbf554f114b2dedf19dd0b23f25f258fa9b1de57216efa5", size = 1212835, upload-time = "2026-11-29T04:57:33.506Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/6c/c92e0cba2b23ab9b07b4f277744d3dde0f080f68df60d09104088380639d/ultima_scraper_backend-0.5.0.tar.gz", hash = "sha256:7104ab6c199077a5f0bdbaf06941e7413df795337b319c79b5cc23e89cdfd301", size = 1298352, upload-time = "2026-12-08T20:22:16.785Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/16/28/ad71157ee68b89b1c5ad4bc407f70b98e084e4f2ba4e50fe6a1003fa4ccf/ultima_scraper_backend-0.4.0-py3-none-any.whl", hash = "sha256:1766e88a99f54b42621700bb0363389b943cb2150a3bab55f13a86e79269b2f2", size = 1282078, upload-time = "2026-11-29T04:57:31.947Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/60/5126c30e8781d6c212f08182f1f55385be540e06133440e270144117be86/ultima_scraper_backend-0.5.0-py3-none-any.whl", hash = "sha256:06bbdbd8547a6cb66dd9ad4f0e248f4187b4e559f97d671d81527a9a51408f3b", size = 1382051, upload-time = "2026-12-08T20:22:14.966Z" },
 ]
 
 [[package]]
@@ -1841,7 +1819,7 @@ wheels = [
 
 [[package]]
 name = "ultima-scraper-db-archive"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1852,14 +1830,14 @@ dependencies = [
     { name = "ultima-scraper-core" },
     { name = "ultima-scraper-db" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/ce/87e5c1d294190f9f427c581a52ea64300ee1b30b1a9ba30ed3e16430efbd/ultima_scraper_db_archive-0.5.0.tar.gz", hash = "sha256:f0c36fb2c65bf31bb592ace958ff9675455249c502bf985e9c362ddaac8b4cdf", size = 193033, upload-time = "2026-11-29T04:51:46.507Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/6b/63c397a0958f187e1a858d9f3feabe4b350dbd7f4f7353e24befc54251a9/ultima_scraper_db_archive-0.6.0.tar.gz", hash = "sha256:898b802b0ddb5fa1903d9af97bb7cae35c694cf6ce27677a568b451904bc6369", size = 196279, upload-time = "2026-12-08T20:16:59.821Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/ec/6bf0a638f0c1d01eb3bb4f5f9c1346232b0c3febb83a0203b8bf08ae179b/ultima_scraper_db_archive-0.5.0-py3-none-any.whl", hash = "sha256:52f150bddfacbe6d8687d27b98a118070a139cd5941c866cc3bdd88ba2e74dc5", size = 178491, upload-time = "2026-11-29T04:51:45.258Z" },
+    { url = "https://files.pythonhosted.org/packages/90/ab/4e1269619afc1f4d57e8abfdb86c1d11c4ae634d44fd9c57e3a7d393c224/ultima_scraper_db_archive-0.6.0-py3-none-any.whl", hash = "sha256:78fa48cc56aafdde6c0cca4049b66475ea66175268e4eabb39be5404dc1a56db", size = 184185, upload-time = "2026-12-08T20:16:58.519Z" },
 ]
 
 [[package]]
 name = "ultima-scraper-webui-server"
-version = "0.1.0"
+version = "10.0.0"
 source = { editable = "src/UltimaScraperWeb" }
 dependencies = [
     { name = "asyncssh" },
@@ -1884,7 +1862,7 @@ requires-dist = [
 
 [[package]]
 name = "ultimascraper"
-version = "0.1.0"
+version = "10.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "platformdirs" },
@@ -1910,7 +1888,7 @@ webui = [
 [package.metadata]
 requires-dist = [
     { name = "platformdirs", specifier = ">=4.5,<5" },
-    { name = "ultima-scraper-backend", specifier = ">=0.4.0,<1" },
+    { name = "ultima-scraper-backend", specifier = ">=0.5.0,<1" },
     { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.21" },
 ]
 

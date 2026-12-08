@@ -29,9 +29,7 @@ dill==0.4.1
 dnspython==2.9.2
 email-validator==2.3.0
 fastapi==0.135.4
-ffmpeg-python==0.2.0
 frozenlist==1.8.0
-future==1.0.0
 graphemeu==0.7.2
 greenlet==3.5.5
 h11==0.16.0
@@ -76,7 +74,7 @@ requests==2.34.2
 rpds-py==2026.9.1
 s3transfer==0.19.3
 six==1.17.0
-soupsieve==2.9.2
+soupsieve==4.1.4
 sqlalchemy==2.0.52
 sqlmodel==0.0.39
 starlette==1.6.0

@@ -4,10 +4,11 @@ All notable changes to UltimaScraper are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [10.0.0] - 2026-12-08
 
 A complete rebuild of UltimaScraper as a self-hosted platform you run from your
-browser.
+browser. It follows v7.4.1; 8.x and 9.x are skipped because those numbers were
+already used by earlier builds and the old `ultima-scraper` package on PyPI.
 
 ### Added
 
@@ -24,6 +25,13 @@ browser.
 - **Clusters:** several backends and workers on one database, run as one
   cluster, with invites for other WebUIs.
 - **Storage:** archives spread over several drives, with free-space warnings.
+- **Accounts and proxies:** each account can use several proxies and spreads
+  its tasks across them; a proxy benched after a rate limit is skipped until
+  it recovers.
+- **Errors tab:** a job lists every failed file with its link, HTTP status and
+  the reason it failed, however many files the task processed.
+- **Merge Performers:** folds a renamed creator's folders into one and removes
+  the old username's links.
 - **Webhooks and plugins** to react to events and extend UltimaScraper.
 - **Docker images** for amd64 and arm64: one full image that runs the backend,
   workers and WebUI, each in its own container, and separate backend, worker
@@ -47,4 +55,4 @@ browser.
   through a reverse proxy.
 - Saved logins and other secrets are encrypted at rest.
 
-[0.1.0]: https://github.com/UltimaHoarder/UltimaScraper/releases/tag/v0.1.0
+[10.0.0]: https://github.com/UltimaHoarder/UltimaScraper/releases/tag/v10.0.0

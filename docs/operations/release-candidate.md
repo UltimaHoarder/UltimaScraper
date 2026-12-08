@@ -39,11 +39,11 @@ The primary release validation script is located at `scripts/release/check.sh`.
 
 ## Tagging & Image Publishing
 
-1. **Version Alignment**: Ensure `pyproject.toml` and `package.json` reflect the target version (e.g. `0.1.0`).
+1. **Version Alignment**: Ensure `pyproject.toml` and `package.json` reflect the target version (e.g. `10.0.0`).
 2. **Git Tagging**: Create and push an annotated git tag matching the version:
    ```bash
-   git tag -a v0.1.0 -m "Release v0.1.0"
-   git push origin v0.1.0
+   git tag -a v10.0.0 -m "Release v10.0.0"
+   git push origin v10.0.0
    ```
 3. **Automated CI Build**: The GitHub Actions release workflow (`.github/workflows/release.yml`) builds multi-architecture images for both `linux/amd64` and `linux/arm64` and publishes them to `ghcr.io/ultimahoarder/ultimascraper/{ultimascraper,backend,worker,webui}`, the images Docker Compose and the setup wizard use.
 4. **WebUI package**: The GitHub Actions workflow `.github/workflows/webui-package.yml` publishes `ultima-scraper-webui-server` to [PyPI](https://pypi.org/project/ultima-scraper-webui-server/), which WebUIs installed with `uv tool install` update from. See [Updating the WebUI](webui-server.md#updating-the-webui).
@@ -55,7 +55,7 @@ The primary release validation script is located at `scripts/release/check.sh`.
 | Tag `vX.Y.Z` (must match `pyproject.toml`) | `X.Y.Z`, `X.Y`, `latest`, `sha-<commit>` | A release version is never overwritten; the run fails if `X.Y.Z` already exists. |
 | Push to `main` (or a manual run) | `X.Y.Z-edge.<commit>`, `edge`, `sha-<commit>` | A prerelease of the coming version. It never writes `X.Y.Z` or `latest`. |
 
-Pin a release (`0.1.0`) for real deployments. Use `edge` to try `main` on a test host, for example with **Upgrade** under Backends → Deployments.
+Pin a release (`10.0.0`) for real deployments. Use `edge` to try `main` on a test host, for example with **Upgrade** under Backends → Deployments.
 
 The workflow runs on GitHub's own runners and pushes with the run's own token, so each ghcr package must give the UltimaScraper repository write access (package settings → **Manage Actions access**). It needs no secrets.
 

@@ -82,7 +82,7 @@ If an upgrade encounters unexpected behavior or breaking hardware constraints:
    ```
 2. Revert the version tag in `.env` to the previous version:
    ```env
-   USR_VERSION=0.1.0
+   USR_VERSION=10.0.0
    ```
 3. If database migrations made schema modifications that are incompatible with the previous version, restore the database dump:
    ```bash

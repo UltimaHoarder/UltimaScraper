@@ -13,7 +13,7 @@ These variables configure service hostnames, ports, and release image specificat
 | Variable | Default | Description |
 |---|---|---|
 | `COMPOSE_PROFILES` | `webui,backend,worker,postgres,redis` | Comma-separated list of services enabled on this host. |
-| `USR_VERSION` | `latest` | Release image tag to pull. Pin a version such as `0.1.0` to upgrade only when you choose. |
+| `USR_VERSION` | `latest` | Release image tag to pull. Pin a version such as `10.0.0` to upgrade only when you choose. |
 | `USR_WEB_PORT` | `21120` | External host port mapped to the WebUI server gateway. |
 | `USR_ADMIN_TOKEN` | *Auto-generated* | Administrative bearer token securing the FastAPI backend. |
 | `USR_SECRET_KEY` | *Auto-generated* | Encrypts secrets stored in PostgreSQL, such as auth cookies. Every backend and worker sharing a database must use the same value; one with a different key refuses to start. Rotate with `USR_SECRET_KEY_PREVIOUS`. |

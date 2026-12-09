@@ -75,7 +75,7 @@ def _create_user_subscription_tables(engine: Engine) -> None:
                 "spender_type VARCHAR(32), performer BOOL NOT NULL DEFAULT 0, "
                 "favorite BOOL NOT NULL DEFAULT 0, watched BOOL NOT NULL DEFAULT 0, "
                 "ignored BOOL NOT NULL DEFAULT 0, active BOOL NOT NULL DEFAULT 1, "
-                "downloaded_at DATETIME, last_checked_at DATETIME, join_date DATETIME, "
+                "preferred_auth_id BIGINT, downloaded_at DATETIME, last_checked_at DATETIME, join_date DATETIME, "
                 "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                 "updated_at DATETIME, external_id TEXT)"
             )

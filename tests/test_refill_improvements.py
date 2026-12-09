@@ -58,6 +58,9 @@ class FakeLedger:
     def reindex_bloated_queue_indexes(self):
         return []
 
+    def arm_recurrences(self):
+        return []
+
 
 async def _run_service(monkeypatch, fake, seconds):
     # A long backoff makes any sleep after a batch obvious.

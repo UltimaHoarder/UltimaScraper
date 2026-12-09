@@ -36,6 +36,25 @@ and `{"auth_id": ...}`; `null` clears it.
 You can also start a job from the **Users** and **Subscriptions** pages: select creators and click **Scrape**, or use
 **Download** on a creator's card.
 
+### Repeating jobs
+
+A job scheduled **Run every…** or with a cron expression repeats. Each run is its own job in the table, and the next
+one appears, waiting for its time, as soon as the current one finishes.
+
+- Runs never overlap. If a run takes longer than the interval, the times it missed are skipped, and the next run
+  starts at the following scheduled time.
+- An interval counts from the previous scheduled time, not from when the run finished. With **Start immediately,
+  then repeat**, the first run starts at once.
+- Cron expressions use UTC. For example, `0 3 * * *` runs at 03:00 UTC every day.
+- A job repeats at most every 5 minutes. A shorter interval, or a cron expression that fires more often, is
+  refused.
+- A failed run doesn't end the series: the next one is still scheduled.
+- To stop a repeating job, cancel its running or waiting run. Pausing the waiting run holds the series. If its time
+  passes while it's paused, it runs once when you resume it.
+- Each run repeats the tasks you created the job with. A task set to **All active auths** keeps the accounts that
+  were active when you created the job, so create the job again after adding an account. A **Refresh
+  Subscriptions** task still fetches the current subscriptions on every run.
+
 ---
 
 ## The Jobs Table

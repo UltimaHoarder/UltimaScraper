@@ -125,11 +125,13 @@ def task(identity="task-a", *, kind=TaskType.SCRAPE, dependencies=(), user_id=1)
     )
 
 
-def submit(ledger, tasks, *, identity="job-test", schedule=None):
+def submit(ledger, tasks, *, identity="job-test", schedule=None, repeat=None):
     job = Job.create(name="Ledger test", created_by="test", tasks=[])
     job.job_id = identity
     if schedule:
         job.schedule.scheduled_for = schedule
+    for key, value in (repeat or {}).items():
+        setattr(job.schedule, key, value)
     with ledger.session_factory() as session:
         config = create_task_plan(
             session,
@@ -1073,12 +1075,19 @@ def test_admission_always_uses_ledger(ledger, monkeypatch, old_value):
         assert session.scalar(select(ExecutionRunModel.run_id)) == "job-test"
 
 
-@pytest.mark.parametrize("schedule", [{"interval_seconds": 60}, {"cron": "0 * * * *"}])
-def test_recurring_jobs_fail_atomically_without_a_legacy_fallback(ledger, schedule):
+@pytest.mark.parametrize(
+    ("schedule", "message"),
+    [
+        ({"interval_seconds": 60}, "at most every 5 minutes"),
+        ({"cron": "* * * * *"}, "at most every 5 minutes"),
+        ({"cron": "not a cron"}, "Invalid cron expression"),
+    ],
+)
+def test_too_frequent_or_invalid_repeats_fail_atomically(ledger, schedule, message):
     job = Job.create(name="Recurring", created_by="test", tasks=[])
     job.schedule = type(job.schedule).from_dict(schedule)
     with ledger.session_factory() as session:
-        with pytest.raises(ValueError, match="Recurring schedules are not supported"):
+        with pytest.raises(ValueError, match=message):
             create_task_plan(
                 session,
                 job_id=job.job_id,
@@ -1126,7 +1135,7 @@ async def test_api_submission_admits_sql_run_without_dispatch(ledger, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_api_recurring_schedule_returns_validation_error_and_rolls_back(ledger, monkeypatch):
+async def test_api_too_frequent_repeat_returns_validation_error_and_rolls_back(ledger, monkeypatch):
     from contextlib import asynccontextmanager
     from fastapi import HTTPException
     from ultima_scraper_backend.api.routes import job_schemas, jobs
@@ -1147,10 +1156,135 @@ async def test_api_recurring_schedule_returns_validation_error_and_rolls_back(le
     with pytest.raises(HTTPException) as error:
         await jobs.create_job(request, backend=backend, backend_manager=SimpleNamespace())
     assert error.value.status_code == 400
-    assert "Recurring schedules are not supported" in error.value.detail
+    assert "at most every 5 minutes" in error.value.detail
     with ledger.session_factory() as session:
         assert session.scalar(text("SELECT count(*) FROM management.jobs")) == 0
         assert session.scalar(select(ExecutionRunModel.run_id)) is None
+
+
+@pytest.mark.asyncio
+async def test_api_admits_a_repeating_job_due_after_one_interval(ledger, monkeypatch):
+    from contextlib import asynccontextmanager
+    from ultima_scraper_backend.api.routes import job_schemas, jobs
+    from ultima_scraper_db_archive import global_db
+
+    monkeypatch.setattr(global_db, "global_session", ledger.session_factory)
+    monkeypatch.setattr(jobs, "publish_ws_event", AsyncMock())
+
+    @asynccontextmanager
+    async def prepared(request, *args):
+        item = task()
+        job = Job.create(name=request.job_name, created_by="test", tasks=[item])
+        yield job, [item], "onlyfans", 1, {"scrape"}, False
+
+    monkeypatch.setattr(jobs, "_prepare_created_job", prepared)
+    request = jobs.CreateJobRequest(job_name="Nightly", created_by="test", tasks=[],
+        schedule=job_schemas.JobScheduleRequest(interval_seconds=3600))
+    backend = SimpleNamespace(redis=SimpleNamespace(is_connected=True), distributed_mode=True)
+    response = await jobs.create_job(request, backend=backend, backend_manager=SimpleNamespace())
+    config = ledger.job(response.job_id)
+    assert config["schedule"]["interval_seconds"] == 3600
+    due = datetime.fromisoformat(config["schedule"]["scheduled_for"])
+    assert 3500 < (due - datetime.now(UTC)).total_seconds() <= 3600
+    assert ledger.tick() is None and claim(ledger) is None
+
+
+EVERY_HOUR = {"interval_seconds": 3600}
+AN_HOUR_AGO = "2000-01-01T00:00:00+00:00"
+
+
+def run_to_end(ledger, *, success=True, children=()):
+    ledger.tick()
+    finish(ledger, claim(ledger), success=success, children=children)
+    for _ in range(4):  # Spawned children are admitted by the next tick.
+        ledger.tick()
+        while (owned := claim(ledger)) is not None:
+            finish(ledger, owned)
+
+
+def owed(ledger, run_id="job-test"):
+    with ledger.session_factory() as session:
+        run = session.get(ExecutionRunModel, run_id)
+        return run.next_at > run.completed_at
+
+
+def test_finished_repeating_job_arms_one_occurrence_of_its_root_tasks(ledger):
+    submit(ledger, [task("task-root")], schedule=AN_HOUR_AGO, repeat=EVERY_HOUR)
+    run_to_end(ledger, children=[task("task-child", dependencies=["task-root"], user_id=2)])
+    assert ledger.job("job-test")["state"] == "completed"
+    assert ledger.stats("job-test")["total"] == 2
+    assert owed(ledger)
+
+    # A fresh instance, as after a restart, arms the marker left behind.
+    restarted = ExecutionLedger(ledger.session_factory, limits=ledger.limits)
+    [occurrence] = restarted.arm_recurrences()
+    assert restarted.arm_recurrences() == []
+    assert not owed(ledger)
+
+    config = ledger.job(occurrence)
+    assert config["metadata"]["recurrence_of"] == "job-test"
+    assert config["metadata"]["run_count"] == 2
+    assert config["metadata"]["last_ran_at"]
+    assert config["schedule"]["interval_seconds"] == 3600
+    # Missed slots are skipped: the next fire is within one interval from now.
+    due = datetime.fromisoformat(config["schedule"]["scheduled_for"])
+    assert 0 < (due - datetime.now(UTC)).total_seconds() <= 3600
+    assert ledger.stats(occurrence)["total"] == 1
+    assert ledger.tick() is None and claim(ledger) is None
+
+
+def test_concurrent_arming_creates_the_occurrence_once(ledger):
+    submit(ledger, [task()], schedule=AN_HOUR_AGO, repeat=EVERY_HOUR)
+    run_to_end(ledger)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        armed = list(executor.map(lambda _: ledger.arm_recurrences(), range(4)))
+    assert sum(len(ids) for ids in armed) == 1
+    with ledger.session_factory() as session:
+        assert session.scalar(text("SELECT count(*) FROM management.execution_runs")) == 2
+
+
+def test_a_failed_occurrence_repeats_and_a_cancelled_one_ends_the_series(ledger):
+    submit(ledger, [task()], schedule=AN_HOUR_AGO, repeat=EVERY_HOUR)
+    run_to_end(ledger, success=False)
+    assert ledger.job("job-test")["state"] == "failed"
+    [occurrence] = ledger.arm_recurrences()
+    ledger.control(occurrence, "cancel")
+    assert ledger.job(occurrence)["state"] == "cancelled"
+    assert ledger.arm_recurrences() == []
+
+
+def test_a_paused_occurrence_holds_the_series_until_resumed(ledger):
+    submit(ledger, [task()], schedule=AN_HOUR_AGO, repeat=EVERY_HOUR)
+    run_to_end(ledger)
+    [occurrence] = ledger.arm_recurrences()
+    ledger.control(occurrence, "pause")
+    with ledger.session_factory() as session:
+        session.execute(
+            text("UPDATE management.execution_runs SET next_at=now()-interval '1 minute' WHERE run_id=:run"),
+            {"run": occurrence},
+        )
+        session.commit()
+    ledger.tick()
+    assert claim(ledger) is None
+    ledger.control(occurrence, "resume")
+    ledger.tick()
+    assert claim(ledger).run_id == occurrence
+
+
+def test_editing_a_finished_run_keeps_its_next_occurrence_owed(ledger):
+    submit(ledger, [task()], schedule=AN_HOUR_AGO, repeat=EVERY_HOUR)
+    run_to_end(ledger)
+    ledger.control("job-test", "update", name="Renamed")
+    assert owed(ledger)
+    [occurrence] = ledger.arm_recurrences()
+    assert ledger.job(occurrence)["name"] == "Renamed"
+
+
+def test_a_one_time_job_owes_no_occurrence(ledger):
+    submit(ledger, [task()])
+    run_to_end(ledger)
+    assert not owed(ledger)
+    assert ledger.arm_recurrences() == []
 
 
 @pytest.mark.asyncio

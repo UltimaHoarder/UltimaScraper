@@ -158,6 +158,7 @@ async def test_services_resume_fresh_passes_after_database_recovery(
         archive_tick=Mock(),
         relay=Mock(),
         record_progress=Mock(),
+        arm_recurrences=Mock(return_value=[]),
         reindex_bloated_queue_indexes=Mock(return_value=[]),
     )
     calls = 0

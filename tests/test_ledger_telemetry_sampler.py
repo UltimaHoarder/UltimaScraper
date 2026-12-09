@@ -267,6 +267,9 @@ async def test_service_refills_while_event_and_diagnostic_publication_are_blocke
         def reindex_bloated_queue_indexes(self):
             return []
 
+        def arm_recurrences(self):
+            return []
+
     def pipeline(**kwargs):
         result = SimpleNamespace(
             publish=Mock(), rpush=Mock(), ltrim=Mock(), expire=Mock()

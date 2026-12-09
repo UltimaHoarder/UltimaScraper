@@ -6,6 +6,13 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Repeating jobs:** jobs scheduled to run every few minutes, hours or days,
+  or on a cron expression (in UTC), now repeat. Each run is its own job and
+  the next is scheduled when it finishes. A job repeats at most every 5
+  minutes, and cancelling a run ends the series.
+
 ### Changed
 
 - **Jobs:** when several of your accounts follow a creator and a job names none,
@@ -63,4 +70,5 @@ already used by earlier builds and the old `ultima-scraper` package on PyPI.
   through a reverse proxy.
 - Saved logins and other secrets are encrypted at rest.
 
+[Unreleased]: https://github.com/UltimaHoarder/UltimaScraper/compare/v10.0.0...HEAD
 [10.0.0]: https://github.com/UltimaHoarder/UltimaScraper/releases/tag/v10.0.0

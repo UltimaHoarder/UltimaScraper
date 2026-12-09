@@ -42,6 +42,10 @@ async def test_system_bootstrap_reports_webui_postgres_runtime(monkeypatch: pyte
     assert response.hostname == "test-host"
     assert response.version == "9.9.9"
     assert response.supported_sites == ["onlyfans", "fansly"]
+    # Only the sites this backend runs, each with what it supports.
+    assert list(response.site_capabilities) == ["onlyfans", "fansly"]
+    assert "buy_ppv" in response.site_capabilities["onlyfans"]
+    assert "buy_ppv" not in response.site_capabilities["fansly"]
     assert response.setup.is_configured is True
     assert response.features.remote_backends is False
     assert response.support_matrix.ui_mode == "webui"

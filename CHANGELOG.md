@@ -4,6 +4,14 @@ All notable changes to UltimaScraper are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Jobs:** when several of your accounts follow a creator and a job names none,
+  it picks one in a fixed order: the creator's preferred account, then the
+  subscription that runs longest, then the lowest account ID.
+
 ## [10.0.0] - 2026-12-08
 
 A complete rebuild of UltimaScraper as a self-hosted platform you run from your

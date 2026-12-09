@@ -28,6 +28,11 @@ The backend lists its task types, each with a short description:
 Tasks that use an account let you choose one under **Auth Account**, or **All active auths**, which repeats the task
 for each active account.
 
+When a creator's task names no account and several of your accounts follow that creator, it uses the creator's
+preferred account if one is set and still active. Otherwise it uses the account whose subscription runs longest, and
+on a tie the one with the lowest ID. The backend sets the preferred account with `PUT /users/{user_id}/preferred-auth`
+and `{"auth_id": ...}`; `null` clears it.
+
 You can also start a job from the **Users** and **Subscriptions** pages: select creators and click **Scrape**, or use
 **Download** on a creator's card.
 

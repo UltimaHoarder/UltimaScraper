@@ -15,7 +15,7 @@
     },
     "usr_api": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperAPI.git",
-      "commit": "4ca8ec154d3d01cf77d588bc3fbc5184642169cb"
+      "commit": "31d46dfc3039681833a7a65f1567888d58b63eaa"
     },
     "usr_core": {
       "repository": "https://github.com/UltimaHoarder/UltimaScraperCore.git",

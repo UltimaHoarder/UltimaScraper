@@ -19,6 +19,12 @@ All notable changes to UltimaScraper are listed here. The format follows
   it picks one in a fixed order: the creator's preferred account, then the
   subscription that runs longest, then the lowest account ID.
 
+### Fixed
+
+- **Downloads:** after a rate limit, jobs no longer stay "Running" or
+  "Queued" forever when the site answers the rate-limit check with "not
+  signed in". Requests resume and fail or finish normally.
+
 ## [10.0.0] - 2026-12-08
 
 A complete rebuild of UltimaScraper as a self-hosted platform you run from your

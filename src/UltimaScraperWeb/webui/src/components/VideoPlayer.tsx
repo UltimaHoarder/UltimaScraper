@@ -7,7 +7,10 @@ import eme from 'videojs-contrib-eme';
 import 'video.js/dist/video-js.css';
 import './VideoPlayer.css';
 import {
+  browserSupportsWidevine,
   checkMediaFile,
+  getDrmLicenseUrl,
+  getDrmManifestUrl,
   parseMediaStreamUrl,
   refreshMedia,
   streamUrlFrom,
@@ -20,19 +23,13 @@ import {
   setPersistedVolume,
 } from './videoPlayerStorage';
 
-export interface VideoPlayerDRMConfig {
-  /** URL of the DASH manifest (served by our backend's DRM proxy). */
-  manifestUrl: string;
-  /** URL that the browser CDM will POST Widevine challenges to. */
-  licenseUrl: string;
-}
-
 export interface VideoPlayerProps {
   /**
-   * Video source URL (ignored when ``drm`` is provided). A backend stream URL
-   * plays from the site first, then from the file on disk, then from the site
-   * again once the backend has refreshed the media's post or message. A file
-   * known to be damaged is only played when all of that fails.
+   * Video source URL. A backend stream URL plays from the site first, then
+   * from the file on disk, then from the site again once the backend has
+   * refreshed the media's post or message. A file known to be damaged is only
+   * played when all of that fails. The site's copy of a protected video can't
+   * be streamed as a file, so that one plays from disk first.
    */
   src?: string;
   /** MIME type, when it is known by the caller. */
@@ -53,8 +50,6 @@ export interface VideoPlayerProps {
   preload?: 'auto' | 'metadata' | 'none';
   /** Additional CSS class on the wrapper div. */
   className?: string;
-  /** DRM configuration — when set, the player uses DASH+Widevine via EME. */
-  drm?: VideoPlayerDRMConfig | null;
   /** Callback when player is ready. */
   onReady?: (player: Player) => void;
   /** Callback on playback error, once every source has failed. */
@@ -127,7 +122,6 @@ export function VideoPlayer({
   responsive = true,
   preload = 'metadata',
   className,
-  drm,
   onReady,
   onError,
   keyboardShortcuts = true,
@@ -235,7 +229,7 @@ export function VideoPlayer({
     try {
       (player as unknown as { eme?: () => void }).eme?.();
     } catch (err) {
-      if (drm) onErrorRef.current?.(err);
+      console.warn('[VideoPlayer] Protected video is unavailable', err);
     }
 
     player.on('error', () => {
@@ -298,7 +292,7 @@ export function VideoPlayer({
 
     let cancelled = false;
     const isStale = () => cancelled || player.isDisposed();
-    const stream = drm ? null : parseMediaStreamUrl(src);
+    const stream = parseMediaStreamUrl(src);
     let stopWatching = () => {};
     nextSourceRef.current = null;
 
@@ -334,9 +328,24 @@ export function VideoPlayer({
       };
 
       let triedFile = false;
+      let triedProtected = false;
+      const protectedSource = () => ({
+        src: getDrmManifestUrl(stream.site, stream.mediaId),
+        type: 'application/dash+xml',
+        keySystems: {
+          'com.widevine.alpha': {
+            url: getDrmLicenseUrl(stream.site, stream.mediaId),
+            videoRobustness: 'SW_SECURE_CRYPTO',
+            audioRobustness: 'SW_SECURE_CRYPTO',
+            persistentState: 'optional',
+          },
+        },
+      });
       const load = (source: 'remote' | 'local', resumeAt: number) => {
         setPlayerError(player, null);
-        player.src({ src: streamUrlFrom(src, source), type });
+        player.src(source === 'remote' && file?.drm
+          ? protectedSource()
+          : { src: streamUrlFrom(src, source), type });
         player.one('loadedmetadata', () => {
           if (isStale()) return;
           if (resumeAt > 0) player.currentTime(resumeAt);
@@ -399,14 +408,31 @@ export function VideoPlayer({
         const known = new Promise((resolve) => window.setTimeout(resolve, SAVED_CHECK_MS));
         void Promise.race([checkFile(), known]).then(() => {
           if (isStale()) return;
-          if (triedFile || file?.status === 'damaged' || file?.status === 'missing') {
-            void refresh(resumeAt);
+          const play = (source: 'remote' | 'local') => {
+            switching = false;
+            player.removeClass('vjs-waiting');
+            load(source, resumeAt);
+          };
+          if (!triedFile && file?.status !== 'damaged' && file?.status !== 'missing') {
+            triedFile = true;
+            play('local');
             return;
           }
-          triedFile = true;
-          switching = false;
-          player.removeClass('vjs-waiting');
-          load('local', resumeAt);
+          if (file?.drm && !browserSupportsWidevine()) {
+            nextSourceRef.current = null;
+            setPlayerError(player, {
+              code: MEDIA_ERR_SRC_NOT_SUPPORTED,
+              message: `${describeFile(file)}, and this browser can't play the site's protected one. `
+                + 'Try Chrome, Edge or Firefox on a computer, over HTTPS or on localhost.',
+            });
+            return;
+          }
+          if (file?.drm && !triedProtected) {
+            triedProtected = true;
+            play('remote');
+            return;
+          }
+          void refresh(resumeAt);
         });
         return true;
       };
@@ -415,20 +441,7 @@ export function VideoPlayer({
     player.ready(() => {
       if (isStale()) return;
 
-      if (drm) {
-        player.src({
-          src: drm.manifestUrl,
-          type: 'application/dash+xml',
-          keySystems: {
-            'com.widevine.alpha': {
-              url: drm.licenseUrl,
-              videoRobustness: 'SW_SECURE_CRYPTO',
-              audioRobustness: 'SW_SECURE_CRYPTO',
-              persistentState: 'optional',
-            },
-          },
-        });
-      } else if (src) {
+      if (src) {
         // Content stream URLs end in an ID rather than a file extension.
         // Video.js selects a playback tech before it fetches that URL, so it
         // needs an explicit MIME type instead of relying on the response
@@ -456,7 +469,7 @@ export function VideoPlayer({
       nextSourceRef.current = null;
       setNotice(null);
     };
-  }, [src, type, drm, poster, autoplay]);
+  }, [src, type, poster, autoplay]);
 
   useEffect(() => {
     if (!keyboardShortcuts) return;

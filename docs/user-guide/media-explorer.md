@@ -50,6 +50,8 @@ A card shows up to four media items. When a post or message has more than one, *
 2. **Your downloaded file**: used when the site can't serve the video, continuing from the same position.
 3. **The site again**: if the file doesn't play either, the backend fetches the post or message again with an account that can see it, saves it, and retries the video with its new link. If the same video was posted more than once, a free or bought post or message is tried before a locked one. Repeated tries within about five minutes share one request.
 
+Copy-protected (DRM) videos can't be streamed as an ordinary file. Your downloaded copy plays first; without one, the browser plays the protected stream with a licence the site gives your account. That needs Chrome, Edge or Firefox on a computer, opened over HTTPS or on `localhost`, and it fails if the site refuses the licence.
+
 A downloaded file that is known to be damaged is skipped, and played only when all three fail. The player then says where the damage starts. If nothing plays, it says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
 
 ### Damaged video files

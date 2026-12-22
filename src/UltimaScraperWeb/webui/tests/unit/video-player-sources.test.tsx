@@ -151,6 +151,48 @@ describe('VideoPlayer sources', () => {
     );
   });
 
+  describe('with a protected video that was not downloaded', () => {
+    const MANIFEST = 'http://localhost:3000/api/v1/media/drm/onlyfans/7/manifest.mpd';
+
+    beforeEach(() => {
+      checkMediaFile.mockResolvedValue({
+        status: 'missing', damaged_at_seconds: null, repairing: false, drm: true,
+      });
+      vi.spyOn(mediaApi, 'getDrmManifestUrl').mockReturnValue(MANIFEST);
+      vi.spyOn(mediaApi, 'getDrmLicenseUrl').mockReturnValue('/license');
+    });
+
+    it('plays it through the protected routes, and refreshes when that fails', async () => {
+      vi.spyOn(mediaApi, 'browserSupportsWidevine').mockReturnValue(true);
+      refreshMedia.mockResolvedValue({ status: 'refreshed', playable: true });
+      const { onError, sources, breakPlayback } = await renderPlayer();
+      sources.mockImplementation(() => undefined);
+      breakPlayback();
+      const protectedSource = expect.objectContaining({
+        src: MANIFEST,
+        type: 'application/dash+xml',
+        keySystems: { 'com.widevine.alpha': expect.objectContaining({ url: '/license' }) },
+      });
+      await waitFor(() => expect(sources).toHaveBeenLastCalledWith(protectedSource));
+      expect(refreshMedia).not.toHaveBeenCalled();
+
+      breakPlayback();
+      await waitFor(() => expect(sources).toHaveBeenCalledTimes(2));
+      expect(refreshMedia).toHaveBeenCalledOnce();
+      expect(sources).toHaveBeenLastCalledWith(protectedSource);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('says so when the browser cannot play it', async () => {
+      vi.spyOn(mediaApi, 'browserSupportsWidevine').mockReturnValue(false);
+      const { player, onError, breakPlayback } = await renderPlayer();
+      breakPlayback();
+      await waitFor(() => expect(onError).toHaveBeenCalledOnce());
+      expect(player.error()?.message).toMatch(/this browser can't play the site's protected one/);
+      expect(refreshMedia).not.toHaveBeenCalled();
+    });
+  });
+
   it('leaves other URLs alone', async () => {
     const { player, onError, breakPlayback } = await renderPlayer('https://cdn.example.test/a.mp4');
     expect(sourceUrl(player)).toBe('https://cdn.example.test/a.mp4');

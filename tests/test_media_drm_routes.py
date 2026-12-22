@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
+from aiohttp import ClientConnectionError
 from fastapi import HTTPException
+from fastapi.responses import StreamingResponse
 from ultima_scraper_backend.api.routes import media as media_module
+from ultima_scraper_backend.job_system.handlers import api_command
 
 
 class _FakeExecResult:
@@ -58,7 +61,7 @@ def _make_drm_media(**overrides: Any) -> SimpleNamespace:
         media_urls=[SimpleNamespace(auth_id=42, url=None)],
         drm_manifest=SimpleNamespace(
             dash_manifest=(
-                "https://cdn3.onlyfans.com/dash/files/9/9a/xxxx/0ibvf8g1wqq8yyo2hed3s.mpd"
+                "https://cdn3.onlyfans.com/dash/files/9/9a/xxxx/0ibvf8g1wqq8yyo2hed3s.mpd?Tag=2"
             ),
             dash_key_pair_id="K1JM1KV0NHNR73",
             dash_policy="valid-policy",
@@ -111,10 +114,18 @@ def _patch_policy(monkeypatch: pytest.MonkeyPatch) -> None:
         media_module, "_primary_content_info", lambda _s, _m: ("post", 9001)
     )
 
+    # The accounts that see the media; without any, the stored one is used.
+    monkeypatch.setattr(media_module, "_content_sources", lambda *_args: [])
+    media_module._drm_accounts.clear()
+
     async def run_inline(function: object, *args: object, **kwargs: object) -> object:
         return function(*args, **kwargs)  # type: ignore[operator]
 
     monkeypatch.setattr(media_module.asyncio, "to_thread", run_inline)
+
+
+def _stream(body: bytes, status: int = 200, headers: dict[str, str] | None = None) -> StreamingResponse:
+    return StreamingResponse(iter([body]), status_code=status, headers=headers)
 
 
 def _make_request(headers: dict[str, str] | None = None) -> Any:
@@ -136,10 +147,8 @@ async def test_drm_manifest_rewrites_base_urls(monkeypatch: pytest.MonkeyPatch) 
         "MultiSiteDatabaseManager",
         lambda: _FakeDBManager(_make_drm_media()),
     )
-    fetch_mock = AsyncMock(
-        return_value=_FakeContentResponse(status=200, text=manifest_xml)
-    )
-    monkeypatch.setattr(media_module, "_fetch_via_auth", fetch_mock)
+    fetch_mock = AsyncMock(return_value=_stream(manifest_xml.encode()))
+    monkeypatch.setattr(media_module, "proxy_stream_url", fetch_mock)
 
     backend_manager = SimpleNamespace()
     response = await media_module.get_drm_manifest(
@@ -171,8 +180,8 @@ async def test_drm_manifest_rejects_traversal(monkeypatch: pytest.MonkeyPatch) -
     )
     monkeypatch.setattr(
         media_module,
-        "_fetch_via_auth",
-        AsyncMock(return_value=_FakeContentResponse(status=200, text=manifest_xml)),
+        "proxy_stream_url",
+        AsyncMock(return_value=_stream(manifest_xml.encode())),
     )
 
     response = await media_module.get_drm_manifest(
@@ -188,27 +197,22 @@ async def test_drm_manifest_rejects_traversal(monkeypatch: pytest.MonkeyPatch) -
 async def test_drm_segment_proxies_range_and_preserves_headers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_response = _FakeContentResponse(
-        status=206,
-        body=b"encrypted-chunk",
-        headers={
-            "Content-Length": "15",
-            "Content-Range": "bytes 0-14/82757852",
-            "Content-Type": "video/mp4",
-        },
-        content_type="video/mp4",
+    proxy = AsyncMock(
+        return_value=_stream(
+            b"encrypted-chunk",
+            206,
+            {
+                "Content-Length": "15",
+                "Content-Range": "bytes 0-14/82757852",
+                "Cache-Control": "public, max-age=86400",
+            },
+        )
     )
+    monkeypatch.setattr(media_module, "proxy_stream_url", proxy)
     monkeypatch.setattr(
         media_module,
         "MultiSiteDatabaseManager",
         lambda: _FakeDBManager(_make_drm_media()),
-    )
-
-    auth_session = SimpleNamespace(request=AsyncMock(return_value=fake_response))
-    backend_manager = SimpleNamespace(
-        get_authed_session=AsyncMock(
-            return_value=SimpleNamespace(auth_session=auth_session)
-        )
     )
 
     request = _make_request({"range": "bytes=0-14"})
@@ -217,17 +221,21 @@ async def test_drm_segment_proxies_range_and_preserves_headers(
         4385399549,
         "0ibvf8g1wqq8yyo2hed3s_source.mp4",
         request,
-        backend_manager=backend_manager,
+        backend_manager=SimpleNamespace(),
     )
 
     assert response.status_code == 206
     assert response.headers["content-length"] == "15"
     assert response.headers["content-range"] == "bytes 0-14/82757852"
-    assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["cache-control"] == "no-store"
 
-    auth_session.request.assert_awaited_once()
-    call = auth_session.request.await_args
-    assert call.kwargs["range_header"] == {"Range": "bytes=0-14"}
+    proxy.assert_awaited_once()
+    call = proxy.await_args
+    # The manifest's own query is not part of its folder.
+    assert call.args[0] == (
+        "https://cdn3.onlyfans.com/dash/files/9/9a/xxxx/0ibvf8g1wqq8yyo2hed3s_source.mp4"
+    )
+    assert call.kwargs["range_header"] == "bytes=0-14"
     assert call.kwargs["custom_cookies"]  # CloudFront cookies forwarded
 
 
@@ -317,3 +325,104 @@ async def test_drm_manifest_missing_drm_returns_404(
             "OnlyFans", 1, _make_request(), backend_manager=SimpleNamespace()
         )
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_drm_requests_find_the_account_the_link_is_signed_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = media_module._ContentSource
+    monkeypatch.setattr(
+        media_module,
+        "_content_sources",
+        lambda *_args: [source("post", 11, 1, 7), source("message", 22, 1, 8)],
+    )
+    monkeypatch.setattr(
+        media_module,
+        "MultiSiteDatabaseManager",
+        lambda: _FakeDBManager(_make_drm_media(media_urls=[])),
+    )
+    calls: list[tuple[int | None, str]] = []
+
+    async def stream(url: str, _site: str, _manager: Any, auth_id: int | None, **_kwargs: Any) -> Any:
+        calls.append((auth_id, url))
+        if auth_id != 8:
+            raise HTTPException(status_code=403)
+        return _stream(b"<MPD/>")
+
+    async def fetch(url: str, *, auth_id: int | None, **_kwargs: Any) -> _FakeContentResponse:
+        calls.append((auth_id, url))
+        return _FakeContentResponse(status=200, body=b"licence")
+
+    monkeypatch.setattr(media_module, "proxy_stream_url", stream)
+    monkeypatch.setattr(media_module, "_fetch_via_auth", fetch)
+
+    await media_module.get_drm_manifest(
+        "OnlyFans", 4385399549, _make_request(), backend_manager=SimpleNamespace()
+    )
+    assert [auth_id for auth_id, _url in calls] == [7, 8]
+
+    # The rest of the video goes straight to the account that worked.
+    calls.clear()
+    await media_module.proxy_drm_segment(
+        "OnlyFans", 4385399549, "a.mp4", _make_request(), backend_manager=SimpleNamespace()
+    )
+    request = SimpleNamespace(headers={}, body=AsyncMock(return_value=b"challenge"))
+    await media_module.proxy_drm_license(
+        "OnlyFans", 4385399549, request, backend_manager=SimpleNamespace()
+    )
+    assert [auth_id for auth_id, _url in calls] == [8, 8]
+    # The licence is asked for the content that account sees.
+    assert "/message/22" in calls[1][1]
+
+
+@pytest.mark.asyncio
+async def test_manifest_links_are_not_streamed_as_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    media = _make_drm_media(url="https://cdn2.onlyfans.com/dash/files/a.mpd?Tag=2", media_urls=[])
+    assert await media_module._playable_remote_candidates("onlyfans", media) == []
+
+
+@pytest.mark.asyncio
+async def test_licence_request_is_signed_like_any_api_request() -> None:
+    request = AsyncMock(return_value=_FakeContentResponse())
+    manager = SimpleNamespace(
+        get_authed_session=AsyncMock(
+            return_value=SimpleNamespace(auth_session=SimpleNamespace(request=request))
+        )
+    )
+    await media_module._fetch_via_auth(
+        "https://onlyfans.com/licence",
+        site="onlyfans",
+        backend_manager=cast(Any, manager),
+        auth_id=7,
+        method="POST",
+        data=b"challenge",
+    )
+    # Any premade_settings but the default leaves the sign-in headers out.
+    request.assert_awaited_once_with(
+        "https://onlyfans.com/licence", method="POST", data=b"challenge"
+    )
+
+
+@pytest.mark.asyncio
+async def test_worker_reports_the_status_of_a_refused_request() -> None:
+    refused = SimpleNamespace(
+        status=403,
+        headers={},
+        content_type="text/html",
+        read=AsyncMock(side_effect=ClientConnectionError("Connection closed")),
+    )
+    authed = SimpleNamespace(
+        auth_session=SimpleNamespace(request=AsyncMock(return_value=refused))
+    )
+    result = await api_command._invoke_api_method(
+        cast(Any, authed),
+        cast(Any, SimpleNamespace(site="onlyfans")),
+        {
+            "target": {"kind": "auth_session"},
+            "method": "request",
+            "args": ["https://onlyfans.com/licence"],
+        },
+    )
+    assert result["value"]["status"] == 403
+    assert result["value"]["body_base64"] == ""

@@ -51,9 +51,24 @@ A card shows up to four media items. When a post or message has more than one, *
 2. **Your downloaded file**: used when the site can't serve the video, continuing from the same position.
 3. **The site again**: if the file doesn't play either, the backend fetches the post or message again with an account that can see it, saves it, and retries the video with its new link. If the same video was posted more than once, a free or bought post or message is tried before a locked one. Repeated tries within about five minutes share one request.
 
-Copy-protected (DRM) videos can't be streamed as an ordinary file. Your downloaded copy plays first; without one, the browser plays the protected stream with a licence the site gives your account, in the best quality the site has. That needs Chrome, Edge or Firefox on a computer, opened over HTTPS or on `localhost`, and it fails if the site refuses the licence.
+Copy-protected (DRM) videos can't be streamed as an ordinary file. Your downloaded copy plays first; without one, the browser plays the protected stream with a licence the site gives your account. That needs Chrome, Edge or Firefox on a computer, opened over HTTPS or on `localhost`, and it fails if the site refuses the licence.
 
 A downloaded file that is known to be damaged is skipped, and played only when all three fail. The player then says where the damage starts. If nothing plays, it says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
+
+### Choosing the quality
+
+A protected stream comes in several qualities. The gear button in the player lists them: **Original**, the smaller ones, and **Auto**, which follows your connection and the player's size. Videos start in the original quality. When you pick another, the video plays on from the same position, and later videos start with that quality too, or with the next lower one they have.
+
+Other videos have a single quality, so the button isn't shown for them.
+
+### Thumbnails of protected videos
+
+A protected video that you haven't downloaded gets its thumbnail in one of two ways:
+
+- **From the site**, when its post or message was fetched and the site sent a thumbnail for it.
+- **From the video itself**, the first time you play it. A worker asks the site for one extra licence, takes a single frame and saves it. If that fails, it isn't tried again for a day.
+
+Browsing alone never asks the site for a licence, so a video without either shows no thumbnail until you play it. Reload the page to see a new one.
 
 ### Damaged video files
 

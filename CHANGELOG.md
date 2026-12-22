@@ -19,6 +19,11 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 - **Content cards:** "View Content" in the card menu opens the post on OnlyFans
   or Fansly.
+- **Protected videos:** the player has a quality menu. Videos start in the
+  original quality, and your choice is remembered.
+- **Protected videos:** ones you haven't downloaded get a thumbnail, from the
+  site or from the video when you first play it. Upgrading adds a
+  `thumbnail_url` column to each site's `media_urls` table.
 - **Content cards:** "View all media" opens every image, video and audio file of
   a post or message in one window.
 
@@ -34,6 +39,9 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Fixed
 
+- **Protected videos:** playback starts sooner and no longer freezes while the
+  sound goes on. The backend keeps its connections to the site open instead of
+  making a new one for every part of a video.
 - **Accounts:** testing an OnlyFans account now asks OnlyFans whether it is
   still signed in. Before, a signed-out account could still show "valid".
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or

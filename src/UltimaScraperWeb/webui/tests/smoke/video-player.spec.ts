@@ -250,13 +250,19 @@ test('the media modal and the player cover the page, not the card', async ({ pag
   await expect(modal).toHaveCount(0);
 });
 
-test('a protected video plays in its best quality on a slow connection', async ({ page }) => {
+const QUALITIES = fileURLToPath(new URL('./fixtures/protected-qualities/', import.meta.url));
+
+/** Opens a protected video in three qualities; returns the files it asks for. */
+async function openProtectedVideo(page: Page, delay = 0): Promise<string[]> {
   await seedConfiguredApp(page, { theme: 'ultima-atlas' });
   await installApiMocks(page);
-  const directory = fileURLToPath(new URL('./fixtures/protected-qualities/', import.meta.url));
   const files: string[] = [];
-  await page.route('**/api/v1/media/stream/onlyfans/1?**', (route) =>
-    route.fulfill({ status: 404, json: { detail: 'No playable link' } }));
+  await page.route('**/api/v1/media/source/onlyfans/1', (route) =>
+    route.fulfill({ json: { drm: true, saved: false } }));
+  await page.route('**/api/v1/media/stream/onlyfans/1?**', (route) => {
+    files.push('stream');
+    return route.fulfill({ status: 404, json: { detail: 'No playable link' } });
+  });
   await page.route('**/api/v1/media/check/onlyfans/1', (route) =>
     route.fulfill({ json: { status: 'missing', damaged_at_seconds: null, repairing: false, drm: true } }));
   // The fixture isn't encrypted, so no licence is asked for.
@@ -264,14 +270,14 @@ test('a protected video plays in its best quality on a slow connection', async (
     const name = new URL(route.request().url()).pathname.split('/').at(-1)!;
     if (name.endsWith('.mpd')) {
       await route.fulfill({
-        contentType: 'application/dash+xml', body: fs.readFileSync(`${directory}video.mpd`),
+        contentType: 'application/dash+xml', body: fs.readFileSync(`${QUALITIES}video.mpd`),
       });
       return;
     }
     files.push(name);
-    const body = fs.readFileSync(directory + name);
+    const body = fs.readFileSync(QUALITIES + name);
     const [, start, end] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? [];
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, delay));
     await route.fulfill(start === undefined ? { contentType: 'video/mp4', body } : {
       status: 206,
       contentType: 'video/mp4',
@@ -279,15 +285,103 @@ test('a protected video plays in its best quality on a slow connection', async (
       body: body.subarray(Number(start), end ? Number(end) + 1 : undefined),
     });
   });
-
   await page.addInitScript(() => {
     navigator.requestMediaKeySystemAccess ??= () => Promise.reject(new Error('unused'));
   });
-  await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/media/video/onlyfans/1');
-  const video = page.locator('video');
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 })
-    .toBeGreaterThan(2);
-  expect(await video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBe(640);
+  return files;
+}
+
+const position = (page: Page) =>
+  page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime);
+const width = (page: Page) =>
+  page.locator('video').evaluate((video: HTMLVideoElement) => video.videoWidth);
+const qualityButton = (page: Page) => page.getByRole('button', { name: 'Quality' });
+const chosen = (page: Page) => page.locator('.vjs-quality-button .vjs-selected .vjs-menu-item-text');
+
+test('a protected video plays in its best quality on a slow connection', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const files = await openProtectedVideo(page, 300);
+  await expect.poll(() => position(page), { timeout: 15_000 }).toBeGreaterThan(2);
+  expect(await width(page)).toBe(640);
+  // Straight from the protected stream, and nothing but the best of it.
   expect([...new Set(files)]).toEqual(['video-stream2.mp4']);
+});
+
+for (const [device, viewport] of Object.entries({
+  desktop: { width: 1280, height: 800 },
+  tablet: { width: 768, height: 1024 },
+  mobile: { width: 375, height: 667 },
+})) {
+  test(`the quality of a protected video can be changed on ${device}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openProtectedVideo(page);
+    await expect.poll(() => width(page), { timeout: 15_000 }).toBe(640);
+    const video = page.locator('video');
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.pause();
+      element.currentTime = 1;
+    });
+
+    await qualityButton(page).click();
+    const items = page.locator('.vjs-quality-button .vjs-menu-item-text');
+    await expect(items).toHaveText([/^Original \(\d+\.\d Mbps\)$/, /^\d+p \(/, /^\d+p \(/, 'Auto']);
+    await expect(chosen(page)).toHaveText(/^Original/);
+    for (const item of await items.all()) await expect(item).toBeInViewport({ ratio: 1 });
+    const menu = (await page.locator('.vjs-quality-button .vjs-menu-content').boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width);
+    await page.screenshot({ path: test.info().outputPath(`quality-${device}.png`) });
+
+    const smallest = page.waitForResponse('**/video-stream0.mp4');
+    await items.nth(2).click();
+    await smallest;
+    await expect(chosen(page)).toHaveText(/^\d+p/);
+    await page.waitForTimeout(300);
+    // It stays paused where it was, and plays on from there.
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    expect(await position(page)).toBeCloseTo(1, 1);
+    await video.evaluate((v: HTMLVideoElement) => v.play());
+    await expect.poll(() => width(page), { timeout: 10_000 }).toBe(160);
+    expect(await position(page)).toBeGreaterThanOrEqual(1);
+
+    // Later videos start with it.
+    await page.reload();
+    await expect.poll(() => width(page), { timeout: 15_000 }).toBe(160);
+  });
+}
+
+test('a quality this video lacks becomes the next lower one', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('usr_video_player_quality', '300'));
+  await openProtectedVideo(page);
+  await expect.poll(() => width(page), { timeout: 15_000 }).toBe(320);
+  await expect(chosen(page)).toHaveCount(1);
+});
+
+test('the quality menu works with the keyboard', async ({ page }) => {
+  await openProtectedVideo(page);
+  await expect.poll(() => width(page), { timeout: 15_000 }).toBe(640);
+  const volume = await page.locator('video').evaluate((v: HTMLVideoElement) => v.volume);
+  await qualityButton(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(qualityButton(page)).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(qualityButton(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(chosen(page)).not.toHaveText(/^Original/);
+  await expect.poll(() => width(page), { timeout: 10_000 }).not.toBe(640);
+  // The arrows moved through the menu rather than changing the volume.
+  expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.volume)).toBe(volume);
+});
+
+test('an ordinary video has no quality menu', async ({ page }) => {
+  await seedConfiguredApp(page, { theme: 'ultima-atlas' });
+  await installApiMocks(page);
+  await page.route('**/api/v1/media/stream/onlyfans/1?**', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/mp4', body: fs.readFileSync(FIXTURE) }));
+  await page.goto('/media/video/onlyfans/1');
+  await expect.poll(() => readyState(page)).toBeGreaterThan(0);
+  await expect(page.locator('.vjs-quality-button.vjs-control')).toBeHidden();
 });

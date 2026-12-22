@@ -43,6 +43,8 @@ All notable changes to UltimaScraper are listed here. The format follows
   protected player everywhere, not only on the Media page. Their segments were
   requested from a wrong address, their licences without signing in, and both
   through any account instead of the one the link was issued to.
+- **Playback:** copy-protected videos play in the best quality from the start,
+  instead of changing with your connection and the size of the player.
 - **Playback:** the play button no longer shows while a video changes source, and
   the player always covers the whole page instead of the card it was opened from.
 - **Playback:** when a video is locked in one post or message and free or bought

@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { browseMedia } from '../../../../api/database';
-import {
-  browserSupportsWidevine,
-  getDrmLicenseUrl,
-  getDrmManifestUrl,
-  getMediaFileUrl,
-} from '../../../../api/media';
+import { getMediaFileUrl } from '../../../../api/media';
 import type { MediaBrowserResponse, MediaItem as DatabaseMediaItem } from '../../../../api/types/database';
 import { LazyVideoPlayer } from '../../../../components/LazyVideoPlayer';
 import {
@@ -25,7 +20,6 @@ interface MediaItem {
   filename: string;
   size: number;
   site: string;
-  drm: boolean;
 }
 
 export function MediaPage() {
@@ -48,7 +42,6 @@ export function MediaPage() {
       filename: item.filename || 'media-' + item.id,
       size: item.size || 0,
       site: item.site,
-      drm: Boolean(item.drm),
     };
   }, []);
 
@@ -232,21 +225,6 @@ export function MediaPage() {
           <div className="lightbox-media" onClick={(e) => e.stopPropagation()}>
             {selectedItem.type === 'image' ? (
               <img src={selectedItem.url} alt="" />
-            ) : selectedItem.drm && browserSupportsWidevine() ? (
-              <LazyVideoPlayer
-                drm={{
-                  manifestUrl: getDrmManifestUrl(selectedItem.site, selectedItem.numericId),
-                  licenseUrl: getDrmLicenseUrl(selectedItem.site, selectedItem.numericId),
-                }}
-                controls
-                autoplay
-                fluid={false}
-                className="vjs-lightbox"
-              />
-            ) : selectedItem.drm ? (
-              <div className="lightbox-drm-unsupported">
-                This browser can't play DRM-protected video. Try Chrome, Edge, or Firefox on desktop.
-              </div>
             ) : (
               <LazyVideoPlayer
                 src={selectedItem.url}

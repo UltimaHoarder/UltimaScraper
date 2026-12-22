@@ -35,6 +35,10 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.
+- **Playback:** copy-protected videos that aren't downloaded now go through the
+  protected player everywhere, not only on the Media page. Their segments were
+  requested from a wrong address, their licences without signing in, and both
+  through any account instead of the one the link was issued to.
 - **Playback:** the play button no longer shows while a video changes source, and
   the player always covers the whole page instead of the card it was opened from.
 - **Playback:** when a video is locked in one post or message and free or bought

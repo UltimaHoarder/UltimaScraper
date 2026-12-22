@@ -19,4 +19,6 @@ export interface MediaFileCheckResponse {
   damaged_at_seconds: number | null;
   /** A fresh copy is being downloaded to replace the file. */
   repairing: boolean;
+  /** The site's copy is protected: it plays through the DRM routes. */
+  drm?: boolean;
 }

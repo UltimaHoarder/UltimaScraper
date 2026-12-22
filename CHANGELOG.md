@@ -35,6 +35,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.
+- **Content cards:** "Copy Link" and "View Profile" use the addresses OnlyFans and
+  Fansly use, such as `onlyfans.com/<post>/u<creator>`.
 - **Playback:** copy-protected videos that aren't downloaded now go through the
   protected player everywhere, not only on the Media page. Their segments were
   requested from a wrong address, their licences without signing in, and both

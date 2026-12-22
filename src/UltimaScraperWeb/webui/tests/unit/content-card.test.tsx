@@ -174,6 +174,24 @@ describe('ContentCard', () => {
     expect(modal).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['onlyfans', 'https://onlyfans.com/9000000010/u900000019'],
+    ['fansly', 'https://fansly.com/post/9000000010'],
+  ])('copies the address of the post on %s', async (site, link) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    try {
+      renderWithProviders(
+        <ContentCard item={{ ...baseItem, site, id: 9000000010, user_id: 900000019 }} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /more|options|menu|⋯|···/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Copy Link/ }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('has no View all button for a single media item', () => {
     renderWithProviders(<ContentCard item={baseItem} />);
     expect(screen.queryByRole('button', { name: /View all media/ })).toBeNull();

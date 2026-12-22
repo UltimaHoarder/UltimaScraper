@@ -1,10 +1,42 @@
-import { backendUrl, getApiBaseUrl } from './http';
+import { backendUrl, createHttpClient, getApiBaseUrl } from './http';
+import type { MediaRefreshResponse } from './types/media';
+
+const http = createHttpClient();
 
 export function getMediaFileUrl(siteName: string, mediaId: number): string {
   const base = getApiBaseUrl();
   return backendUrl(
     `${base}/api/v1/media/stream/${encodeURIComponent(siteName)}/${mediaId}`,
   );
+}
+
+const STREAM_PATH = /\/api\/v1\/media\/stream\/([^/?#]+)\/(\d+)$/;
+
+/** The site and media a plain stream URL plays, or null for any other URL. */
+export function parseMediaStreamUrl(
+  url: string | null | undefined,
+): { site: string; mediaId: number } | null {
+  const match = STREAM_PATH.exec(url ?? '');
+  return match ? { site: decodeURIComponent(match[1]), mediaId: Number(match[2]) } : null;
+}
+
+/** The stream URL limited to the site's copy or to the file on disk. */
+export function streamUrlFrom(streamUrl: string, source: 'remote' | 'local'): string {
+  return `${streamUrl}?${source}_only=true`;
+}
+
+/** Has the backend fetch the media's post or message from the site again. */
+export async function refreshMedia(
+  site: string,
+  mediaId: number,
+): Promise<MediaRefreshResponse> {
+  const response = await http.post<MediaRefreshResponse>(
+    `/api/v1/media/refresh/${encodeURIComponent(site)}/${mediaId}`,
+    undefined,
+    // It waits for a worker, for up to three accounts.
+    { timeout: 200_000 },
+  );
+  return response.data;
 }
 
 export function getJobTaskResultFileUrl(

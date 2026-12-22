@@ -3,10 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getMediaFileUrl } from '../api/media';
 import { VideoPlayer } from '../components/VideoPlayer';
 
+function errorMessage(error: unknown): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : '';
+}
+
 export function VideoPage() {
   const navigate = useNavigate();
   const { site, mediaId } = useParams<{ site: string; mediaId: string }>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const decodedSite = decodeURIComponent(site ?? '');
   const parsedMediaId = Number(mediaId);
   const validMedia = decodedSite.length > 0 && Number.isInteger(parsedMediaId) && parsedMediaId > 0;
@@ -27,11 +32,11 @@ export function VideoPage() {
       <section className="video-page-player" aria-label="Video player">
         {!validMedia ? (
           <p className="video-page-message">This video link is invalid.</p>
-        ) : error ? (
+        ) : error !== null ? (
           <div className="video-page-message">
             <h2>Video could not be loaded</h2>
-            <p>Check the API response for this media item, then try again.</p>
-            <button type="button" onClick={() => { setError(false); window.location.reload(); }}>
+            <p>{error || 'Check the API response for this media item, then try again.'}</p>
+            <button type="button" onClick={() => { setError(null); window.location.reload(); }}>
               Try again
             </button>
           </div>
@@ -44,7 +49,7 @@ export function VideoPage() {
             fluid={false}
             responsive
             className="video-page-video"
-            onError={() => setError(true)}
+            onError={(playbackError) => setError(errorMessage(playbackError))}
           />
         )}
       </section>

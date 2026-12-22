@@ -18,12 +18,18 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Jobs:** when several of your accounts follow a creator and a job names none,
   it picks one in a fixed order: the creator's preferred account, then the
   subscription that runs longest, then the lowest account ID.
+- **Playback:** videos stream from the site first and play your downloaded file
+  only when the site can't serve them. If the file doesn't play either, the post
+  or message is fetched from the site again and the video retried with its new
+  link. DRM video still plays from the file first.
 
 ### Fixed
 
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.
+- **Playback:** streaming from the site supports seeking, and long or large
+  videos no longer stop after two minutes or fail above 500 MB.
 
 ## [10.0.0] - 2026-12-08
 

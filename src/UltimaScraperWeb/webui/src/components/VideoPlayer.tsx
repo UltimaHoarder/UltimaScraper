@@ -5,6 +5,8 @@ import type Player from 'video.js/dist/types/player';
 import eme from 'videojs-contrib-eme';
 import 'video.js/dist/video-js.css';
 import './VideoPlayer.css';
+import { parseMediaStreamUrl, refreshMedia, streamUrlFrom } from '../api/media';
+import type { MediaRefreshStatus } from '../api/types/media';
 import {
   getPersistedMuted,
   getPersistedVolume,
@@ -20,7 +22,11 @@ export interface VideoPlayerDRMConfig {
 }
 
 export interface VideoPlayerProps {
-  /** Video source URL (ignored when ``drm`` is provided). */
+  /**
+   * Video source URL (ignored when ``drm`` is provided). A backend stream URL
+   * plays from the site first, then from the file on disk, then from the site
+   * again once the backend has refreshed the media's post or message.
+   */
   src?: string;
   /** MIME type, when it is known by the caller. */
   type?: string;
@@ -44,7 +50,7 @@ export interface VideoPlayerProps {
   drm?: VideoPlayerDRMConfig | null;
   /** Callback when player is ready. */
   onReady?: (player: Player) => void;
-  /** Callback on playback error. */
+  /** Callback on playback error, once every source has failed. */
   onError?: (error: unknown) => void;
   /** Enable player-surface arrow fallback and Ctrl+Arrow navigation callbacks. */
   /** Enable player-surface arrow fallback, number scrubbing, and Ctrl+Arrow navigation callbacks. Defaults to true. */
@@ -69,6 +75,25 @@ function registerEmePlugin(): void {
   emeRegistered = true;
 }
 
+const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
+
+const REFRESH_FAILURES: Record<MediaRefreshStatus, string> = {
+  refreshed: "This video didn't play from the site or from the saved file.",
+  locked:
+    "This video didn't play from the saved file, and none of your accounts can open it on the site.",
+  no_account:
+    "This video didn't play from the saved file, and none of your accounts can fetch it from the site.",
+  unsupported:
+    "This video didn't play from the saved file, and this site can't be asked for it again.",
+  failed:
+    "This video didn't play from the saved file, and asking the site for it again failed. Try again in a few minutes.",
+};
+
+/** Shows an error, or clears it with null; video.js's own types allow neither form. */
+function setPlayerError(player: Player, error: { code: number; message: string } | null): void {
+  (player as unknown as { error: (value: typeof error) => void }).error(error);
+}
+
 export function VideoPlayer({
   src,
   type = 'video/mp4',
@@ -89,6 +114,12 @@ export function VideoPlayer({
 }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<Player | null>(null);
+  // Moves to the next source after an error; false when there is none left.
+  const nextSourceRef = useRef<(() => boolean) | null>(null);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   const wrapperClassName = [
     'video-player-shell',
@@ -176,10 +207,14 @@ export function VideoPlayer({
     try {
       (player as unknown as { eme?: () => void }).eme?.();
     } catch (err) {
-      if (drm) onError?.(err);
+      if (drm) onErrorRef.current?.(err);
     }
 
-    player.on('error', () => onError?.(player.error()));
+    player.on('error', () => {
+      // Clearing an error reports a change too.
+      if (!player.error() || nextSourceRef.current?.()) return;
+      onErrorRef.current?.(player.error());
+    });
     player.ready(() => {
       if (player.isDisposed()) return;
 
@@ -233,8 +268,67 @@ export function VideoPlayer({
     const player = playerRef.current;
     if (!player) return;
 
+    let cancelled = false;
+    const isStale = () => cancelled || player.isDisposed();
+    const stream = drm ? null : parseMediaStreamUrl(src);
+    nextSourceRef.current = null;
+
+    if (src && stream) {
+      const load = (source: 'remote' | 'local', resumeAt: number, resume: boolean) => {
+        setPlayerError(player, null);
+        player.src({ src: streamUrlFrom(src, source), type });
+        player.one('loadedmetadata', () => {
+          if (isStale()) return;
+          if (resumeAt > 0) player.currentTime(resumeAt);
+          if (resume) void player.play()?.catch(() => {});
+        });
+      };
+      const refresh = async (resumeAt: number, resume: boolean) => {
+        let status: MediaRefreshStatus = 'failed';
+        let playable = false;
+        setPlayerError(player, null);
+        player.addClass('vjs-waiting');
+        try {
+          ({ status, playable } = await refreshMedia(stream.site, stream.mediaId));
+        } catch (err) {
+          console.warn('[VideoPlayer] Refreshing the media failed', err);
+        }
+        if (isStale()) return;
+        player.removeClass('vjs-waiting');
+        const fail = () => {
+          nextSourceRef.current = null;
+          setPlayerError(player, {
+            code: MEDIA_ERR_SRC_NOT_SUPPORTED,
+            message: REFRESH_FAILURES[status],
+          });
+        };
+        if (!playable) {
+          fail();
+          return;
+        }
+        nextSourceRef.current = () => {
+          fail();
+          return true;
+        };
+        load('remote', resumeAt, resume);
+      };
+
+      let step = 0;
+      let resumeAt = 0;
+      nextSourceRef.current = () => {
+        // A source that never started has no position; keep the last one.
+        resumeAt = player.currentTime() || resumeAt;
+        const resume = autoplay || !player.paused();
+        step += 1;
+        if (step === 1) load('local', resumeAt, resume);
+        else if (step === 2) void refresh(resumeAt, resume);
+        // Later errors come from the source the refresh is replacing.
+        return true;
+      };
+    }
+
     player.ready(() => {
-      if (player.isDisposed()) return;
+      if (isStale()) return;
 
       if (drm) {
         player.src({
@@ -254,7 +348,7 @@ export function VideoPlayer({
         // Video.js selects a playback tech before it fetches that URL, so it
         // needs an explicit MIME type instead of relying on the response
         // Content-Type. Callers can override the MP4 default when known.
-        player.src({ src, type });
+        player.src({ src: stream ? streamUrlFrom(src, 'remote') : src, type });
       }
 
       if (poster !== undefined) {
@@ -270,6 +364,11 @@ export function VideoPlayer({
         }
       }
     });
+
+    return () => {
+      cancelled = true;
+      nextSourceRef.current = null;
+    };
   }, [src, type, drm, poster, autoplay]);
 
   useEffect(() => {

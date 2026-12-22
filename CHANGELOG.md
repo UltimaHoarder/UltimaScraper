@@ -32,6 +32,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.
+- **Playback:** fetching a message again no longer fails with an error when the
+  site no longer lists that message.
 - **Playback:** streaming from the site supports seeking, and long or large
   videos no longer stop after two minutes or fail above 500 MB.
 

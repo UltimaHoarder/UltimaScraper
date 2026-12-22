@@ -239,10 +239,14 @@ def refresh(monkeypatch):
         "_get_site_media_resolution_context",
         lambda *_: SimpleNamespace(media=SimpleNamespace(user_id=CREATOR)),
     )
+    # What a working link starts next is covered in test_media_integrity.
+    monkeypatch.setattr(media_module, "_check_media_file", AsyncMock())
     manager = SimpleNamespace(submit_worker_api_command=submit)
 
     async def call(site="OnlyFans"):
-        response = await media_module.refresh_media(site, MEDIA, backend_manager=manager)
+        response = await media_module.refresh_media(
+            site, MEDIA, config=None, backend=None, backend_manager=manager
+        )
         return response.status, response.playable
 
     yield SimpleNamespace(call=call, submit=submit, sources=sources)

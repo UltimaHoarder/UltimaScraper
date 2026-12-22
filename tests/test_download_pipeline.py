@@ -56,6 +56,12 @@ from ultima_scraper_backend.job_system.path_formatter import (
 from ultima_scraper_backend.job_system.payloads import DownloadTaskPayload
 
 
+@pytest.fixture(autouse=True)
+def made_up_videos(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests download plain bytes named .mp4, which are no sound videos."""
+    monkeypatch.setattr(download_manager_module, "is_checkable", lambda _path: False)
+
+
 def _build_config() -> UltimaScraperCollectionConfig:
     config = UltimaScraperCollectionConfig()
     config.settings.download_setup = DownloadPathSetup(

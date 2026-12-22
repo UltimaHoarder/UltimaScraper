@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { installApiMocks, seedConfiguredApp } from './helpers';
 
 test('content-tab video opens and loads in the lightbox', async ({ page }) => {
@@ -67,9 +67,73 @@ test('content-tab video opens and loads in the lightbox', async ({ page }) => {
   await expect(page.locator('.cc-lightbox-media .video-js')).not.toHaveClass(/vjs-error/);
 });
 
+const FIXTURE = path.join(
+  process.cwd(),
+  'node_modules/@videojs/vhs-utils/test/fixtures/formats/mp4/avc1.4d401e,aac.mp4',
+);
+const readyState = (page: Page) =>
+  page.locator('.vjs-tech').evaluate((video: HTMLVideoElement) => video.readyState);
+
+test('a file known to be damaged plays only when the site has nothing', async ({ page }) => {
+  await seedConfiguredApp(page, { theme: 'ultima-atlas' });
+  await installApiMocks(page);
+  const requests: string[] = [];
+  await page.route('**/api/v1/media/stream/onlyfans/1?**', async (route) => {
+    const local = new URL(route.request().url()).searchParams.has('local_only');
+    const source = local ? 'local' : 'remote';
+    if (requests.at(-1) !== source) requests.push(source);
+    await route.fulfill(local
+      ? { status: 200, contentType: 'video/mp4', body: fs.readFileSync(FIXTURE) }
+      : { status: 404, json: { detail: 'No playable link' } });
+  });
+  await page.route('**/api/v1/media/check/onlyfans/1', (route) =>
+    route.fulfill({ json: { status: 'damaged', damaged_at_seconds: 257.1, repairing: false } }));
+  await page.route('**/api/v1/media/refresh/onlyfans/1', async (route) => {
+    requests.push('refresh');
+    await route.fulfill({ json: { status: 'locked', playable: false } });
+  });
+
+  await page.goto('/media/video/onlyfans/1');
+  const notice = page.locator('.video-player-notice');
+  await expect(notice).toHaveText('Your saved copy is damaged from 4:17.');
+  expect(requests).toEqual(['remote', 'refresh', 'local']);
+  await expect.poll(() => readyState(page)).toBeGreaterThan(0);
+  await expect(page.locator('.video-js')).not.toHaveClass(/vjs-error/);
+  await expect(page.locator('.video-js .video-player-notice')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('notice.png') });
+});
+
+test('a damaged saved file is checked while the stream keeps playing', async ({ page }) => {
+  await seedConfiguredApp(page, { theme: 'ultima-atlas' });
+  await installApiMocks(page);
+  const sources = new Set<string>();
+  let checks = 0;
+  await page.route('**/api/v1/media/stream/onlyfans/1?**', async (route) => {
+    sources.add(new URL(route.request().url()).search);
+    await route.fulfill({ status: 200, contentType: 'video/mp4', body: fs.readFileSync(FIXTURE) });
+  });
+  await page.route('**/api/v1/media/check/onlyfans/1', async (route) => {
+    checks += 1;
+    await route.fulfill({ json: { status: 'damaged', damaged_at_seconds: 257.1, repairing: true } });
+  });
+
+  await page.goto('/media/video/onlyfans/1');
+  await expect.poll(() => readyState(page)).toBeGreaterThan(0);
+  await page.locator('.vjs-tech').evaluate((video: HTMLVideoElement) => {
+    video.muted = true;
+    return video.play();
+  });
+  await expect.poll(() => checks).toBe(1);
+  expect([...sources]).toEqual(['?remote_only=true']);
+  await expect(page.locator('.video-player-notice')).toHaveCount(0);
+  await expect(page.locator('.video-js')).not.toHaveClass(/vjs-error/);
+});
+
 test('a damaged saved file is replaced by a refreshed stream', async ({ page }) => {
   await seedConfiguredApp(page, { theme: 'ultima-atlas' });
   await installApiMocks(page);
+  await page.route('**/api/v1/media/check/onlyfans/1', (route) =>
+    route.fulfill({ json: { status: 'ok', damaged_at_seconds: null, repairing: false } }));
   const requests: string[] = [];
   let refreshed = false;
   await page.route('**/api/v1/media/stream/onlyfans/1?**', async (route) => {

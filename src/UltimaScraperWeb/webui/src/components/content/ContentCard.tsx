@@ -1,6 +1,8 @@
 import { memo, useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import { Link } from 'react-router-dom';
+import { ContentMediaModal } from './ContentMediaModal';
 import { backendResourceUrl } from '../../api/http';
 import { getMediaFileUrl } from '../../api/media';
 import type { ContentLibraryItem, ContentMediaInfo } from '../../api/types/content';
@@ -320,6 +322,7 @@ export const ContentCard = memo(function ContentCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [failedMedia, setFailedMedia] = useState<Set<number>>(new Set());
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [showAllMedia, setShowAllMedia] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [textExpanded, setTextExpanded] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -414,6 +417,8 @@ export const ContentCard = memo(function ContentCard({
     document.addEventListener('keydown', handleKey, true);
     return () => document.removeEventListener('keydown', handleKey, true);
   }, [lightboxIndex, lightboxMediaItems, closeLightbox, goNext, goPrev]);
+
+  const closeAllMedia = useCallback(() => setShowAllMedia(false), []);
 
   const openLightbox = (mediaItem: ContentMediaInfo) => {
     const idx = lightboxMediaItems.findIndex((m) => m.id === mediaItem.id);
@@ -584,6 +589,120 @@ export const ContentCard = memo(function ContentCard({
     onHideUser?.(item.user_id, item.username);
   };
 
+  /** A tile that opens the player; hiddenCount puts "+N" over it. */
+  const renderMediaTile = (m: ContentMediaInfo, hiddenCount = 0) => {
+    const streamUrl = getStreamUrl(m);
+    const thumbUrl = getThumbnailUrl(m);
+    const fallbackThumbUrl = getFallbackThumbnailUrl(m);
+
+    if (failedMedia.has(m.id)) {
+      return (
+        <div key={m.id} className="content-card-media-item media-fallback" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
+          <span className="media-fallback-icon">
+            {isLikelyVideo(m) ? '🎬' : normalizeMediaCategory(m.category) === 'audio' ? '🎵' : '🖼️'}
+          </span>
+          <span className="media-fallback-label">
+            {isLikelyVideo(m) ? 'Video' : m.category}
+          </span>
+        </div>
+      );
+    }
+
+    if (isLikelyVideo(m)) {
+      // Never use the full stream as a card preview. If a thumbnail
+      // was not generated, loading <video preload="metadata"> here
+      // makes every visible card resolve the stream (including DRM /
+      // remote fallback work) during page refresh.
+      const hasThumbnail = !!thumbUrl;
+      return (
+        <div key={m.id} className="content-card-media-item" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
+          {hasThumbnail ? (
+            <ContentThumbnail
+              src={thumbUrl}
+              fallbackSrc={fallbackThumbUrl}
+              alt=""
+              onFinalError={() => handleMediaError(m.id)}
+            />
+          ) : (
+            <div className="media-fallback" aria-label="Video preview unavailable">
+              <span className="media-fallback-icon">🎬</span>
+              <span className="media-fallback-label">Video</span>
+            </div>
+          )}
+          <div className="content-card-media-play-overlay">
+            <span className="content-card-play-icon">▶</span>
+          </div>
+          {hiddenCount > 0 && (
+            <div className="content-card-media-overlay">
+              +{hiddenCount}
+            </div>
+          )}
+          {m.duration && (
+            <div className="content-card-media-duration">
+              🎬 {formatDuration(m.duration)}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (normalizeMediaCategory(m.category) === 'audio') {
+      return (
+        <div key={m.id} className="content-card-media-item media-audio" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
+          <span className="media-audio-icon">🎵</span>
+          {/* Duration is already in the payload; loading metadata
+              here would open stream requests while paging. */}
+          <audio
+            src={streamUrl}
+            preload="none"
+            controls
+            onClick={(e) => e.stopPropagation()}
+            onError={() => handleMediaError(m.id)}
+          />
+          {m.duration && (
+            <div className="content-card-media-duration">
+              🎵 {formatDuration(m.duration)}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Default: images. A thumbnail must never fall back to the full
+    // stream URL: that would make a missing thumbnail trigger the
+    // expensive stream endpoint during initial page rendering.
+    if (!thumbUrl) {
+      return (
+        <div key={m.id} className="content-card-media-item media-fallback" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
+          <span className="media-fallback-icon">🖼️</span>
+          <span className="media-fallback-label">Image preview unavailable</span>
+          {hiddenCount > 0 && (
+            <div className="content-card-media-overlay">
+              +{hiddenCount}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Default: images
+    return (
+      <div key={m.id} className="content-card-media-item" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
+        <ContentThumbnail
+          src={thumbUrl}
+          fallbackSrc={fallbackThumbUrl}
+          alt=""
+          onFinalError={() => handleMediaError(m.id)}
+        />
+        {hiddenCount > 0 && (
+          <div className="content-card-media-overlay">
+            +{hiddenCount}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="content-card">
       {/* Header */}
@@ -691,121 +810,29 @@ export const ContentCard = memo(function ContentCard({
           <div
             className={`content-card-media-grid media-count-${Math.min(visibleMedia.length, 4)}`}
           >
-            {visibleMedia.map((m, idx) => {
-              const streamUrl = getStreamUrl(m);
-              const thumbUrl = getThumbnailUrl(m);
-              const fallbackThumbUrl = getFallbackThumbnailUrl(m);
-              const isLast = idx === visibleMedia.length - 1 && extraCount > 0;
-
-              if (failedMedia.has(m.id)) {
-                return (
-                  <div key={m.id} className="content-card-media-item media-fallback" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
-                    <span className="media-fallback-icon">
-                      {isLikelyVideo(m) ? '🎬' : normalizeMediaCategory(m.category) === 'audio' ? '🎵' : '🖼️'}
-                    </span>
-                    <span className="media-fallback-label">
-                      {isLikelyVideo(m) ? 'Video' : m.category}
-                    </span>
-                  </div>
-                );
-              }
-
-              if (isLikelyVideo(m)) {
-                // Never use the full stream as a card preview. If a thumbnail
-                // was not generated, loading <video preload="metadata"> here
-                // makes every visible card resolve the stream (including DRM /
-                // remote fallback work) during page refresh.
-                const hasThumbnail = !!thumbUrl;
-                return (
-                  <div key={m.id} className="content-card-media-item" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
-                    {hasThumbnail ? (
-                      <ContentThumbnail
-                        src={thumbUrl}
-                        fallbackSrc={fallbackThumbUrl}
-                        alt=""
-                        onFinalError={() => handleMediaError(m.id)}
-                      />
-                    ) : (
-                      <div className="media-fallback" aria-label="Video preview unavailable">
-                        <span className="media-fallback-icon">🎬</span>
-                        <span className="media-fallback-label">Video</span>
-                      </div>
-                    )}
-                    <div className="content-card-media-play-overlay">
-                      <span className="content-card-play-icon">▶</span>
-                    </div>
-                    {isLast && (
-                      <div className="content-card-media-overlay">
-                        +{extraCount}
-                      </div>
-                    )}
-                    {m.duration && (
-                      <div className="content-card-media-duration">
-                        🎬 {formatDuration(m.duration)}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              if (normalizeMediaCategory(m.category) === 'audio') {
-                return (
-                  <div key={m.id} className="content-card-media-item media-audio" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
-                    <span className="media-audio-icon">🎵</span>
-                    {/* Duration is already in the payload; loading metadata
-                        here would open stream requests while paging. */}
-                    <audio
-                      src={streamUrl}
-                      preload="none"
-                      controls
-                      onClick={(e) => e.stopPropagation()}
-                      onError={() => handleMediaError(m.id)}
-                    />
-                    {m.duration && (
-                      <div className="content-card-media-duration">
-                        🎵 {formatDuration(m.duration)}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              // Default: images. A thumbnail must never fall back to the full
-              // stream URL: that would make a missing thumbnail trigger the
-              // expensive stream endpoint during initial page rendering.
-              if (!thumbUrl) {
-                return (
-                  <div key={m.id} className="content-card-media-item media-fallback" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
-                    <span className="media-fallback-icon">🖼️</span>
-                    <span className="media-fallback-label">Image preview unavailable</span>
-                    {isLast && (
-                      <div className="content-card-media-overlay">
-                        +{extraCount}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              // Default: images
-              return (
-                <div key={m.id} className="content-card-media-item" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
-                  <ContentThumbnail
-                    src={thumbUrl}
-                    fallbackSrc={fallbackThumbUrl}
-                    alt=""
-                    onFinalError={() => handleMediaError(m.id)}
-                  />
-                  {isLast && (
-                    <div className="content-card-media-overlay">
-                      +{extraCount}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {visibleMedia.map((m, idx) =>
+              renderMediaTile(m, idx === visibleMedia.length - 1 ? extraCount : 0))}
           </div>
+          {mediaItems.length > 1 && (
+            <button
+              type="button"
+              className="content-card-view-all"
+              onClick={() => setShowAllMedia(true)}
+            >
+              View all media ({mediaItems.length})
+            </button>
+          )}
         </div>
+      )}
+
+      {showAllMedia && (
+        <ContentMediaModal
+          title={`All media (${mediaItems.length})`}
+          covered={lightboxIndex !== null}
+          onClose={closeAllMedia}
+        >
+          {mediaItems.map((m) => renderMediaTile(m))}
+        </ContentMediaModal>
       )}
 
       {/* Footer */}
@@ -838,14 +865,14 @@ export const ContentCard = memo(function ContentCard({
         </div>
       </div>
 
-      {/* Lightbox */}
+      {/* Lightbox. On the body: a card with CSS containment would trap it. */}
       {lightboxIndex !== null && lightboxMediaItems[lightboxIndex] && (() => {
         const current = lightboxMediaItems[lightboxIndex];
         const isVideo = isLikelyVideo(current);
         const isAudio = normalizeMediaCategory(current.category) === 'audio';
         const playUrl = getPlayUrl(current);
 
-        return (
+        return createPortal(
           <div className="cc-lightbox-overlay" onClick={closeLightbox}>
             <div className="cc-lightbox-content" onClick={(e) => e.stopPropagation()}>
               <button className="cc-lightbox-close" onClick={closeLightbox}>×</button>
@@ -904,7 +931,8 @@ export const ContentCard = memo(function ContentCard({
                 </>
               )}
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })()}
     </div>

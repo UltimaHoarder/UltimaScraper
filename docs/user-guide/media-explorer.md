@@ -42,6 +42,8 @@ Clicking any content card reveals comprehensive metadata and opens the high-reso
   - **Re-download / Verify**: Re-verifies file checksum against the database record.
   - **Copy Link**: Shares an internal media preview URL.
 
+A card shows up to four media items. When a post or message has more than one, **View all media** opens all of them in a window; click one to view or play it.
+
 ### Where a video plays from
 
 1. **The site**: the video streams through the backend while its stored link is valid.

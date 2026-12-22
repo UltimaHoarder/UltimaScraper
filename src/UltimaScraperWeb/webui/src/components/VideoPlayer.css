@@ -46,6 +46,11 @@
   pointer-events: auto;
 }
 
+/* The spinner takes the play button's place while a source loads */
+.video-js.vjs-waiting .vjs-big-play-button {
+  display: none;
+}
+
 /* ── Lightbox / modal usage - fill parent ──────────────── */
 .vjs-lightbox {
   width: 100%;

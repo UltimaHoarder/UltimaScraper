@@ -7,7 +7,6 @@ import { ContentLibraryToolbar } from '../../../../features/content-library/comp
 import { useContentLibraryController } from '../../../../features/content-library/hooks/useContentLibraryController';
 import { buildAutoLoadoutName } from '../../../../features/content-library/lib/contentLibraryUtils';
 import {
-  OperationsNotice,
 } from '../../patterns/OperationsChrome';
 import { WorkspacePageHeader } from '../../../../shared/ui/WorkspacePageHeader';
 import './ContentLibraryPage.css';
@@ -95,20 +94,6 @@ export function ContentLibraryPage() {
         ]}
         icon="▣"
       />
-
-      {selectedLoadoutName || activeAdvancedFilterCount > 0 || excludedUserIds.length > 0 ? (
-        <OperationsNotice tone="info" title="Curated content view">
-          {selectedLoadoutName
-            ? `Loadout: ${selectedLoadoutName}. `
-            : ''}
-          {activeAdvancedFilterCount > 0
-            ? `${activeAdvancedFilterCount} advanced filter${activeAdvancedFilterCount === 1 ? '' : 's'} active. `
-            : ''}
-          {excludedUserIds.length > 0
-            ? `${excludedUserIds.length} user${excludedUserIds.length === 1 ? '' : 's'} hidden from results.`
-            : 'Use loadouts and advanced filters to pin down high-value slices quickly.'}
-        </OperationsNotice>
-      ) : null}
 
       <ContentLibraryToolbar
         activeAdvancedFilterCount={activeAdvancedFilterCount}

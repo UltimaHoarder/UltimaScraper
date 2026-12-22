@@ -1,5 +1,9 @@
 import { backendUrl, createHttpClient, getApiBaseUrl } from './http';
-import type { MediaFileCheckResponse, MediaRefreshResponse } from './types/media';
+import type {
+  MediaFileCheckResponse,
+  MediaRefreshResponse,
+  MediaSourceResponse,
+} from './types/media';
 
 const http = createHttpClient();
 
@@ -23,6 +27,17 @@ export function parseMediaStreamUrl(
 /** The stream URL limited to the site's copy or to the file on disk. */
 export function streamUrlFrom(streamUrl: string, source: 'remote' | 'local'): string {
   return `${streamUrl}?${source}_only=true`;
+}
+
+/** What is on record about a media item, to pick the first source by. */
+export async function getMediaSource(
+  site: string,
+  mediaId: number,
+): Promise<MediaSourceResponse> {
+  const response = await http.get<MediaSourceResponse>(
+    `/api/v1/media/source/${encodeURIComponent(site)}/${mediaId}`,
+  );
+  return response.data;
 }
 
 /** Checks the downloaded file for damage; the backend replaces it if it can. */

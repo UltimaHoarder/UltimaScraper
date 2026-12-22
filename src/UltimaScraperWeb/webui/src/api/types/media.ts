@@ -22,3 +22,11 @@ export interface MediaFileCheckResponse {
   /** The site's copy is protected: it plays through the DRM routes. */
   drm?: boolean;
 }
+
+/** What is on record about a media item; nothing is looked up on disk. */
+export interface MediaSourceResponse {
+  /** The site's copy is protected: it plays through the DRM routes. */
+  drm: boolean;
+  /** A downloaded file is on record. */
+  saved: boolean;
+}

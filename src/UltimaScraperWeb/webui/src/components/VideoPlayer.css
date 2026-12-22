@@ -116,3 +116,32 @@
   background: rgb(0 0 0 / 80%);
   pointer-events: none;
 }
+
+/* ── Quality menu ──────────────────────────────────────── */
+.video-js .vjs-quality-button .vjs-icon-placeholder::before {
+  font-family: VideoJS;
+  content: "\f114";
+}
+
+.video-js .vjs-quality-button .vjs-menu {
+  left: auto;
+  right: 0;
+  width: 16em;
+}
+
+/* All of it, also where video.js shortens menus for a small player */
+.video-js.video-js .vjs-quality-button.vjs-menu-button-popup .vjs-menu .vjs-menu-content {
+  width: 16em;
+  max-height: 18em;
+}
+
+.video-js .vjs-quality-button .vjs-menu-item {
+  text-transform: none;
+}
+
+/* Fingers need a taller row than a mouse does */
+@media (pointer: coarse) {
+  .video-js .vjs-quality-button .vjs-menu-item {
+    padding: 0.8em 0;
+  }
+}

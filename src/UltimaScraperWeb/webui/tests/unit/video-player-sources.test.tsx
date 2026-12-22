@@ -14,17 +14,29 @@ function sourceUrl(player: Player): string {
   return (player.currentSource() as unknown as { src: string }).src;
 }
 
-async function renderPlayer(src = STREAM) {
+async function renderPlayer(src = STREAM, isProtected = false) {
   let player: Player | null = null;
+  let sources: MockInstance | null = null;
   const onError = vi.fn();
   renderWithProviders(
-    <VideoPlayer src={src} onReady={(ready) => { player = ready; }} onError={onError} />,
+    <VideoPlayer
+      src={src}
+      onReady={(ready) => {
+        player = ready;
+        sources = vi.spyOn(ready, 'src');
+        // jsdom can't open a manifest.
+        if (isProtected) sources.mockImplementation(() => undefined);
+      }}
+      onError={onError}
+    />,
   );
-  await waitFor(() => expect(player).not.toBeNull());
+  await waitFor(() => expect(sources).toHaveBeenCalledOnce(), { timeout: 3000 });
   const ready = player as unknown as Player;
-  const sources = vi.spyOn(ready, 'src');
   const breakPlayback = () => act(() => { ready.error(3); });
-  return { player: ready, onError, sources, breakPlayback };
+  const first = sources as unknown as MockInstance;
+  const firstSource = first.mock.calls[0][0] as unknown;
+  first.mockClear();
+  return { player: ready, onError, sources: first, firstSource, breakPlayback };
 }
 
 const expectSource = (sources: MockInstance, src: string) =>
@@ -33,6 +45,7 @@ const expectSource = (sources: MockInstance, src: string) =>
 describe('VideoPlayer sources', () => {
   let refreshMedia: MockInstance<typeof mediaApi.refreshMedia>;
   let checkMediaFile: MockInstance<typeof mediaApi.checkMediaFile>;
+  let getMediaSource: MockInstance<typeof mediaApi.getMediaSource>;
 
   beforeEach(() => {
     refreshMedia = vi
@@ -41,6 +54,9 @@ describe('VideoPlayer sources', () => {
     checkMediaFile = vi
       .spyOn(mediaApi, 'checkMediaFile')
       .mockResolvedValue({ status: 'ok', damaged_at_seconds: null, repairing: false });
+    getMediaSource = vi
+      .spyOn(mediaApi, 'getMediaSource')
+      .mockResolvedValue({ drm: false, saved: true });
     // jsdom plays nothing, and video.js reports that as an error of its own.
     vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe');
   });
@@ -141,6 +157,15 @@ describe('VideoPlayer sources', () => {
     expect(player.error()?.message).toMatch(/^You have no saved copy of this video, and none/);
   });
 
+  it.each([
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['hangs', () => new Promise<never>(() => {})],
+  ])('streams as usual when asking what is on record %s', async (_how, answer) => {
+    getMediaSource.mockImplementation(answer);
+    const { firstSource } = await renderPlayer();
+    expect(firstSource).toEqual({ src: REMOTE, type: 'video/mp4' });
+  });
+
   it('does not wait for a slow check before playing the file', async () => {
     checkMediaFile.mockReturnValue(new Promise(() => {}));
     const { sources, breakPlayback } = await renderPlayer();
@@ -158,6 +183,7 @@ describe('VideoPlayer sources', () => {
       checkMediaFile.mockResolvedValue({
         status: 'missing', damaged_at_seconds: null, repairing: false, drm: true,
       });
+      getMediaSource.mockResolvedValue({ drm: true, saved: false });
       vi.spyOn(mediaApi, 'getDrmManifestUrl').mockReturnValue(MANIFEST);
       vi.spyOn(mediaApi, 'getDrmLicenseUrl').mockReturnValue('/license');
     });
@@ -165,22 +191,33 @@ describe('VideoPlayer sources', () => {
     it('plays it through the protected routes, and refreshes when that fails', async () => {
       vi.spyOn(mediaApi, 'browserSupportsWidevine').mockReturnValue(true);
       refreshMedia.mockResolvedValue({ status: 'refreshed', playable: true });
-      const { onError, sources, breakPlayback } = await renderPlayer();
-      sources.mockImplementation(() => undefined);
-      breakPlayback();
+      const { onError, sources, firstSource, breakPlayback } = await renderPlayer(STREAM, true);
       const protectedSource = expect.objectContaining({
         src: MANIFEST,
         type: 'application/dash+xml',
         keySystems: { 'com.widevine.alpha': expect.objectContaining({ url: '/license' }) },
       });
-      await waitFor(() => expect(sources).toHaveBeenLastCalledWith(protectedSource));
+      // Neither the stream nor the disk is tried: neither can have it.
+      expect(firstSource).toEqual(protectedSource);
       expect(refreshMedia).not.toHaveBeenCalled();
 
       breakPlayback();
-      await waitFor(() => expect(sources).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(sources).toHaveBeenCalledOnce());
       expect(refreshMedia).toHaveBeenCalledOnce();
       expect(sources).toHaveBeenLastCalledWith(protectedSource);
       expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('still plays the saved file first when there is one', async () => {
+      vi.spyOn(mediaApi, 'browserSupportsWidevine').mockReturnValue(true);
+      getMediaSource.mockResolvedValue({ drm: true, saved: true });
+      checkMediaFile.mockResolvedValue({
+        status: 'ok', damaged_at_seconds: null, repairing: false, drm: true,
+      });
+      const { firstSource, sources, breakPlayback } = await renderPlayer(STREAM, true);
+      expect(firstSource).toEqual({ src: REMOTE, type: 'video/mp4' });
+      breakPlayback();
+      await expectSource(sources, LOCAL);
     });
 
     it('says so when the browser cannot play it', async () => {

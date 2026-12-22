@@ -11,6 +11,7 @@ import {
   checkMediaFile,
   getDrmLicenseUrl,
   getDrmManifestUrl,
+  getMediaSource,
   parseMediaStreamUrl,
   refreshMedia,
   streamUrlFrom,
@@ -22,6 +23,7 @@ import {
   setPersistedMuted,
   setPersistedVolume,
 } from './videoPlayerStorage';
+import { addQualityButton, closeQualityMenu } from './videoQuality';
 
 export interface VideoPlayerProps {
   /**
@@ -29,7 +31,8 @@ export interface VideoPlayerProps {
    * from the file on disk, then from the site again once the backend has
    * refreshed the media's post or message. A file known to be damaged is only
    * played when all of that fails. The site's copy of a protected video can't
-   * be streamed as a file, so that one plays from disk first.
+   * be streamed as a file: it plays from disk first when it was downloaded,
+   * and straight from the protected stream when it wasn't.
    */
   src?: string;
   /** MIME type, when it is known by the caller. */
@@ -63,32 +66,6 @@ export interface VideoPlayerProps {
   onNext?: () => void;
 }
 
-interface Rendition {
-  attributes?: { BANDWIDTH?: number; RESOLUTION?: { height?: number } };
-  disabled?: boolean;
-  excludeUntil?: number;
-}
-
-/**
- * The best quality that works, for videos the site sends in several (only
- * protected ones). video.js would follow the connection and player size.
- */
-function selectBestRendition(
-  this: { playlists: { main: { playlists: Rendition[] } } },
-): Rendition | undefined {
-  const all = this.playlists.main.playlists;
-  // One that failed to load is set aside for a while.
-  const usable = all.filter((item) => !item.disabled && !((item.excludeUntil ?? 0) > Date.now()));
-  const height = (item: Rendition) => item.attributes?.RESOLUTION?.height ?? 0;
-  const bandwidth = (item: Rendition) => item.attributes?.BANDWIDTH ?? 0;
-  return [...(usable.length > 0 ? usable : all)]
-    .sort((a, b) => height(b) - height(a) || bandwidth(b) - bandwidth(a))[0];
-}
-
-// Replaced here because video.js ignores the per-source option for it.
-(videojs as unknown as { Vhs: { STANDARD_PLAYLIST_SELECTOR: typeof selectBestRendition } })
-  .Vhs.STANDARD_PLAYLIST_SELECTOR = selectBestRendition;
-
 // Register the EME plugin once on module load. videojs.registerPlugin tolerates
 // repeat registration with the same function reference.
 let emeRegistered = false;
@@ -109,6 +86,9 @@ const NOTICE_MS = 10_000;
 
 // Enough for a saved check to arrive; a new one takes as long as the file is big.
 const SAVED_CHECK_MS = 1_000;
+
+// What is on record is a quick question; without an answer the usual order works too.
+const SOURCE_MS = 1_000;
 
 /** The end of a sentence that starts with describeFile(). */
 const REFRESH_FAILURES: Record<MediaRefreshStatus, string> = {
@@ -210,6 +190,7 @@ export function VideoPlayer({
       userActions: { hotkeys: true },
     });
     playerRef.current = player;
+    addQualityButton(player);
 
     if (savedVolume !== null) {
       try {
@@ -321,15 +302,20 @@ export function VideoPlayer({
     const stream = parseMediaStreamUrl(src);
     let stopWatching = () => {};
     nextSourceRef.current = null;
+    let startStream: (() => Promise<void>) | null = null;
 
     if (src && stream) {
       // Streaming hides a damaged file until the site no longer has the video,
       // so it is checked while the site still might.
       let file: MediaFileCheckResponse | null = null;
+      let isProtected = false;
       let check: Promise<void> | null = null;
       const checkFile = () => {
         check ??= checkMediaFile(stream.site, stream.mediaId).then(
-          (result) => { file = result; },
+          (result) => {
+            file = result;
+            isProtected = Boolean(result.drm);
+          },
           (err) => console.warn('[VideoPlayer] Checking the saved file failed', err),
         );
         return check;
@@ -369,7 +355,7 @@ export function VideoPlayer({
       });
       const load = (source: 'remote' | 'local', resumeAt: number) => {
         setPlayerError(player, null);
-        player.src(source === 'remote' && file?.drm
+        player.src(source === 'remote' && isProtected
           ? protectedSource()
           : { src: streamUrlFrom(src, source), type });
         player.one('loadedmetadata', () => {
@@ -444,7 +430,7 @@ export function VideoPlayer({
             play('local');
             return;
           }
-          if (file?.drm && !browserSupportsWidevine()) {
+          if (isProtected && !browserSupportsWidevine()) {
             nextSourceRef.current = null;
             setPlayerError(player, {
               code: MEDIA_ERR_SRC_NOT_SUPPORTED,
@@ -453,7 +439,7 @@ export function VideoPlayer({
             });
             return;
           }
-          if (file?.drm && !triedProtected) {
+          if (isProtected && !triedProtected) {
             triedProtected = true;
             play('remote');
             return;
@@ -462,21 +448,39 @@ export function VideoPlayer({
         });
         return true;
       };
+
+      startStream = async () => {
+        const known = await Promise.race([
+          getMediaSource(stream.site, stream.mediaId).catch(() => null),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), SOURCE_MS)),
+        ]);
+        if (isStale()) return;
+        if (known?.drm && !known.saved && browserSupportsWidevine()) {
+          isProtected = true;
+          triedProtected = true;
+        }
+        load('remote', 0);
+      };
     }
 
     player.ready(() => {
       if (isStale()) return;
+
+      if (poster !== undefined) {
+        player.poster(poster);
+      }
+
+      if (startStream) {
+        void startStream();
+        return;
+      }
 
       if (src) {
         // Content stream URLs end in an ID rather than a file extension.
         // Video.js selects a playback tech before it fetches that URL, so it
         // needs an explicit MIME type instead of relying on the response
         // Content-Type. Callers can override the MP4 default when known.
-        player.src({ src: stream ? streamUrlFrom(src, 'remote') : src, type });
-      }
-
-      if (poster !== undefined) {
-        player.poster(poster);
+        player.src({ src, type });
       }
 
       if (autoplay) {
@@ -540,6 +544,19 @@ export function VideoPlayer({
       if (!isPlayerTarget) {
         return;
       }
+
+      const menuButton = eventTarget instanceof Element
+        ? eventTarget.closest('.vjs-menu-button')
+        : null;
+      if (event.key === 'Escape') {
+        if (closeQualityMenu(player)) {
+          // Only the menu closes, not also the window the player is in.
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
+      if (menuButton && ['ArrowUp', 'ArrowDown', 'Enter', ' '].includes(event.key)) return;
 
       // Number keys 0-9 for percentage scrubbing (0% to 90% of duration)
       if (!event.ctrlKey && !event.altKey && !event.metaKey && /^[0-9]$/.test(event.key)) {

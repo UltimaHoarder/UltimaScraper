@@ -14,6 +14,9 @@ from ultima_scraper_backend.api.routes import media as media_module
 from ultima_scraper_backend.job_system.handlers import api_command
 
 
+_CONFIG: Any = SimpleNamespace(settings=SimpleNamespace(thumbnails_directory=None))
+
+
 class _FakeExecResult:
     def __init__(self, value: object | None) -> None:
         self._value = value
@@ -117,6 +120,8 @@ def _patch_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     # The accounts that see the media; without any, the stored one is used.
     monkeypatch.setattr(media_module, "_content_sources", lambda *_args: [])
     media_module._drm_accounts.clear()
+    # What a granted licence starts is covered in test_protected_playback.
+    monkeypatch.setattr(media_module, "_make_protected_thumbnail", AsyncMock())
 
     async def run_inline(function: object, *args: object, **kwargs: object) -> object:
         return function(*args, **kwargs)  # type: ignore[operator]
@@ -275,7 +280,7 @@ async def test_drm_license_forwards_challenge(monkeypatch: pytest.MonkeyPatch) -
         "OnlyFans",
         4385399549,
         request,
-        backend_manager=SimpleNamespace(),
+        config=_CONFIG, backend_manager=SimpleNamespace(),
     )
     assert bytes(response.body) == license_bytes
     assert response.media_type == "application/octet-stream"
@@ -307,7 +312,7 @@ async def test_drm_license_rejects_oversized_challenge(
             "OnlyFans",
             4385399549,
             request,
-            backend_manager=SimpleNamespace(),
+            config=_CONFIG, backend_manager=SimpleNamespace(),
         )
     assert exc_info.value.status_code == 413
 
@@ -369,11 +374,35 @@ async def test_drm_requests_find_the_account_the_link_is_signed_for(
     )
     request = SimpleNamespace(headers={}, body=AsyncMock(return_value=b"challenge"))
     await media_module.proxy_drm_license(
-        "OnlyFans", 4385399549, request, backend_manager=SimpleNamespace()
+        "OnlyFans", 4385399549, request, config=_CONFIG, backend_manager=SimpleNamespace()
     )
     assert [auth_id for auth_id, _url in calls] == [8, 8]
     # The licence is asked for the content that account sees.
     assert "/message/22" in calls[1][1]
+
+
+@pytest.mark.asyncio
+async def test_the_account_on_record_for_the_link_is_tried_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = media_module._ContentSource
+    monkeypatch.setattr(
+        media_module,
+        "_content_sources",
+        lambda *_args: [source("post", 11, 1, 7), source("message", 22, 1, 8)],
+    )
+    link = "https://cdn3.onlyfans.com/dash/files/a.mpd"
+    rows = [
+        SimpleNamespace(auth_id=7, url=f"{link}?older"),
+        SimpleNamespace(auth_id=8, url=link),
+    ]
+    monkeypatch.setattr(
+        media_module,
+        "MultiSiteDatabaseManager",
+        lambda: _FakeDBManager(_make_drm_media(url=link, media_urls=rows)),
+    )
+    context = media_module.load_drm_playback_context("onlyfans", 4385399549)
+    assert [access.auth_id for access in context.accesses][:2] == [8, 7]
 
 
 @pytest.mark.asyncio

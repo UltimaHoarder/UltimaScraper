@@ -489,17 +489,17 @@ export const ContentCard = memo(function ContentCard({
   }, [highlightText, rawText, textExpanded]);
 
   const profilePath = `/users/${item.user_id}?site=${encodeURIComponent(item.site)}&source=content`;
-  const linkIdentifier = String(item.user_id);
   const siteKey = item.site.toLowerCase();
+  // The same addresses as the API library's urls.py builds.
   const contentLink = siteKey === 'onlyfans'
-    ? `https://onlyfans.com/${encodeURIComponent(linkIdentifier)}/${item.id}`
+    ? `https://onlyfans.com/${item.id}/u${item.user_id}`
     : siteKey === 'fansly'
-      ? `https://fansly.com/${encodeURIComponent(linkIdentifier)}/${item.id}`
+      ? `https://fansly.com/post/${item.id}`
       : `${window.location.origin}${profilePath}`;
   const siteProfileLink = siteKey === 'onlyfans'
-    ? `https://onlyfans.com/${encodeURIComponent(linkIdentifier)}`
+    ? `https://onlyfans.com/u${item.user_id}`
     : siteKey === 'fansly'
-      ? `https://fansly.com/${encodeURIComponent(linkIdentifier)}`
+      ? `https://fansly.com/${item.user_id}`
       : `${window.location.origin}${profilePath}`;
 
   const copyToClipboard = useCallback(async (value: string) => {

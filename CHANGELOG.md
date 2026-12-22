@@ -32,6 +32,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Fixed
 
+- **Accounts:** testing an OnlyFans account now asks OnlyFans whether it is
+  still signed in. Before, a signed-out account could still show "valid".
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.

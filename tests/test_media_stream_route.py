@@ -164,6 +164,8 @@ async def test_stream_local_media_prefers_remote_proxy(
         backend_manager,
         None,
         custom_cookies="",
+        playback=True,
+        range_header=None,
     )
 
 
@@ -216,7 +218,7 @@ async def test_resolve_local_media_file_is_none_for_unknown_media(
 
 
 @pytest.mark.asyncio
-async def test_stream_local_media_prefers_existing_disk_file_over_proxy(
+async def test_stream_local_media_serves_the_file_when_the_site_fails(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -250,11 +252,11 @@ async def test_stream_local_media_prefers_existing_disk_file_over_proxy(
     assert isinstance(response, FileResponse)
     assert Path(str(response.path)) == local_file
     assert response.media_type == "video/mp4"
-    proxy_mock.assert_not_awaited()
+    proxy_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_stream_local_media_checks_configured_path_before_remote_proxy(
+async def test_stream_local_media_serves_the_configured_path_when_the_site_fails(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -262,7 +264,7 @@ async def test_stream_local_media_checks_configured_path_before_remote_proxy(
     local_file.parent.mkdir()
     local_file.write_bytes(b"local-bytes")
     proxy_mock = AsyncMock(
-        side_effect=HTTPException(status_code=502, detail="remote should not run")
+        side_effect=HTTPException(status_code=502, detail="bad gateway")
     )
     configured_resolver = AsyncMock(return_value=local_file)
     fake_media = SimpleNamespace(
@@ -296,7 +298,7 @@ async def test_stream_local_media_checks_configured_path_before_remote_proxy(
     assert isinstance(response, FileResponse)
     assert Path(str(response.path)) == local_file
     configured_resolver.assert_awaited_once()
-    proxy_mock.assert_not_awaited()
+    proxy_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -880,6 +882,8 @@ async def test_stream_local_media_uses_valid_media_url_when_direct_url_expired(
         backend_manager,
         901,
         custom_cookies="",
+        playback=True,
+        range_header=None,
     )
 
 
@@ -961,4 +965,6 @@ async def test_stream_local_media_resolves_drm_stream_when_urls_missing(
             "CloudFront-Policy=valid-policy; "
             "CloudFront-Signature=signature;"
         ),
+        playback=True,
+        range_header=None,
     )

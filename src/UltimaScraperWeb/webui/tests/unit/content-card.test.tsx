@@ -192,12 +192,38 @@ describe('ContentCard', () => {
     }
   });
 
+  it('opens the post on the site from View Content', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      renderWithProviders(
+        <ContentCard item={{ ...baseItem, id: 2982113392, user_id: 120246754 }} />,
+      );
+      fireEvent.click(screen.getByTitle('Options'));
+      fireEvent.click(screen.getByRole('button', { name: /View Content/ }));
+      expect(open).toHaveBeenCalledWith(
+        'https://onlyfans.com/2982113392/u120246754', '_blank', 'noopener,noreferrer',
+      );
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it.each([
+    ['a message', { content_type: 'message' as const }],
+    ['a site without a known post address', { site: 'privacy' }],
+  ])('has no View Content for %s', (_name, changes) => {
+    renderWithProviders(<ContentCard item={{ ...baseItem, ...changes }} />);
+    fireEvent.click(screen.getByTitle('Options'));
+    expect(screen.getByRole('button', { name: /View Profile/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /View Content/ })).toBeNull();
+  });
+
   it('has no View all button for a single media item', () => {
     renderWithProviders(<ContentCard item={baseItem} />);
     expect(screen.queryByRole('button', { name: /View all media/ })).toBeNull();
   });
 
-  it('triggers onHideUser when clicking the 3-dotted menu and selecting hide user from results', () => {
+  it('triggers onHideUser when clicking the 3-dotted menu and selecting Hide User', () => {
     let hiddenUserId: number | null = null;
     let hiddenUsername: string | null | undefined = null;
 
@@ -217,7 +243,7 @@ describe('ContentCard', () => {
 
     const hideButton = Array.from(
       container.querySelectorAll('.content-card-dropdown-item')
-    ).find((el) => el.textContent?.includes('Hide user from results'));
+    ).find((el) => el.textContent?.includes('Hide User'));
 
     expect(hideButton).toBeDefined();
     fireEvent.click(hideButton as Element);

@@ -17,6 +17,8 @@ All notable changes to UltimaScraper are listed here. The format follows
   while the site still has the video, and the old file is kept unless the new
   one is sound. Upgrading adds a `file_checks` table to each site's database.
 
+- **Content cards:** "View Content" in the card menu opens the post on OnlyFans
+  or Fansly.
 - **Content cards:** "View all media" opens every image, video and audio file of
   a post or message in one window.
 

@@ -40,7 +40,8 @@ Clicking any content card reveals comprehensive metadata and opens the high-reso
 - **Direct Actions**:
   - **Open Local Directory**: Shows the exact storage directory on disk.
   - **Re-download / Verify**: Re-verifies file checksum against the database record.
-  - **Copy Link**: Shares an internal media preview URL.
+  - **View Content**: Opens the post on OnlyFans or Fansly.
+  - **Copy Link**: Copies the post's address on OnlyFans or Fansly.
 
 A card shows up to four media items. When a post or message has more than one, **View all media** opens all of them in a window; click one to view or play it.
 

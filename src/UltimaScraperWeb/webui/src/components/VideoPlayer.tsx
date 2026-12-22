@@ -92,8 +92,8 @@ const SAVED_CHECK_MS = 1_000;
 /** The end of a sentence that starts with describeFile(). */
 const REFRESH_FAILURES: Record<MediaRefreshStatus, string> = {
   refreshed: 'and it did not play from the site either.',
-  locked: 'and none of your accounts can open it on the site. '
-    + 'Paid posts and messages have to be bought, even with a subscription.',
+  locked: 'and none of your accounts can open the posts and messages it is known from. '
+    + 'If it was reposted for free, scrape the creator and try again.',
   no_account: 'and none of your accounts can fetch it from the site.',
   unsupported: 'and this site can\'t be asked for it again.',
   failed: 'and asking the site for it again failed. Try again in a few minutes.',

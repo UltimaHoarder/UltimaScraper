@@ -12,7 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from sqlalchemy import Column, MetaData, Table, create_engine
+from sqlalchemy import Column, MetaData, Table, create_engine, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session
 from ultima_scraper_backend.api.routes import media as media_module
@@ -21,6 +21,7 @@ from ultima_scraper_backend.job_system.handlers.scrape import content as content
 from ultima_scraper_db_archive import (
     ContentMediaAssoModel,
     MessageModel,
+    PostModel,
     SubscriptionModel,
     UserAuthModel,
     UserModel,
@@ -39,7 +40,8 @@ def site_db(monkeypatch):
     )
     metadata, tables = MetaData(), {}
     for model in (
-        UserModel, UserAuthModel, SubscriptionModel, MessageModel, ContentMediaAssoModel,
+        UserModel, UserAuthModel, SubscriptionModel, MessageModel, PostModel,
+        ContentMediaAssoModel,
     ):
         source = model.__table__
         tables[model] = Table(
@@ -64,6 +66,7 @@ def site_db(monkeypatch):
             {"id": mid, "user_id": CREATOR, "receiver_id": receiver, "paid": paid}
             for mid, (receiver, paid) in messages.items()
         ],
+        PostModel: [{"id": 55, "user_id": CREATOR}],
         ContentMediaAssoModel: [
             *({"id": mid, "media_id": MEDIA, "message_id": mid, "post_id": None} for mid in messages),
             {"id": 9, "media_id": MEDIA, "message_id": None, "post_id": 55},
@@ -78,6 +81,7 @@ def site_db(monkeypatch):
         "MultiSiteDatabaseManager",
         lambda: SimpleNamespace(get_or_create_manager=lambda _site: manager),
     )
+    return engine
 
 
 def test_sources_are_active_accounts_that_bought_it_first(site_db):
@@ -87,6 +91,23 @@ def test_sources_are_active_accounts_that_bought_it_first(site_db):
         SOURCE("post", 55, CREATOR, SUBSCRIBER),
     ]
     assert media_module._content_sources("onlyfans", 999, CREATOR + 1) == []
+
+
+def test_a_free_repost_comes_before_locked_content(site_db):
+    with site_db.begin() as connection:
+        connection.execute(text("UPDATE x_messages SET price = 45, paid = false"))
+        connection.execute(text("UPDATE x_posts SET price = 45 WHERE id = 55"))
+        connection.execute(text("INSERT INTO x_posts (id, user_id, price, paid, deleted) VALUES (54, :c, 0, false, false)"), {"c": CREATOR})
+        connection.execute(text("INSERT INTO content_media_asso (id, media_id, post_id) VALUES (10, :m, 54)"), {"m": MEDIA})
+    sources = media_module._content_sources("onlyfans", MEDIA, CREATOR)
+    # The newest post is locked; the older one is free.
+    assert sources[0] == SOURCE("post", 54, CREATOR, SUBSCRIBER)
+    assert [source.kind for source in sources] == ["post", "message", "message"]
+
+    # A repost the creator took down is no better than locked content.
+    with site_db.begin() as connection:
+        connection.execute(text("UPDATE x_posts SET deleted = true WHERE id = 54"))
+    assert media_module._content_sources("onlyfans", MEDIA, CREATOR)[0].kind == "message"
 
 
 # --- the stream route --------------------------------------------------------------

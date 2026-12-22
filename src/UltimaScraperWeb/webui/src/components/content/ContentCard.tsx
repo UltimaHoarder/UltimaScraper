@@ -496,6 +496,8 @@ export const ContentCard = memo(function ContentCard({
     : siteKey === 'fansly'
       ? `https://fansly.com/post/${item.id}`
       : `${window.location.origin}${profilePath}`;
+  // Elsewhere contentLink is only the creator's page in this WebUI.
+  const canViewContent = canCopyLink && (siteKey === 'onlyfans' || siteKey === 'fansly');
   const siteProfileLink = siteKey === 'onlyfans'
     ? `https://onlyfans.com/u${item.user_id}`
     : siteKey === 'fansly'
@@ -527,6 +529,11 @@ export const ContentCard = memo(function ContentCard({
   const handleViewProfile = () => {
     setMenuOpen(false);
     window.open(siteProfileLink, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleViewContent = () => {
+    setMenuOpen(false);
+    window.open(contentLink, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyId = async () => {
@@ -750,6 +757,11 @@ export const ContentCard = memo(function ContentCard({
                 <button className="content-card-dropdown-item" onClick={handleViewProfile}>
                   👤 View Profile
                 </button>
+                {canViewContent && (
+                  <button className="content-card-dropdown-item" onClick={handleViewContent}>
+                    👁️ View Content
+                  </button>
+                )}
                 <button className="content-card-dropdown-item" onClick={handleCopyId}>
                   📋 Copy ID
                 </button>
@@ -768,7 +780,7 @@ export const ContentCard = memo(function ContentCard({
                   className="content-card-dropdown-item content-card-dropdown-danger"
                   onClick={handleHideUser}
                 >
-                  🚫 Hide user from results
+                  🚫 Hide User
                 </button>
               </div>
             )}

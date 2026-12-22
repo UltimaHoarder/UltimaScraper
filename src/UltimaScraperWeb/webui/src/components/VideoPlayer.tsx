@@ -299,6 +299,7 @@ export function VideoPlayer({
     let cancelled = false;
     const isStale = () => cancelled || player.isDisposed();
     const stream = drm ? null : parseMediaStreamUrl(src);
+    let stopWatching = () => {};
     nextSourceRef.current = null;
 
     if (src && stream) {
@@ -317,17 +318,33 @@ export function VideoPlayer({
         if (!isStale()) void checkFile();
       });
 
+      // video.js has already paused by the time it reports an error, so
+      // player.paused() can't tell whether the video should carry on.
+      let wantsPlay = autoplay;
+      let switching = false;
+      const onPlay = () => { wantsPlay = true; };
+      const onPause = () => {
+        if (!switching && !player.error()) wantsPlay = false;
+      };
+      player.on('play', onPlay);
+      player.on('pause', onPause);
+      stopWatching = () => {
+        player.off('play', onPlay);
+        player.off('pause', onPause);
+      };
+
       let triedFile = false;
-      const load = (source: 'remote' | 'local', resumeAt: number, resume: boolean) => {
+      const load = (source: 'remote' | 'local', resumeAt: number) => {
         setPlayerError(player, null);
         player.src({ src: streamUrlFrom(src, source), type });
         player.one('loadedmetadata', () => {
           if (isStale()) return;
           if (resumeAt > 0) player.currentTime(resumeAt);
-          if (resume) void player.play()?.catch(() => {});
         });
+        // Straight away: until then the player shows its play button.
+        if (wantsPlay) void player.play()?.catch(() => {});
       };
-      const refresh = async (resumeAt: number, resume: boolean) => {
+      const refresh = async (resumeAt: number) => {
         let status: MediaRefreshStatus = 'failed';
         let playable = false;
         try {
@@ -336,6 +353,7 @@ export function VideoPlayer({
           console.warn('[VideoPlayer] Refreshing the media failed', err);
         }
         if (isStale()) return;
+        switching = false;
         player.removeClass('vjs-waiting');
         const fail = () => {
           nextSourceRef.current = null;
@@ -356,7 +374,7 @@ export function VideoPlayer({
           };
           setNotice({ text: `${describeFile(file)}.`, element: player.el() });
           const damagedAt = file.damaged_at_seconds ?? 0;
-          load('local', resumeAt < damagedAt ? resumeAt : 0, resume);
+          load('local', resumeAt < damagedAt ? resumeAt : 0);
         };
         if (!playable) {
           playDamagedFile();
@@ -366,10 +384,9 @@ export function VideoPlayer({
           playDamagedFile();
           return true;
         };
-        load('remote', resumeAt, resume);
+        load('remote', resumeAt);
       };
 
-      let switching = false;
       let resumeAt = 0;
       nextSourceRef.current = () => {
         // Later errors come from the source that is being replaced.
@@ -377,20 +394,19 @@ export function VideoPlayer({
         switching = true;
         // A source that never started has no position; keep the last one.
         resumeAt = player.currentTime() || resumeAt;
-        const resume = autoplay || !player.paused();
         setPlayerError(player, null);
         player.addClass('vjs-waiting');
         const known = new Promise((resolve) => window.setTimeout(resolve, SAVED_CHECK_MS));
         void Promise.race([checkFile(), known]).then(() => {
           if (isStale()) return;
           if (triedFile || file?.status === 'damaged' || file?.status === 'missing') {
-            void refresh(resumeAt, resume);
+            void refresh(resumeAt);
             return;
           }
           triedFile = true;
           switching = false;
           player.removeClass('vjs-waiting');
-          load('local', resumeAt, resume);
+          load('local', resumeAt);
         });
         return true;
       };
@@ -436,6 +452,7 @@ export function VideoPlayer({
 
     return () => {
       cancelled = true;
+      if (!player.isDisposed()) stopWatching();
       nextSourceRef.current = null;
       setNotice(null);
     };

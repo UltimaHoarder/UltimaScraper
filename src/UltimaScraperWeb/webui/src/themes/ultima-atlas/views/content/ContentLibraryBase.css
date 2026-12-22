@@ -826,7 +826,46 @@
   margin-top: auto;
   flex: 1 1 auto;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
+}
+
+.content-card-view-all {
+  align-self: center;
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-accent-primary);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.content-card-view-all:hover {
+  background: var(--color-bg-hover);
+}
+
+:root[data-theme='ultima-atlas'] body .modal.content-media-modal {
+  --atlas-dialog-width: 1180px;
+  display: flex;
+  flex-direction: column;
+}
+
+.content-media-modal .content-media-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 45%), 1fr));
+  /* Tiles hide their overflow, so auto rows would shrink to fit the window. */
+  grid-auto-rows: max-content;
+  gap: var(--space-2);
+}
+
+.content-media-modal-grid .content-card-media-item {
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  aspect-ratio: 1;
 }
 
 /* Media grid — adaptive layout based on count */

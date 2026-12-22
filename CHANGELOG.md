@@ -17,6 +17,9 @@ All notable changes to UltimaScraper are listed here. The format follows
   while the site still has the video, and the old file is kept unless the new
   one is sound. Upgrading adds a `file_checks` table to each site's database.
 
+- **Content cards:** "View all media" opens every image, video and audio file of
+  a post or message in one window.
+
 ### Changed
 
 - **Jobs:** when several of your accounts follow a creator and a job names none,
@@ -32,6 +35,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or
   "Queued" forever when the site answers the rate-limit check with "not
   signed in". Requests resume and fail or finish normally.
+- **Playback:** the play button no longer shows while a video changes source, and
+  the player always covers the whole page instead of the card it was opened from.
 - **Playback:** when a video is locked in one post or message and free or bought
   in another, the open one is fetched first.
 - **Playback:** fetching a message again no longer fails with an error when the

@@ -11,13 +11,14 @@ import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
-from unittest.mock import AsyncMock, Mock
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from ultima_scraper_backend.api.routes import chats as chats_module
 from ultima_scraper_backend.api.routes import media as media_module
 from ultima_scraper_backend.database.write_executor import (
     _QueuedMedia,
@@ -186,8 +187,8 @@ def _content(drm: bool, files: dict[str, Any]) -> Any:
 @pytest.mark.parametrize(
     ("drm", "files", "link"),
     [
-        (True, {"thumb": {"url": "https://cdn/t.jpg"}, "preview": {"url": "https://cdn/p.jpg"}}, "https://cdn/t.jpg"),
-        (True, {"thumb": None, "preview": {"url": "https://cdn/p.jpg"}}, "https://cdn/p.jpg"),
+        (True, {"thumb": {"url": "https://cdn/t.jpg"}, "preview": {"url": "https://cdn/p.jpg"}}, "https://cdn/p.jpg"),
+        (True, {"thumb": {"url": "https://cdn/t.jpg"}, "preview": None}, "https://cdn/t.jpg"),
         (True, {}, None),
         (False, {"thumb": {"url": "https://cdn/t.jpg"}}, None),
     ],
@@ -427,3 +428,144 @@ def test_a_protected_videos_links_are_saved_for_the_account():
         "thumbnail_url": "https://cdn/t.jpg", "expires_at": None,
     }]
     assert _save([protected], None) == []
+
+
+def _onlyfans_post(authed_drm: Any) -> Any:
+    """A free post with one protected video, in the form OnlyFans sends it."""
+    from ultima_scraper_api.apis.onlyfans.classes.post_model import PostModel
+
+    policy = base64.b64encode(
+        b'{"Statement":[{"Condition":{"DateLessThan":{"AWS:EpochTime":1798012800}}}]}'
+    ).decode().replace("+", "-").replace("=", "_").replace("/", "~")
+    signature = {"CloudFront-Policy": policy, "CloudFront-Signature": "s",
+                 "CloudFront-Key-Pair-Id": "k"}
+
+    def picture(name: str, width: int, height: int) -> dict[str, Any]:
+        return {"url": f"https://cdn.test/{name}.jpg", "width": width, "height": height, "size": 0}
+
+    author: Any = MagicMock(id=2)
+    author.get_authed.return_value.drm = authed_drm
+    author.get_api.return_value.get_site_settings.return_value.media_quality.video = "source"
+    return PostModel({
+        "id": 11, "responseType": "post", "postedAt": "2026-12-21T18:51:24+00:00",
+        "postedAtPrecise": "1797879084.000000", "text": "", "mediaCount": 1,
+        "media": [{
+            "id": MEDIA, "type": "video", "canView": True, "createdAt": None, "duration": 8,
+            "files": {
+                "full": {"url": None, "width": 1080, "height": 1846, "size": 0, "sources": []},
+                "thumb": picture("150x150", 150, 150),
+                "preview": picture("760x1300", 760, 1300),
+                "squarePreview": picture("960x960", 960, 960),
+                "drm": {
+                    "manifest": {"hls": "https://cdn.test/a.m3u8", "dash": "https://cdn.test/a.mpd"},
+                    "signature": {"hls": signature, "dash": signature},
+                },
+            },
+            "videoSources": {"720": None, "240": None},
+        }],
+    }, author)
+
+
+@pytest.mark.parametrize("authed_drm", [None, object()], ids=["no-device", "device"])
+def test_a_real_posts_links_are_kept(authed_drm):
+    item = serialize_content_write_item(
+        _onlyfans_post(authed_drm), content_type="post", user_id=2, auth_user_id=30,
+        record_bought_content=False,
+    )
+    ((_statement, (row,)),) = _save([_QueuedMedia(item["media"][0])], 30)
+    # The whole frame, not the small square.
+    assert row["thumbnail_url"] == "https://cdn.test/760x1300.jpg"
+    assert row["url"] == "https://cdn.test/a.mpd"
+    assert row["expires_at"].timestamp() == 1798012800
+
+
+# --- chats ---------------------------------------------------------------------------
+
+
+def test_a_message_loaded_in_chats_keeps_the_links():
+    done: list[Any] = []
+    session: Any = SimpleNamespace(
+        exec=lambda _s: SimpleNamespace(first=lambda: None),
+        add=lambda row: done.append(type(row).__name__), flush=lambda: done.append("flush"),
+        execute=lambda _s, rows: done.append(rows) or SimpleNamespace(close=lambda: None),
+    )
+    chats_module._save_media_to_db(
+        session, _onlyfans_post(None).media[0], 5, 2,
+        site="onlyfans", authoritative_created_at=None, auth_id=30,
+    )
+    # The media row has to be there before a link can point to it.
+    assert done[:3] == ["MediaModel", "DRMManifestModel", "flush"]
+    assert [(row["auth_id"], row["thumbnail_url"]) for row in done[3]] == [
+        (30, "https://cdn.test/760x1300.jpg")
+    ]
+
+
+@pytest.mark.parametrize(("price", "paid", "opens"), [(0, None, True), (5, True, True), (5, False, False)])
+def test_chats_offer_a_protected_video_that_is_not_downloaded(monkeypatch, price, paid, opens):
+    media = SimpleNamespace(
+        id=MEDIA, drm=True, url="https://cdn.test/a.mpd", category="video", duration=8, filepaths=[]
+    )
+    message = SimpleNamespace(
+        id=5, user_id=2, receiver_id=30, text="", price=price, paid=paid, liked=False,
+        created_at=None, media=[media], media_count=1,
+    )
+    answers = iter([[message]])
+    session = SimpleNamespace(exec=lambda _s: SimpleNamespace(all=lambda: next(answers, [])))
+    monkeypatch.setattr(chats_module, "Session", lambda _engine: nullcontext(session))
+    ((shown,), _more, _next) = chats_module._get_messages_from_db(object(), [30], 2, "onlyfans")
+    (item,) = shown.media
+    assert item.can_view is opens
+    assert item.local_url == (f"/api/v1/media/stream/onlyfans/{MEDIA}" if opens else None)
+    assert item.thumb_url == (f"/api/v1/media/thumbnail/onlyfans/{MEDIA}" if opens else None)
+    # A manifest can't be opened as a file.
+    assert item.url is None
+
+
+async def test_a_saved_thumbnail_is_served_however_it_is_asked_for(tmp_path):
+    path = thumbnails.get_remote_thumbnail_path(f"onlyfans:{MEDIA}", tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"png")
+    config: Any = SimpleNamespace(settings=SimpleNamespace(thumbnails_directory=str(tmp_path)))
+    for remote_only in (False, True):
+        response = await media_module.get_media_thumbnail(
+            "onlyfans", MEDIA, config, cast(Any, None), local_only=False, remote_only=remote_only
+        )
+        assert Path(cast(Any, response).path) == path
+
+
+async def test_an_ordinary_thumbnail_is_asked_for_through_the_accounts_that_can_open_it(
+    monkeypatch, tmp_path
+):
+    """media.url doesn't say who fetched it, and it only opens from that IP address."""
+    url = "https://cdn.test/clip.mp4?Signature=secret"
+    media = SimpleNamespace(id=MEDIA, user_id=2, url=url, media_urls=[], drm=False)
+    sources = [SimpleNamespace(auth_id=30), SimpleNamespace(auth_id=31), SimpleNamespace(auth_id=30)]
+    monkeypatch.setattr(media_module, "_content_sources", lambda *_a: sources)
+    asked: list[int | None] = []
+
+    async def reachable(_manager, _site, candidate, **_kwargs):
+        asked.append(candidate.auth_id)
+        return candidate.auth_id == 31
+
+    monkeypatch.setattr(media_module, "_remote_thumbnail_source_is_reachable", reachable)
+    made = tmp_path / "made.png"
+    monkeypatch.setattr(media_module, "get_or_create_remote_thumbnail", lambda *_a, **_k: made)
+    account = SimpleNamespace(cookie="", authorization="", user_agent="", proxy_url=None)
+    path = await media_module._generate_remote_media_thumbnail(
+        context=cast(Any, SimpleNamespace(media=media, primary_content=None)), site="onlyfans",
+        media_id=MEDIA, thumbnails_dir=tmp_path, is_video=True,
+        backend_manager=cast(Any, SimpleNamespace(get_account_request_context=lambda *_: account)),
+    )
+    assert path == made
+    assert asked == [30, 31]
+
+
+async def test_a_failed_thumbnail_check_does_not_log_the_signed_link(monkeypatch, caplog):
+    monkeypatch.setattr(media_module, "validate_outbound_url", lambda *_a, **_k: None)
+    context = SimpleNamespace(cookie_header="", authorization="", user_agent="", proxy_url=None)
+    candidate = SimpleNamespace(url="http://127.0.0.1:9/a.mp4?Signature=secret", auth_id=30)
+    with caplog.at_level("DEBUG", logger=media_module.logger.name):
+        assert not await media_module._remote_thumbnail_source_is_reachable(
+            cast(Any, None), "onlyfans", cast(Any, candidate), request_context=cast(Any, context)
+        )
+    assert "failed" in caplog.text and "secret" not in caplog.text

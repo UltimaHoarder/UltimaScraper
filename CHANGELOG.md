@@ -24,6 +24,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Protected videos:** ones you haven't downloaded get a thumbnail, from the
   site or from the video when you first play it. Upgrading adds a
   `thumbnail_url` column to each site's `media_urls` table.
+- **Chats:** protected videos you haven't downloaded play in Chats and show
+  their thumbnail there, unless the message is still locked.
 - **Content cards:** "View all media" opens every image, video and audio file of
   a post or message in one window.
 
@@ -42,6 +44,10 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.
+- **Thumbnails:** a video you haven't downloaded gets its thumbnail through an
+  account that can open it, where it could fail before.
+- **Content cards:** a video without a thumbnail keeps its duration and play
+  button.
 - **Accounts:** testing an OnlyFans account now asks OnlyFans whether it is
   still signed in. Before, a signed-out account could still show "valid".
 - **Downloads:** after a rate limit, jobs no longer stay "Running" or

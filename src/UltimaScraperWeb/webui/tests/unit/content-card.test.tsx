@@ -253,6 +253,22 @@ describe('ContentCard', () => {
     expect(container.querySelector('.content-card-dropdown')).not.toBeInTheDocument();
   });
 
+  it('keeps the duration and play button of a video without a thumbnail', async () => {
+    const item: ContentLibraryItem = {
+      ...baseItem,
+      media: [{
+        ...baseItem.media[0], category: 'video', duration: 9,
+        thumb_url: '/api/v1/media/thumbnail/onlyfans/303?local_only=true', fallback_thumb_url: null,
+      }],
+    };
+    const { container } = renderWithProviders(<ContentCard item={item} />);
+    fireEvent.error(container.querySelector('.content-card-media-item img') as Element);
+
+    expect(await screen.findByRole('img', { name: 'Video preview unavailable' })).toBeInTheDocument();
+    expect(container.querySelector('.content-card-media-duration')).toHaveTextContent('0:09');
+    expect(container.querySelector('.content-card-play-icon')).toBeInTheDocument();
+  });
+
   it('tries the guarded remote thumbnail only after the local-only thumbnail fails', async () => {
     const item: ContentLibraryItem = {
       ...baseItem,

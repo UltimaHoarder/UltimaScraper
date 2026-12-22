@@ -70,6 +70,8 @@ A protected video that you haven't downloaded gets its thumbnail in one of two w
 
 Browsing alone never asks the site for a licence, so a video without either shows no thumbnail until you play it. Reload the page to see a new one.
 
+Chats shows and plays protected videos the same way. Ones in a message you haven't bought stay locked.
+
 ### Damaged video files
 
 A video can be damaged on disk and still have the right size. UltimaScraper checks for this:

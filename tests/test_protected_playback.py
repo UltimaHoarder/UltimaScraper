@@ -12,7 +12,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import aiohttp
 import pytest
@@ -120,7 +120,8 @@ async def test_a_lost_dns_reply_does_not_hold_up_playback(cdn, monkeypatch):
     async def resolve(_self, host, port=0, family=socket.AF_INET):
         nonlocal lookups
         lookups += 1
-        if lookups == 1:
+        assert family == socket.AF_INET, "asking for IPv6 too is what loses replies"
+        if lookups < 3:
             await asyncio.sleep(5)
         return [{
             "hostname": host, "host": "127.0.0.1", "port": port,
@@ -131,11 +132,23 @@ async def test_a_lost_dns_reply_does_not_hold_up_playback(cdn, monkeypatch):
     url = cdn.url.replace("127.0.0.1", "cdn.example.test")
     async with asyncio.timeout(2):
         assert await _play(url) == cdn.body
-    assert lookups == 2
+    assert lookups == 3
     # The answer is kept, even when the connection isn't.
     cdn.drop = 1
     assert await _play(url) == cdn.body
-    assert lookups == 2
+    assert lookups == 3
+
+
+async def test_a_host_with_only_ipv6_is_found(monkeypatch):
+    async def resolve(_self, host, port=0, family=socket.AF_INET):
+        if family == socket.AF_INET:
+            raise OSError("no address for this family")
+        return [{"hostname": host, "host": "::1", "port": port,
+                 "family": socket.AF_INET6, "proto": 0, "flags": 0}]
+
+    monkeypatch.setattr(aiohttp.ThreadedResolver, "resolve", resolve)
+    found = await media_module._PlaybackResolver().resolve("six.example.test", 443, socket.AF_UNSPEC)
+    assert found[0]["host"] == "::1"
 
 
 async def test_a_name_that_does_not_exist_fails(monkeypatch):
@@ -322,13 +335,18 @@ async def test_a_worker_decrypts_one_frame(cdn, monkeypatch, tmp_path):
     )
     cdn.body = source.read_bytes()
     assert len(cdn.body) > frame_module._START_BYTES, "only the start may be downloaded"
-    monkeypatch.setattr(
-        media_module, "load_drm_playback_context",
-        lambda *_: SimpleNamespace(
+    database = SimpleNamespace(disconnect=Mock())
+    create_database = Mock(return_value=database)
+    monkeypatch.setattr(frame_module, "create_usr_database_manager", create_database)
+
+    def load(_site, _media_id, site_db):
+        assert site_db is database, "the API's shared connections don't open in a worker"
+        return SimpleNamespace(
             drm_media=SimpleNamespace(content_type=None, content_id=None), cookies="signed=1",
             manifest_directory=cdn.url.removesuffix("clip.mp4"),
-        ),
-    )
+        )
+
+    monkeypatch.setattr(media_module, "load_drm_playback_context", load)
     manifest = _manifest(240)
     manifest["MPD"]["Period"]["AdaptationSet"][1]["Representation"][0]["BaseURL"] = "clip.mp4"
     drm = SimpleNamespace(
@@ -347,6 +365,8 @@ async def test_a_worker_decrypts_one_frame(cdn, monkeypatch, tmp_path):
             authed, SimpleNamespace(site="OnlyFans"),
             {"media_id": MEDIA, "content_type": "post", "content_id": 11},
         )
+    create_database.assert_called_once_with(site="onlyfans", read_only=True)
+    database.disconnect.assert_called_once()
     drm.resolve_drm.assert_awaited_once()
     assert list(result) == ["png_base64"]
     png = tmp_path / "frame.png"

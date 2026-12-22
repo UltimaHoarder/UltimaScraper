@@ -270,9 +270,14 @@ async def test_repeated_refreshes_ask_the_site_once(refresh, monkeypatch):
     assert answers == [("refreshed", True)] * 5
     refresh.submit.assert_awaited_once()
 
-    monkeypatch.setattr(media_module, "_MEDIA_REFRESH_COOLDOWN_SECONDS", 0.0)
-    await refresh.call()
-    assert refresh.submit.await_count == 2
+    # Another API process asks on its own, but joins the same job.
+    keys = []
+    for now in (1000.0, 1100.0, 1300.0):
+        monkeypatch.setattr(media_module.time, "time", lambda now=now: now)
+        media_module._media_refreshes.clear()
+        await refresh.call()
+        keys.append(refresh.submit.await_args.kwargs["idempotency_key"])
+    assert keys[0] == keys[1] != keys[2]
 
 
 async def test_locked_content_and_busy_workers_and_no_account(refresh):

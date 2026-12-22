@@ -46,7 +46,7 @@ Clicking any content card reveals comprehensive metadata and opens the high-reso
 
 1. **The site**: the video streams through the backend while its stored link is valid.
 2. **Your downloaded file**: used when the site can't serve the video, continuing from the same position.
-3. **The site again**: if the file doesn't play either, the backend fetches the post or message again with an account that can see it, saves it, and retries the video with its new link. The same item is asked for at most once every five minutes.
+3. **The site again**: if the file doesn't play either, the backend fetches the post or message again with an account that can see it, saves it, and retries the video with its new link. Repeated tries within about five minutes share one request.
 
 If all three fail, the player says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
 

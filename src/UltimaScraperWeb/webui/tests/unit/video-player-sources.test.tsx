@@ -76,7 +76,7 @@ describe('VideoPlayer sources', () => {
   });
 
   it.each([
-    ['locked', /none of your accounts can open it/],
+    ['locked', /none of your accounts can open the posts and messages/],
     ['no_account', /none of your accounts can fetch it/],
   ] as const)('says why when the refresh answers %s', async (status, message) => {
     refreshMedia.mockResolvedValue({ status, playable: false });

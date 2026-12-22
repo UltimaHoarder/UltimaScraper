@@ -1,5 +1,5 @@
 import { backendUrl, createHttpClient, getApiBaseUrl } from './http';
-import type { MediaRefreshResponse } from './types/media';
+import type { MediaFileCheckResponse, MediaRefreshResponse } from './types/media';
 
 const http = createHttpClient();
 
@@ -23,6 +23,20 @@ export function parseMediaStreamUrl(
 /** The stream URL limited to the site's copy or to the file on disk. */
 export function streamUrlFrom(streamUrl: string, source: 'remote' | 'local'): string {
   return `${streamUrl}?${source}_only=true`;
+}
+
+/** Checks the downloaded file for damage; the backend replaces it if it can. */
+export async function checkMediaFile(
+  site: string,
+  mediaId: number,
+): Promise<MediaFileCheckResponse> {
+  const response = await http.post<MediaFileCheckResponse>(
+    `/api/v1/media/check/${encodeURIComponent(site)}/${mediaId}`,
+    undefined,
+    // It reads the whole file the first time, after any checks before it.
+    { timeout: 600_000 },
+  );
+  return response.data;
 }
 
 /** Has the backend fetch the media's post or message from the site again. */

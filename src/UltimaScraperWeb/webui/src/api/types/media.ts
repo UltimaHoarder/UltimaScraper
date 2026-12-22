@@ -11,3 +11,12 @@ export interface MediaRefreshResponse {
   /** A link that can be streamed was saved. */
   playable: boolean;
 }
+
+/** What a check of the downloaded file found. */
+export interface MediaFileCheckResponse {
+  status: 'ok' | 'damaged' | 'unknown' | 'missing';
+  /** Where in the video the damage starts, when that is known. */
+  damaged_at_seconds: number | null;
+  /** A fresh copy is being downloaded to replace the file. */
+  repairing: boolean;
+}

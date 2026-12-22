@@ -48,7 +48,18 @@ Clicking any content card reveals comprehensive metadata and opens the high-reso
 2. **Your downloaded file**: used when the site can't serve the video, continuing from the same position.
 3. **The site again**: if the file doesn't play either, the backend fetches the post or message again with an account that can see it, saves it, and retries the video with its new link. Repeated tries within about five minutes share one request.
 
-If all three fail, the player says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
+A downloaded file that is known to be damaged is skipped, and played only when all three fail. The player then says where the damage starts. If nothing plays, it says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
+
+### Damaged video files
+
+A video can be damaged on disk and still have the right size. UltimaScraper checks for this:
+
+- **When you play a video**, its downloaded file is checked in the background. The result is kept until the file changes.
+- **When a video is downloaded**, before it counts as finished. A damaged one is downloaded once more, and fails if the new copy is damaged in a different place.
+
+If the site has a working link, a damaged file is replaced on its own: a fresh copy is downloaded next to it through the account's proxy and checked. It takes the old file's place only when it is sound and no smaller. Otherwise your file stays as it was. A file that is broken in the same place on the site is left alone.
+
+The check reads H.264 and HEVC video in MP4, M4V and MOV files, and needs `ffprobe`, which comes with FFmpeg. It finds broken structure, not damage that only garbles the picture. Images and audio aren't checked. DRM videos are checked when you play them, but not when they are downloaded, and they aren't replaced. Replacing works for OnlyFans and Fansly.
 
 ---
 

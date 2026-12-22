@@ -107,3 +107,21 @@
   text-align: center;
   background: #000;
 }
+
+/* ── Shown while a damaged saved copy plays ────────────── */
+.video-player-notice {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 11;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 14px;
+  background: rgb(0 0 0 / 80%);
+  pointer-events: none;
+}

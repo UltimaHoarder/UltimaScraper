@@ -1,12 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import videojs from 'video.js';
 import type Player from 'video.js/dist/types/player';
 // @ts-expect-error - videojs-contrib-eme has no bundled types
 import eme from 'videojs-contrib-eme';
 import 'video.js/dist/video-js.css';
 import './VideoPlayer.css';
-import { parseMediaStreamUrl, refreshMedia, streamUrlFrom } from '../api/media';
-import type { MediaRefreshStatus } from '../api/types/media';
+import {
+  checkMediaFile,
+  parseMediaStreamUrl,
+  refreshMedia,
+  streamUrlFrom,
+} from '../api/media';
+import type { MediaFileCheckResponse, MediaRefreshStatus } from '../api/types/media';
 import {
   getPersistedMuted,
   getPersistedVolume,
@@ -25,7 +31,8 @@ export interface VideoPlayerProps {
   /**
    * Video source URL (ignored when ``drm`` is provided). A backend stream URL
    * plays from the site first, then from the file on disk, then from the site
-   * again once the backend has refreshed the media's post or message.
+   * again once the backend has refreshed the media's post or message. A file
+   * known to be damaged is only played when all of that fails.
    */
   src?: string;
   /** MIME type, when it is known by the caller. */
@@ -77,17 +84,31 @@ function registerEmePlugin(): void {
 
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
+const NOTICE_MS = 10_000;
+
+// Enough for a saved check to arrive; a new one takes as long as the file is big.
+const SAVED_CHECK_MS = 1_000;
+
+/** The end of a sentence that starts with describeFile(). */
 const REFRESH_FAILURES: Record<MediaRefreshStatus, string> = {
-  refreshed: "This video didn't play from the site or from the saved file.",
-  locked:
-    "This video didn't play from the saved file, and none of your accounts can open it on the site.",
-  no_account:
-    "This video didn't play from the saved file, and none of your accounts can fetch it from the site.",
-  unsupported:
-    "This video didn't play from the saved file, and this site can't be asked for it again.",
-  failed:
-    "This video didn't play from the saved file, and asking the site for it again failed. Try again in a few minutes.",
+  refreshed: 'and it did not play from the site either.',
+  locked: 'and none of your accounts can open it on the site.',
+  no_account: 'and none of your accounts can fetch it from the site.',
+  unsupported: 'and this site can\'t be asked for it again.',
+  failed: 'and asking the site for it again failed. Try again in a few minutes.',
 };
+
+function describeFile(file: MediaFileCheckResponse | null): string {
+  if (file?.status === 'missing') return 'You have no saved copy of this video';
+  if (file?.status !== 'damaged') return "Your saved copy didn't play";
+  const at = Math.floor(file.damaged_at_seconds ?? 0);
+  if (at === 0) return 'Your saved copy is damaged';
+  const parts = at >= 3600 ? [Math.floor(at / 3600), Math.floor(at / 60) % 60] : [Math.floor(at / 60)];
+  const time = [...parts, at % 60]
+    .map((part, index) => (index === 0 ? String(part) : String(part).padStart(2, '0')))
+    .join(':');
+  return `Your saved copy is damaged from ${time}`;
+}
 
 /** Shows an error, or clears it with null; video.js's own types allow neither form. */
 function setPlayerError(player: Player, error: { code: number; message: string } | null): void {
@@ -116,6 +137,12 @@ export function VideoPlayer({
   const playerRef = useRef<Player | null>(null);
   // Moves to the next source after an error; false when there is none left.
   const nextSourceRef = useRef<(() => boolean) | null>(null);
+  const [notice, setNotice] = useState<{ text: string; element: Element } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
@@ -274,6 +301,22 @@ export function VideoPlayer({
     nextSourceRef.current = null;
 
     if (src && stream) {
+      // Streaming hides a damaged file until the site no longer has the video,
+      // so it is checked while the site still might.
+      let file: MediaFileCheckResponse | null = null;
+      let check: Promise<void> | null = null;
+      const checkFile = () => {
+        check ??= checkMediaFile(stream.site, stream.mediaId).then(
+          (result) => { file = result; },
+          (err) => console.warn('[VideoPlayer] Checking the saved file failed', err),
+        );
+        return check;
+      };
+      player.one('playing', () => {
+        if (!isStale()) void checkFile();
+      });
+
+      let triedFile = false;
       const load = (source: 'remote' | 'local', resumeAt: number, resume: boolean) => {
         setPlayerError(player, null);
         player.src({ src: streamUrlFrom(src, source), type });
@@ -286,8 +329,6 @@ export function VideoPlayer({
       const refresh = async (resumeAt: number, resume: boolean) => {
         let status: MediaRefreshStatus = 'failed';
         let playable = false;
-        setPlayerError(player, null);
-        player.addClass('vjs-waiting');
         try {
           ({ status, playable } = await refreshMedia(stream.site, stream.mediaId));
         } catch (err) {
@@ -299,30 +340,57 @@ export function VideoPlayer({
           nextSourceRef.current = null;
           setPlayerError(player, {
             code: MEDIA_ERR_SRC_NOT_SUPPORTED,
-            message: REFRESH_FAILURES[status],
+            message: `${describeFile(file)}, ${REFRESH_FAILURES[status]}`,
           });
         };
+        const playDamagedFile = () => {
+          if (triedFile || file?.status !== 'damaged') {
+            fail();
+            return;
+          }
+          triedFile = true;
+          nextSourceRef.current = () => {
+            fail();
+            return true;
+          };
+          setNotice({ text: `${describeFile(file)}.`, element: player.el() });
+          const damagedAt = file.damaged_at_seconds ?? 0;
+          load('local', resumeAt < damagedAt ? resumeAt : 0, resume);
+        };
         if (!playable) {
-          fail();
+          playDamagedFile();
           return;
         }
         nextSourceRef.current = () => {
-          fail();
+          playDamagedFile();
           return true;
         };
         load('remote', resumeAt, resume);
       };
 
-      let step = 0;
+      let switching = false;
       let resumeAt = 0;
       nextSourceRef.current = () => {
+        // Later errors come from the source that is being replaced.
+        if (switching) return true;
+        switching = true;
         // A source that never started has no position; keep the last one.
         resumeAt = player.currentTime() || resumeAt;
         const resume = autoplay || !player.paused();
-        step += 1;
-        if (step === 1) load('local', resumeAt, resume);
-        else if (step === 2) void refresh(resumeAt, resume);
-        // Later errors come from the source the refresh is replacing.
+        setPlayerError(player, null);
+        player.addClass('vjs-waiting');
+        const known = new Promise((resolve) => window.setTimeout(resolve, SAVED_CHECK_MS));
+        void Promise.race([checkFile(), known]).then(() => {
+          if (isStale()) return;
+          if (triedFile || file?.status === 'damaged' || file?.status === 'missing') {
+            void refresh(resumeAt, resume);
+            return;
+          }
+          triedFile = true;
+          switching = false;
+          player.removeClass('vjs-waiting');
+          load('local', resumeAt, resume);
+        });
         return true;
       };
     }
@@ -368,6 +436,7 @@ export function VideoPlayer({
     return () => {
       cancelled = true;
       nextSourceRef.current = null;
+      setNotice(null);
     };
   }, [src, type, drm, poster, autoplay]);
 
@@ -505,6 +574,13 @@ export function VideoPlayer({
   return (
     <div data-vjs-player className={className}>
       <div ref={containerRef} className={wrapperClassName} />
+      {/* Inside the player's own element, so it shows in full screen too. */}
+      {notice && createPortal(
+        <p className="video-player-notice" role="status">
+          {notice.text}
+        </p>,
+        notice.element,
+      )}
     </div>
   );
 }

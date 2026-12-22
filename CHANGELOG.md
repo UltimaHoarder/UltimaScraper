@@ -12,6 +12,10 @@ All notable changes to UltimaScraper are listed here. The format follows
   or on a cron expression (in UTC), now repeat. Each run is its own job and
   the next is scheduled when it finishes. A job repeats at most every 5
   minutes, and cancelling a run ends the series.
+- **Damaged videos:** a downloaded video is checked for damage when it is
+  downloaded and when you play it. A damaged file is replaced with a fresh copy
+  while the site still has the video, and the old file is kept unless the new
+  one is sound. Upgrading adds a `file_checks` table to each site's database.
 
 ### Changed
 

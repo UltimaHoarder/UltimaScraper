@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -247,4 +248,46 @@ test('the media modal and the player cover the page, not the card', async ({ pag
   await expect(modal).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);
+});
+
+test('a protected video plays in its best quality on a slow connection', async ({ page }) => {
+  await seedConfiguredApp(page, { theme: 'ultima-atlas' });
+  await installApiMocks(page);
+  const directory = fileURLToPath(new URL('./fixtures/protected-qualities/', import.meta.url));
+  const files: string[] = [];
+  await page.route('**/api/v1/media/stream/onlyfans/1?**', (route) =>
+    route.fulfill({ status: 404, json: { detail: 'No playable link' } }));
+  await page.route('**/api/v1/media/check/onlyfans/1', (route) =>
+    route.fulfill({ json: { status: 'missing', damaged_at_seconds: null, repairing: false, drm: true } }));
+  // The fixture isn't encrypted, so no licence is asked for.
+  await page.route('**/api/v1/media/drm/onlyfans/1/**', async (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    if (name.endsWith('.mpd')) {
+      await route.fulfill({
+        contentType: 'application/dash+xml', body: fs.readFileSync(`${directory}video.mpd`),
+      });
+      return;
+    }
+    files.push(name);
+    const body = fs.readFileSync(directory + name);
+    const [, start, end] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? [];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill(start === undefined ? { contentType: 'video/mp4', body } : {
+      status: 206,
+      contentType: 'video/mp4',
+      headers: { 'Content-Range': `bytes ${start}-${end || body.length - 1}/${body.length}` },
+      body: body.subarray(Number(start), end ? Number(end) + 1 : undefined),
+    });
+  });
+
+  await page.addInitScript(() => {
+    navigator.requestMediaKeySystemAccess ??= () => Promise.reject(new Error('unused'));
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/media/video/onlyfans/1');
+  const video = page.locator('video');
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 })
+    .toBeGreaterThan(2);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBe(640);
+  expect([...new Set(files)]).toEqual(['video-stream2.mp4']);
 });

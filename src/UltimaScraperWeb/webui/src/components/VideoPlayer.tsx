@@ -63,6 +63,32 @@ export interface VideoPlayerProps {
   onNext?: () => void;
 }
 
+interface Rendition {
+  attributes?: { BANDWIDTH?: number; RESOLUTION?: { height?: number } };
+  disabled?: boolean;
+  excludeUntil?: number;
+}
+
+/**
+ * The best quality that works, for videos the site sends in several (only
+ * protected ones). video.js would follow the connection and player size.
+ */
+function selectBestRendition(
+  this: { playlists: { main: { playlists: Rendition[] } } },
+): Rendition | undefined {
+  const all = this.playlists.main.playlists;
+  // One that failed to load is set aside for a while.
+  const usable = all.filter((item) => !item.disabled && !((item.excludeUntil ?? 0) > Date.now()));
+  const height = (item: Rendition) => item.attributes?.RESOLUTION?.height ?? 0;
+  const bandwidth = (item: Rendition) => item.attributes?.BANDWIDTH ?? 0;
+  return [...(usable.length > 0 ? usable : all)]
+    .sort((a, b) => height(b) - height(a) || bandwidth(b) - bandwidth(a))[0];
+}
+
+// Replaced here because video.js ignores the per-source option for it.
+(videojs as unknown as { Vhs: { STANDARD_PLAYLIST_SELECTOR: typeof selectBestRendition } })
+  .Vhs.STANDARD_PLAYLIST_SELECTOR = selectBestRendition;
+
 // Register the EME plugin once on module load. videojs.registerPlugin tolerates
 // repeat registration with the same function reference.
 let emeRegistered = false;

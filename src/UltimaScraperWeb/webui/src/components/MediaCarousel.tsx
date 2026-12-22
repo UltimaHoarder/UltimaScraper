@@ -140,6 +140,9 @@ export function MediaCarousel({
             src={displayUrl} 
             alt="Video thumbnail"
             loading="lazy"
+            // Without a thumbnail the play button stands on its own.
+            onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+            onLoad={(event) => { event.currentTarget.style.visibility = ''; }}
           />
           <div className="video-overlay">
             <span className="play-icon">▶</span>

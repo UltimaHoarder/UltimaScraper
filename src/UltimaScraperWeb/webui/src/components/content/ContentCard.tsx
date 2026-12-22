@@ -602,14 +602,15 @@ export const ContentCard = memo(function ContentCard({
     const thumbUrl = getThumbnailUrl(m);
     const fallbackThumbUrl = getFallbackThumbnailUrl(m);
 
-    if (failedMedia.has(m.id)) {
+    // A video keeps its play button and duration without a thumbnail.
+    if (failedMedia.has(m.id) && !isLikelyVideo(m)) {
       return (
         <div key={m.id} className="content-card-media-item media-fallback" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
           <span className="media-fallback-icon">
-            {isLikelyVideo(m) ? '🎬' : normalizeMediaCategory(m.category) === 'audio' ? '🎵' : '🖼️'}
+            {normalizeMediaCategory(m.category) === 'audio' ? '🎵' : '🖼️'}
           </span>
           <span className="media-fallback-label">
-            {isLikelyVideo(m) ? 'Video' : m.category}
+            {m.category}
           </span>
         </div>
       );
@@ -620,7 +621,7 @@ export const ContentCard = memo(function ContentCard({
       // was not generated, loading <video preload="metadata"> here
       // makes every visible card resolve the stream (including DRM /
       // remote fallback work) during page refresh.
-      const hasThumbnail = !!thumbUrl;
+      const hasThumbnail = !!thumbUrl && !failedMedia.has(m.id);
       return (
         <div key={m.id} className="content-card-media-item" onClick={() => openLightbox(m)} role="button" tabIndex={0}>
           {hasThumbnail ? (
@@ -631,10 +632,7 @@ export const ContentCard = memo(function ContentCard({
               onFinalError={() => handleMediaError(m.id)}
             />
           ) : (
-            <div className="media-fallback" aria-label="Video preview unavailable">
-              <span className="media-fallback-icon">🎬</span>
-              <span className="media-fallback-label">Video</span>
-            </div>
+            <div className="media-fallback" role="img" aria-label="Video preview unavailable" />
           )}
           <div className="content-card-media-play-overlay">
             <span className="content-card-play-icon">▶</span>

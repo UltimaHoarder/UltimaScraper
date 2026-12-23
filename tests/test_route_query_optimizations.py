@@ -55,8 +55,17 @@ class _FakeOrdersSession:
 
 
 def _is_users_page_query(sql: str) -> bool:
-    """The first page of 100 users: an ID subquery fetching one extra row for has_more."""
-    return "FROM users JOIN (SELECT users.id" in sql and "LIMIT 101 OFFSET 0" in sql
+    """The IDs of the first page of 100 users, with one extra row for has_more."""
+    return "FROM users LEFT OUTER JOIN user_infos" in sql and "LIMIT 101 OFFSET 0" in sql
+
+
+def _loads_users_page(sql: str) -> bool:
+    """The query that loads the profiles for those IDs."""
+    return (
+        "FROM users LEFT OUTER JOIN user_infos" in sql
+        and "LIMIT" not in sql
+        and "WHERE users.id IN (" in sql
+    )
 
 
 class _FakeContextSession:
@@ -291,8 +300,11 @@ async def test_users_list_batches_related_page_lookups(monkeypatch) -> None:
         if "sum(CASE WHEN" in compiled:
             return _FakeResult(one_value=(2, 2, 0, 15.0, 0))
         if _is_users_page_query(compiled):
+            return _FakeResult(all_value=[(1,), (2,)])
+        if _loads_users_page(compiled):
+            # The database may return them in any order.
             return _FakeResult(
-                all_value=[(fake_user_1, fake_info_1), (fake_user_2, fake_info_2)]
+                all_value=[(fake_user_2, fake_info_2), (fake_user_1, fake_info_1)]
             )
         if "FROM user_profile_media JOIN" in compiled:
             return _FakeResult(all_value=[fake_media])
@@ -395,6 +407,8 @@ async def test_users_list_applies_gender_filter_with_unset(monkeypatch) -> None:
         if "sum(CASE WHEN" in compiled:
             return _FakeResult(one_value=(1, 1, 0, 5.0, 0))
         if _is_users_page_query(compiled):
+            return _FakeResult(all_value=[(1,)])
+        if _loads_users_page(compiled):
             return _FakeResult(all_value=[(fake_user, fake_info)])
         return _FakeResult(all_value=[])
 
@@ -1120,6 +1134,8 @@ async def test_users_list_description_search_scoped_and_trigram_conditions(
         if "sum(CASE WHEN" in compiled:
             return _FakeResult(one_value=(1, 1, 0, 10.0, 0))
         if "FROM users LEFT OUTER JOIN user_infos" in compiled and "LIMIT" in compiled:
+            return _FakeResult(all_value=[(1,)])
+        if _loads_users_page(compiled):
             return _FakeResult(all_value=[(fake_user, fake_info)])
         return _FakeResult(all_value=[])
 

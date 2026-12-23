@@ -45,7 +45,7 @@ def archive(pg_engine, monkeypatch):
 @pytest.mark.parametrize("paid_only", [True, False])
 def test_ordered_profile_probe_preserves_page_filters_and_missing_profiles(archive, descending, paid_only):
     from sqlalchemy import exists, or_, select
-    from ultima_scraper_backend.api.routes.users import _paginate_user_query
+    from ultima_scraper_backend.api.routes.users import user_page_ids
     from ultima_scraper_db_archive import SubscriptionModel, UserInfoModel
 
     with archive.begin() as conn:
@@ -66,12 +66,13 @@ def test_ordered_profile_probe_preserves_page_filters_and_missing_profiles(archi
             query = query.where(UserInfoModel.price >= 1, UserInfoModel.video_count >= 1)
         conn = conn.execution_options(schema_translate_map={None: "onlyfans"})
         expected = conn.execute(query.offset(1).limit(2)).all()
-        actual = conn.execute(_paginate_user_query(query, sort, 1, 2, profile_probe=True)).all()
-        assert actual == expected
+        actual = conn.execute(user_page_ids(query, sort, 1, 2, profile_probe=True)).scalars().all()
+        assert actual == [row[0] for row in expected]
         assert len(actual) <= 2
         if not paid_only:
-            assert any(row._mapping["user_id"] is None for row in conn.execute(
-                _paginate_user_query(query, sort, 0, 3, profile_probe=True)).all())
+            ids = conn.execute(user_page_ids(query, sort, 0, 3, profile_probe=True)).scalars().all()
+            everyone = conn.execute(query).all()
+            assert any(row._mapping["user_id"] is None and row[0] in ids for row in everyone)
 
 
 @pytest.mark.parametrize("kind", ["user","post","story","message"])
@@ -604,3 +605,60 @@ def test_empty_sites_activate_and_legacy_sites_wait_for_cutover(archive):
         with pytest.raises(HTTPException) as error:
             service.ensure_active(session, "onlyfans")
         assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize("sort_by", ["price", "post_count", "last_checked_at", "created_at", "id", "username"])
+@pytest.mark.parametrize("descending", [True, False])
+def test_users_route_pages_through_every_sort(archive, monkeypatch, sort_by, descending):
+    from unittest.mock import MagicMock
+
+    from sqlmodel import Session as SQLModelSession
+    from ultima_scraper_backend.api.dependencies import get_backend_manager
+    from ultima_scraper_backend.api.routes import orders, users
+
+    onlyfans = archive.execution_options(schema_translate_map={None: "onlyfans"})
+    site = SimpleNamespace(get_session=lambda: SQLModelSession(onlyfans))
+    monkeypatch.setattr(users, "MultiSiteDatabaseManager",
+                        lambda: SimpleNamespace(get_or_create_manager=lambda _site: site))
+    monkeypatch.setattr(orders, "create_orders_session", MagicMock())
+    monkeypatch.setattr(users, "queue_cached_profile_refresh", MagicMock())
+    with archive.begin() as conn:
+        for i in range(100, 112):
+            conn.execute(text(
+                "INSERT INTO onlyfans.users(id,username,active,performer,created_at,updated_at,last_checked_at) "
+                "VALUES (:i,'page'||:i,true,true,now()-make_interval(days=>:i),now(),"
+                "CASE WHEN :i%3=0 THEN NULL ELSE now()-make_interval(hours=>:i*7%50) END)"), {"i": i})
+            if i != 111:  # not every user has an info row yet
+                conn.execute(text(
+                    "INSERT INTO onlyfans.user_infos(user_id,price,post_count,video_count) VALUES (:i,:v,:v,1)"),
+                    {"i": i, "v": i * 7 % 50 if i % 2 else 0})
+    app = FastAPI()
+    app.include_router(users.router)
+    for dependency in (get_backend_manager, get_backend_instance):
+        app.dependency_overrides[dependency] = MagicMock
+    client = TestClient(app)
+    path = next(route.path for route in users.router.routes if route.endpoint is users.list_users)
+
+    def read(**params):
+        response = client.get(path, params={
+            "site": "onlyfans", "sort_by": sort_by, "sort_order": "desc" if descending else "asc",
+            "active_only": True, "performer_only": True, "include_stats": False, **params})
+        assert response.status_code == 200 and response.json()["success"], response.text
+        return response.json()
+
+    everyone = read(limit=100, offset=0)["users"]
+    ids = [user["id"] for user in everyone]
+    assert set(range(100, 112)) <= set(ids) and len(ids) == len(set(ids))
+    paged, offset = [], 0
+    while True:
+        page = read(limit=5, offset=offset)
+        paged += [user["id"] for user in page["users"]]
+        offset += 5
+        if not page["has_more"]:
+            break
+    assert paged == ids
+    if sort_by in ("price", "post_count"):
+        values = [user[sort_by] or 0 for user in everyone]
+        assert values == sorted(values, reverse=descending)
+        paid = read(limit=100, offset=0, min_price=1)["users"]
+        assert paid and all(user["price"] >= 1 for user in paid)

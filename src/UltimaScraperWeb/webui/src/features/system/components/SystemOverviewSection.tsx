@@ -255,6 +255,20 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
                 <small>{localStats.cpu_count} cores · {formatBytes(localStats.memory_total)}</small>
               </div>
             ) : null}
+            {(localStats?.gpus ?? []).map((gpu) => (
+              <div key={`gpu-${gpu.index}`} className="system-overview-metric">
+                <span>GPU {gpu.index} · encoder</span>
+                <strong>
+                  {gpu.utilization_percent === null ? '—' : `${Math.round(gpu.utilization_percent)}%`}
+                  <small> · {gpu.encoder_percent === null ? '—' : `${Math.round(gpu.encoder_percent)}%`}</small>
+                </strong>
+                <small>
+                  {gpu.name}
+                  {gpu.memory_total_bytes ? ` · ${formatBytes(gpu.memory_used_bytes ?? 0)} / ${formatBytes(gpu.memory_total_bytes)} VRAM` : ''}
+                  {gpu.encode_sessions ? ` · ${gpu.encode_sessions} encoding` : ''}
+                </small>
+              </div>
+            ))}
           </div>
           {fullest.length > 0 ? (
             <div className="system-overview-fullest">

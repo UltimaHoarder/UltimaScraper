@@ -4,10 +4,11 @@ import { APIRequestsTool } from '../../../../features/tools/components/APIReques
 import { DuplicateMediaTool } from '../../../../features/tools/components/DuplicateMediaTool';
 import { MPSTool } from '../../../../features/tools/components/MPSTool';
 import { SplitPerformersTool } from '../../../../features/tools/components/SplitPerformersTool';
+import { UploadTool } from '../../../../features/tools/components/UploadTool';
 import './ToolsPage.css';
 
 export function ToolsPage() {
-  const [activeTab, setActiveTab] = useState<'mps' | 'api' | 'split' | 'dedupe'>('mps');
+  const [activeTab, setActiveTab] = useState<'mps' | 'api' | 'split' | 'dedupe' | 'upload'>('mps');
   const [toolSearch, setToolSearch] = useState('');
   const toolsNavRef = useRef<HTMLElement>(null);
   const activeToolRef = useRef<HTMLButtonElement>(null);
@@ -16,6 +17,7 @@ export function ToolsPage() {
     { id: 'api', label: 'API Requests', icon: '{ }' },
     { id: 'split', label: 'Merge Performers', icon: '⇄' },
     { id: 'dedupe', label: 'Duplicate Media', icon: '⧉' },
+    { id: 'upload', label: 'Upload', icon: '⇪' },
   ] as const;
   const visibleTools = tools.filter((tool) =>
     `${tool.label} ${tool.id}`.toLowerCase().includes(toolSearch.trim().toLowerCase())
@@ -111,6 +113,7 @@ export function ToolsPage() {
         {activeTab === 'api' && <APIRequestsTool />}
         {activeTab === 'split' && <SplitPerformersTool />}
         {activeTab === 'dedupe' && <DuplicateMediaTool />}
+        {activeTab === 'upload' && <UploadTool />}
       </main>
     </div>
   );

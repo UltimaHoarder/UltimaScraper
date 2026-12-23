@@ -8,6 +8,10 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Added
 
+- **Uploads:** **Tools → Upload** copies a performer's downloaded media to your
+  Mega or Gofile accounts, split into parts that fit them. It can re-encode
+  videos on the way, adds the posts' metadata, and gives each part a share
+  link. The files on your disk are never changed.
 - **Repeating jobs:** jobs scheduled to run every few minutes, hours or days,
   or on a cron expression (in UTC), now repeat. Each run is its own job and
   the next is scheduled when it finishes. A job repeats at most every 5

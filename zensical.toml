@@ -20,6 +20,7 @@ nav = [
       { "Profiles & Authentications" = "user-guide/accounts-profiles.md" },
       { "Job Execution & Telemetry" = "user-guide/job-management.md" },
       { "Content & Media Explorer" = "user-guide/media-explorer.md" },
+      { "Uploads" = "user-guide/uploads.md" },
       { "Multi-Performer Streaming (MPS)" = "user-guide/mps.md" },
       { "Database Maintenance & Tools" = "user-guide/database-maintenance.md" },
   ]},

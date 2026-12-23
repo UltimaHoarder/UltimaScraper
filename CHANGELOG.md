@@ -41,6 +41,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Fixed
 
+- **Users:** sorting by newest or oldest no longer times out on large
+  databases.
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.

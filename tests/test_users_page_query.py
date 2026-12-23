@@ -2,9 +2,10 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
 from sqlmodel import select
-from ultima_scraper_backend.api.routes.users import _paginate_user_query
+from ultima_scraper_backend.api.routes.users import _created_at_order, _paginate_user_query
 from ultima_scraper_db_archive import UserInfoModel, UserModel
 
 
@@ -30,7 +31,7 @@ def test_narrow_page_preserves_filters_order_and_missing_info(descending):
             UserInfoModel.__table__.insert(),
             [{"id": i, "user_id": i, "price": float(i)} for i in (1, 3)],
         )
-        sort = UserModel.created_at.desc() if descending else UserModel.created_at.asc()
+        sort = _created_at_order(descending)
         original = (
             select(UserModel, UserInfoModel)
             .outerjoin(UserInfoModel, UserModel.id == UserInfoModel.user_id)
@@ -43,3 +44,24 @@ def test_narrow_page_preserves_filters_order_and_missing_info(descending):
         assert len(actual) == 2
         assert any(row._mapping["user_id"] is None for row in actual)
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("descending", "order"), [(True, "DESC NULLS LAST"), (False, "ASC NULLS FIRST")]
+)
+def test_newest_users_are_read_in_the_order_of_the_created_at_index(descending, order):
+    """Any other NULLS placement makes PostgreSQL sort every user and time out."""
+    sort = _created_at_order(descending)
+    query = (
+        select(UserModel, UserInfoModel)
+        .outerjoin(UserInfoModel, UserModel.id == UserInfoModel.user_id)
+        .where(UserInfoModel.price >= 1)
+        .order_by(sort)
+    )
+    sql = str(
+        _paginate_user_query(query, sort, 0, 51, profile_probe=True).compile(
+            dialect=postgresql.dialect()
+        )
+    )
+    assert sql.count(f"ORDER BY users.created_at {order}") == 2
+    assert "LATERAL" in sql and "profile_probe.price" in sql

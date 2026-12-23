@@ -51,6 +51,8 @@ and gives you a beautiful dashboard to run it all from your browser.
   run them as one cluster, and invite other dashboards to share it.
 - 💾 **Storage aware.** Spread your archive over several drives, with warnings
   before one fills up.
+- ☁️ **Copies in the cloud.** Upload a creator's archive to your own Mega or
+  Gofile accounts. It splits to fit them, and videos can be shrunk on the way.
 - 🔔 **Webhooks and plugins.** Get notified when things happen, and extend
   UltimaScraper with plugins.
 - 🔐 **Private by design.** It runs on your own hardware, protects the
@@ -90,6 +92,7 @@ The full documentation is at [ultimahoarder.github.io/UltimaScraper](https://ult
 - 🧭 [Using the WebUI](https://ultimahoarder.github.io/UltimaScraper/user-guide/webui-overview/)
 - ⚡ [Running jobs](https://ultimahoarder.github.io/UltimaScraper/user-guide/job-management/)
 - 🔑 [Accounts, proxies and creators](https://ultimahoarder.github.io/UltimaScraper/user-guide/accounts-profiles/)
+- ☁️ [Uploading to Mega and Gofile](https://ultimahoarder.github.io/UltimaScraper/user-guide/uploads/)
 - 🐳 [Docker guide](https://ultimahoarder.github.io/UltimaScraper/operations/docker/)
 - ⬆️ [Upgrading](https://ultimahoarder.github.io/UltimaScraper/operations/upgrades/)
 - 🛠️ [Developing UltimaScraper](https://ultimahoarder.github.io/UltimaScraper/getting-started/native-development/)

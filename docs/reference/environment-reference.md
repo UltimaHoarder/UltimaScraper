@@ -69,7 +69,24 @@ These variables control the throughput and concurrency of the globally leased da
 
 ---
 
-## 5. Retired Variables
+## 5. Uploads
+
+Optional settings for [uploads](../user-guide/uploads.md), read by the backends and workers that run them.
+
+| Variable | Default | Description |
+|---|---|---|
+| `USR_UPLOAD_WORK_DIR` | `~/.cache/ultima_scraper/upload-encodes` | Folder for re-encoded videos until they are uploaded. |
+| `USR_UPLOAD_RAM_DIR` | `/dev/shm/usr-upload-encodes` | RAM folder used first when it has room. Set it empty to always use the disk. |
+| `USR_UPLOAD_MAX_ENCODER_UTIL` | `85` | A GPU takes no new encode while its encoder is busier than this percentage. |
+| `USR_UPLOAD_MAX_ENCODE_SESSIONS` | `3` | Most encodes at once on one GPU. |
+| `USR_MEGATOOLS_BIN`, `USR_MEGACMD_BIN` | *Found on the `PATH`* | The Mega program to use. |
+| `USR_AB_AV1_BIN` | *Found on the `PATH`* | The `ab-av1` program that finds the best quality per video. |
+| `USR_AB_AV1_FFMPEG_DIR` | *Empty* (set in the Docker images) | Folder of an ffmpeg with libvmaf, for VMAF scores. |
+| `USR_DROPMAIL_TOKEN` | *Empty* | Turns on DropMail as a temporary mail service. |
+
+---
+
+## 6. Retired Variables
 
 These policy controls moved to database-backed application settings (`management.settings`). The variables are no longer read; set the setting instead:
 

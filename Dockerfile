@@ -122,6 +122,42 @@ RUN apt-get update \
     && install -D -m 0755 /tmp/bento4/build/mp4decrypt /opt/bento4/mp4decrypt \
     && install -D -m 0755 /tmp/bento4/build/mp4dump /opt/bento4/mp4dump
 
+# ab-av1 for per-video CRF searches before uploads. Upstream publishes an
+# x86_64 binary only, so it is built for each target platform (arm64 too).
+FROM rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS ab-av1-builder
+
+ARG AB_AV1_VERSION=0.12.0
+
+RUN cargo install --locked --root /opt/ab-av1 "ab-av1@${AB_AV1_VERSION}"
+
+# An ffmpeg with libvmaf for ab-av1's VMAF scores: Debian's ffmpeg has no
+# libvmaf (XPSNR works with it). Used by ab-av1 only, through its PATH, so
+# downloads keep Debian's ffmpeg. BtbN's dated builds expire after a while;
+# mirror the archive if a rebuild needs this one after it is gone.
+FROM python:3.14.7-slim-trixie@sha256:83ff1d245a3d57d04152252d3ef9cb361494d0b3395abd65a5ebe91c401c8e83 AS ffmpeg-vmaf
+
+ARG TARGETARCH
+ARG FFMPEG_VMAF_RELEASE=autobuild-2026-11-30-12-45
+ARG FFMPEG_VMAF_NAME=ffmpeg-n8.1.3-1018-g945159fc5b
+ARG FFMPEG_VMAF_SHA256_AMD64=3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da
+ARG FFMPEG_VMAF_SHA256_ARM64=ecc3b94e08441bbb1d1ed4e1d27c6000d8f8e7069a74661db639b8228fce6fdd
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
+    && case "${TARGETARCH}" in \
+        amd64) arch=linux64; sum="${FFMPEG_VMAF_SHA256_AMD64}" ;; \
+        arm64) arch=linuxarm64; sum="${FFMPEG_VMAF_SHA256_ARM64}" ;; \
+        *) echo "no ffmpeg-vmaf build for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && name="${FFMPEG_VMAF_NAME}-${arch}-gpl-8.1" \
+    && curl -fsSL -o /tmp/ffmpeg.tar.xz \
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_VMAF_RELEASE}/${name}.tar.xz" \
+    && echo "${sum}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp \
+    && install -D -m 0755 "/tmp/${name}/bin/ffmpeg" /opt/ffmpeg-vmaf/bin/ffmpeg \
+    && install -D -m 0755 "/tmp/${name}/bin/ffprobe" /opt/ffmpeg-vmaf/bin/ffprobe \
+    && /opt/ffmpeg-vmaf/bin/ffmpeg -hide_banner -filters | grep -q libvmaf
+
 FROM python:3.14.7-slim-trixie@sha256:83ff1d245a3d57d04152252d3ef9cb361494d0b3395abd65a5ebe91c401c8e83 AS runtime-base
 
 # Bento4 first: pymp4 installs an unrelated mp4dump into /opt/venv/bin, and
@@ -130,11 +166,12 @@ ENV PATH="/opt/bento4/bin:/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     USR_LOG_DIR=/app/logs \
-    USR_PLUGINS_DIR=/app/__user_data__/plugins
+    USR_PLUGINS_DIR=/app/__user_data__/plugins \
+    USR_AB_AV1_FFMPEG_DIR=/opt/ffmpeg-vmaf/bin
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl ffmpeg libpq5 libssl3t64 openssl openssl-provider-legacy \
+        ca-certificates curl ffmpeg libpq5 megatools libssl3t64 openssl openssl-provider-legacy \
     && python -m pip uninstall --yes pip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 --shell /usr/sbin/nologin ultimascraper \
@@ -142,6 +179,8 @@ RUN apt-get update \
     && chown -R ultimascraper:ultimascraper /app /home/ultimascraper /data
 
 COPY --from=bento4-builder /opt/bento4/ /opt/bento4/bin/
+COPY --from=ab-av1-builder /opt/ab-av1/bin/ab-av1 /usr/local/bin/ab-av1
+COPY --from=ffmpeg-vmaf /opt/ffmpeg-vmaf/ /opt/ffmpeg-vmaf/
 COPY --from=deps /opt/venv /opt/venv
 
 WORKDIR /app

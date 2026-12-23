@@ -41,6 +41,7 @@ flowchart LR
 │   ├── Profiles & Auths          — Platform sessions, guest pools, and subscriptions
 │   ├── Job Execution & Telemetry — Submitting tasks, live metrics, and diagnostics
 │   ├── Content & Media Explorer  — Browsing feeds, content cards, and DRM playback
+│   ├── Uploads                   — Copying archives to Mega and Gofile, split into parts
 │   ├── Multi-Performer Streaming — High-scale MPS workflows and capacity tools
 │   └── Database Maintenance      — Table inspection, PostgreSQL VACUUM, and drives
 ├── Operations

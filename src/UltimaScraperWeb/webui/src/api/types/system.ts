@@ -109,6 +109,19 @@ export interface BackendDiskStats {
   write_bytes_per_sec: number;
 }
 
+export interface BackendGpuStats {
+  index: number;
+  vendor: string;
+  name: string;
+  utilization_percent: number | null;
+  encoder_percent: number | null;
+  memory_used_bytes: number | null;
+  memory_total_bytes: number | null;
+  temperature_c: number | null;
+  encode_sessions: number | null;
+  device: string | null;
+}
+
 export interface BackendSystemStats {
   timestamp: string;
   cpu_percent: number;
@@ -118,6 +131,8 @@ export interface BackendSystemStats {
   memory_free: number;
   memory_percent: number;
   disks: BackendDiskStats[];
+  /** Absent from backends older than GPU reporting. */
+  gpus?: BackendGpuStats[];
 }
 
 export interface BackendStatusResponse {

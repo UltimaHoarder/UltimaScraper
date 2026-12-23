@@ -34,6 +34,12 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs FFmp
 # --- connections ---------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def own_connections(monkeypatch):
+    """Kept connections belong to one event loop; another test may have left some."""
+    monkeypatch.setattr(media_module, "_playback_sessions", {})
+
+
 @pytest.fixture
 async def cdn(monkeypatch):
     """A server that counts connections, sets a cookie and can drop a request."""

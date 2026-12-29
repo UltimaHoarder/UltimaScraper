@@ -36,6 +36,19 @@ and `{"auth_id": ...}`; `null` clears it.
 You can also start a job from the **Users** and **Subscriptions** pages: select creators and click **Scrape**, or use
 **Download** on a creator's card.
 
+### Video covers
+
+A scrape can save each video's cover image, for media servers and file browsers. Turn on **Save video covers** in the
+backend's download settings: under **System Fleet**, open a drive and its **Download Settings**, or
+**Storage & Formats** in the backend's **Node Configuration**. It is off by default.
+
+- Covers go in a `Covers` folder next to `Videos` and are named by media ID, such as `9000000009.jpg`. If your directory
+  format doesn't use `{media_type}`, they go in the same folder as the videos.
+- They are saved while the scrape runs, so it works with **Download Media** off. To get covers for videos you already
+  have, scrape the creator again; covers that are already there are skipped.
+- Only videos the account can watch get one. A cover that can't be fetched is noted in the log and doesn't fail the job.
+- OnlyFans, LoyalFans, Privacy and DarkFans provide covers. Fansly isn't supported yet.
+
 ### Repeating jobs
 
 A job scheduled **Run every…** or with a cron expression repeats. Each run is its own job in the table, and the next

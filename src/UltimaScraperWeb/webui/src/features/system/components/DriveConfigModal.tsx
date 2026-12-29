@@ -92,6 +92,7 @@ export function DriveConfigModal({
   const [downloadOverwrite, setDownloadOverwrite] = useState(
     initialDriveSettings.downloadOverwrite
   );
+  const [saveVideoCovers, setSaveVideoCovers] = useState(initialDriveSettings.saveVideoCovers);
   const [metadataDirFormat, setMetadataDirFormat] = useState(
     initialDriveSettings.metadataDirFormat
   );
@@ -362,6 +363,7 @@ export function DriveConfigModal({
           text_length: downloadTextLength,
           date_format: downloadDateFormat,
           overwrite_files: downloadOverwrite,
+          save_video_covers: saveVideoCovers,
         },
       });
       showPropagationResult('Download settings saved', response.storage_propagation);
@@ -976,6 +978,19 @@ export function DriveConfigModal({
                     />
                     <span>Overwrite existing files</span>
                   </label>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={saveVideoCovers}
+                      onChange={(event) => setSaveVideoCovers(event.target.checked)}
+                    />
+                    <span>Save video covers</span>
+                  </label>
+                  <span className="dc-form-hint">
+                    Scrapes save each video&apos;s cover image in a Covers folder next to Videos, even
+                    with Download Media off.
+                  </span>
 
                   <div style={{ paddingTop: '10px' }}>
                     <button

@@ -319,6 +319,35 @@ describe('DriveConfigModal', () => {
     );
   });
 
+  it('saves the video covers switch, off when the backend has none set', async () => {
+    const onSaveSettings = vi.fn().mockResolvedValue(savedSettingsResponse(acknowledgedPropagation));
+    renderWithProviders(
+      <DriveConfigModal
+        drive={driveFixture}
+        backendId="backend-1"
+        settings={settingsFixture}
+        onClose={() => {}}
+        onAddDirectory={vi.fn()}
+        onRemoveDirectory={vi.fn()}
+        onUpdateDirectoryConfig={vi.fn()}
+        onSaveSettings={onSaveSettings}
+        onRefreshDrive={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /download settings/i }));
+    const covers = screen.getByRole('checkbox', { name: 'Save video covers' });
+    expect(covers).not.toBeChecked();
+    fireEvent.click(covers);
+    fireEvent.click(screen.getByRole('button', { name: /save download settings/i }));
+
+    await waitFor(() => {
+      expect(onSaveSettings).toHaveBeenCalledWith({
+        download_setup: expect.objectContaining({ save_video_covers: true, overwrite_files: true }),
+      });
+    });
+  });
+
   it('leaves staging directories to the global section', async () => {
     const stagingDirectories = [
       { path: '/dev/shm/staging', usage: ['drm'], policy: ['prefer'], min_free_bytes: 1024 },

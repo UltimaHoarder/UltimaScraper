@@ -68,6 +68,7 @@ const settingsFixture: SettingsResponse = {
     text_length: 255,
     date_format: '%Y-%m-%d',
     overwrite_files: true,
+    save_video_covers: true,
   },
   metadata_setup: {
     drives: [

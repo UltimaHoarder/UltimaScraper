@@ -95,6 +95,8 @@ export interface DownloadSetupSettings {
   text_length: number;
   date_format: string;
   overwrite_files: boolean;
+  /** Missing on backends older than the setting. */
+  save_video_covers?: boolean;
 }
 
 export interface MetadataSetupSettings {

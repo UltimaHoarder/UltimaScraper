@@ -288,6 +288,28 @@ describe('RemoteConfigModal', () => {
     expect(mockUpdateRemoteSettings.mock.calls[1][1].expected_version).toBe(4);
   });
 
+  it('loads the video covers switch and shares it with the cluster', async () => {
+    mockGetRemoteSettings.mockResolvedValue({
+      backend_id: 'alpha-worker-01',
+      settings: {
+        ...fixtureSettings,
+        download_setup: { ...fixtureSettings.download_setup, save_video_covers: true },
+      },
+      error: null,
+    });
+    render(<RemoteConfigModal backendId="alpha-worker-01" onClose={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Storage & Formats/i }));
+    expect(screen.getByRole('checkbox', { name: 'Save video covers' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Sync to Cluster' }));
+
+    const shared = expect.objectContaining({
+      download_setup: expect.objectContaining({ save_video_covers: true }),
+    });
+    await waitFor(() => expect(mockSyncSettingsToAll).toHaveBeenCalledWith(shared));
+    expect(mockUpdateRemoteSettings).toHaveBeenCalledWith('alpha-worker-01', shared);
+  });
+
   it('turns on HTTPS for other machines for this node only', async () => {
     render(<RemoteConfigModal backendId="alpha-worker-01" onClose={vi.fn()} />);
 

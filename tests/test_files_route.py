@@ -389,3 +389,23 @@ def test_scan_username_directories_rescans_a_root_once_it_recovers(
     assert first.unavailable_roots == [str(root)]
     assert second.unavailable_roots == []
     assert [match.path for match in second.matches] == [str(found)]
+
+
+def test_a_lost_video_is_never_answered_with_its_cover(tmp_path: Path) -> None:
+    root = tmp_path / "downloads"
+    config = _build_config(root)
+    config.settings.download_setup.filename_format = Path("{media_id}.{media_ext}")
+    folder = root / "OnlyFans/T/tester/Posts/Free"
+    (folder / "Covers").mkdir(parents=True)
+    (folder / "Covers/123.jpg").write_bytes(b"cover")
+
+    def find(suffix: str) -> Path | None:
+        return files_module.find_performer_media_file(
+            config, site_name="onlyfans", usernames=["tester"], filename_stem="123", suffix=suffix
+        )
+
+    assert find(".mp4") is None
+    assert find(".png") == folder / "Covers/123.jpg"
+    (folder / "Videos").mkdir()
+    (folder / "Videos/renamed_123.mov").write_bytes(b"video")
+    assert find(".mp4") == folder / "Videos/renamed_123.mov"

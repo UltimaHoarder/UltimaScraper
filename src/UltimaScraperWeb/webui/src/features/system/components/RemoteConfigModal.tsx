@@ -66,6 +66,7 @@ export function RemoteConfigModal({ backendId, onClose }: RemoteConfigModalProps
   const [downloadTextLength, setDownloadTextLength] = useState(255);
   const [downloadDateFormat, setDownloadDateFormat] = useState('%Y-%m-%d');
   const [downloadOverwriteFiles, setDownloadOverwriteFiles] = useState(true);
+  const [saveVideoCovers, setSaveVideoCovers] = useState(false);
   const [metadataDirectoryFormat, setMetadataDirectoryFormat] = useState('');
   const [previewsDirectory, setPreviewsDirectory] = useState('');
   const [subtitlesDirectory, setSubtitlesDirectory] = useState('');
@@ -125,6 +126,7 @@ export function RemoteConfigModal({ backendId, onClose }: RemoteConfigModalProps
           setDownloadTextLength(s.download_setup?.text_length || 255);
           setDownloadDateFormat(s.download_setup?.date_format || '%Y-%m-%d');
           setDownloadOverwriteFiles(s.download_setup?.overwrite_files ?? true);
+          setSaveVideoCovers(s.download_setup?.save_video_covers ?? false);
           setMetadataDirectoryFormat(s.metadata_setup?.directory_format || '');
           setPreviewsDirectory(s.previews_directory || '');
           setSubtitlesDirectory(s.subtitles_directory || '');
@@ -167,6 +169,7 @@ export function RemoteConfigModal({ backendId, onClose }: RemoteConfigModalProps
       text_length: downloadTextLength,
       date_format: downloadDateFormat,
       overwrite_files: downloadOverwriteFiles,
+      save_video_covers: saveVideoCovers,
     },
     metadata_setup: {
       drives: [],
@@ -236,6 +239,7 @@ export function RemoteConfigModal({ backendId, onClose }: RemoteConfigModalProps
           text_length: downloadTextLength,
           date_format: downloadDateFormat,
           overwrite_files: downloadOverwriteFiles,
+          save_video_covers: saveVideoCovers,
         },
         metadata_setup: {
           drives: settings?.metadata_setup?.drives || [],
@@ -812,6 +816,18 @@ export function RemoteConfigModal({ backendId, onClose }: RemoteConfigModalProps
                             <span>Overwrite existing files</span>
                           </label>
                           <span className="rc-setting-hint">If disabled, completed files on disk are preserved.</span>
+                        </div>
+
+                        <div className="rc-setting-item" style={{ justifyContent: 'center' }}>
+                          <label className="rc-checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={saveVideoCovers}
+                              onChange={(e) => setSaveVideoCovers(e.target.checked)}
+                            />
+                            <span>Save video covers</span>
+                          </label>
+                          <span className="rc-setting-hint">Scrapes save each video&apos;s cover image in a Covers folder next to Videos, even with Download Media off.</span>
                         </div>
                       </div>
                     </div>

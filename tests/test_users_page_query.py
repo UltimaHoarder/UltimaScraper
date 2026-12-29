@@ -186,3 +186,26 @@ def test_the_first_stage_matches_an_index(sort_by, index, definition):
         # Read backwards, an ascending index gives a plain descending order.
         assert order == f"user_infos.{sort_by} DESC"
         assert str(stage.where).startswith(f"user_infos.{sort_by} > ")
+
+
+def test_creators_with_media_but_no_posts_come_from_their_own_index(people):
+    """Looking for them among millions of creators in ID order timed out."""
+    stages = user_sort_stages("post_count", False, min_video_count=1)
+    index = next(
+        i for i in UserInfoModel.__table__.indexes if i.name == "idx_user_infos_media_without_posts"
+    )
+    definition = str(CreateIndex(index).compile(dialect=postgresql.dialect()))
+    assert "(user_id) WHERE post_count <= 0 AND (video_count > 0 OR image_count > 0)" in definition
+    where = str(
+        stages[0].where.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    ).replace("user_infos.", "")
+    assert where == "post_count <= 0 AND (video_count > 0 OR image_count > 0)"
+
+    people.execute(UserInfoModel.__table__.update().values(video_count=2))
+    # User 7 has no info row, so no videos either.
+    assert read_ids(people, stages, 0, 10) == [1, 3, 5, 2, 6, 4]
+    descending = user_sort_stages("post_count", True, min_image_count=1, min_video_count=1)
+    assert read_ids(people, descending, 0, 10) == [4, 6, 2, 1, 3, 5]
+    assert [read_ids(people, stages, n, 1) for n in range(6)] == [[1], [3], [5], [2], [6], [4]]

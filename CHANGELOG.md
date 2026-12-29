@@ -52,8 +52,10 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 - **Users:** sorting by date, price, post count or last check no longer times
   out on large databases. Creators who were never checked come last. Upgrading
-  adds an index on post counts, which can take several minutes on a large
-  database.
+  adds two small indexes on post counts, which can take several minutes on a
+  large database.
+- **Users:** the totals no longer time out when a lot of creators match. They are
+  then estimated from a sample and shown with a "~".
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.

@@ -17,7 +17,7 @@ test('user pages and pagination survive a slow or failed exact total', async ({ 
         return route.fulfill({ json: { success: false, users: [], error: 'statement timeout' } });
       }
       return route.fulfill({ json: { success: true, users: [], total: 150, active: 150,
-        inactive: 0, free: 0, paid: 150, avg_price: 5 } });
+        inactive: 0, free: 0, paid: 150, avg_price: 5, estimated: totalsRequests > 2 } });
     }
     expect(params.get('include_stats')).toBe('false');
     const offset = Number(params.get('offset') || 0);
@@ -47,4 +47,9 @@ test('user pages and pagination survive a slow or failed exact total', async ({ 
   await expect(page.getByRole('link', { name: '@count_test_150', exact: true }).first()).toBeVisible();
   expect(totalsRequests).toBe(2);
   await expect(page.getByText('All users loaded')).toBeVisible();
+
+  // Too many matches to count: the totals say they are estimates.
+  await page.reload();
+  await expect(page.getByText('~150 Creators in Roster')).toBeVisible();
+  await expect(page.getByText(/Showing \d+ of ~150 users/)).toBeVisible();
 });

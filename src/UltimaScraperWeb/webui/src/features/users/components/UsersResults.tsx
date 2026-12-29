@@ -20,6 +20,7 @@ interface UsersResultsProps {
   allUsers: UserInfo[];
   loadedCount: number;
   totalCount: number | null;
+  totalsEstimated?: boolean;
   searchQuery: string;
   viewMode: 'table' | 'grid';
   selectedUsers: Set<string>;
@@ -53,6 +54,7 @@ export function UsersResults({
   allUsers,
   loadedCount,
   totalCount,
+  totalsEstimated = false,
   searchQuery,
   viewMode,
   selectedUsers,
@@ -112,7 +114,7 @@ export function UsersResults({
         <>
           <div className="users-results-info">
             <span className="users-count">
-              Showing {loadedCount.toLocaleString()}{totalCount != null && ` of ${totalCount.toLocaleString()}`}{' '}
+              Showing {loadedCount.toLocaleString()}{totalCount != null && ` of ${totalsEstimated ? '~' : ''}${totalCount.toLocaleString()}`}{' '}
               {favoriteOnly ? 'favourite' : 'user'}
               {totalCount !== 1 ? 's' : ''}
             </span>

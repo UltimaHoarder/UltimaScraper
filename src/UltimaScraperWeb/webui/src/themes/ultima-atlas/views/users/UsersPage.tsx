@@ -85,6 +85,7 @@ export function UsersPage({
         unscrapedCount={controller.unscrapedCount}
         avgPrice={controller.avgPrice}
         totalsStatus={controller.totalsStatus}
+        totalsEstimated={controller.stats?.estimated}
         onRetryTotals={controller.retryTotals}
         viewMode={controller.viewMode}
         onViewModeChange={controller.setViewMode}
@@ -153,6 +154,7 @@ export function UsersPage({
           allUsers={controller.visibleUsers}
           loadedCount={controller.loadedCount}
           totalCount={controller.totalCount}
+          totalsEstimated={controller.stats?.estimated}
               searchQuery={controller.searchQuery}
               viewMode={controller.viewMode}
               selectedUsers={controller.selectedUsers}

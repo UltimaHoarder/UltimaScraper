@@ -37,6 +37,7 @@ export interface UsersStats {
   free: number;
   paid: number;
   avgPrice: string;
+  estimated: boolean;
 }
 
 export const USER_FILTER_OPTIONS = [
@@ -164,6 +165,7 @@ export function buildUsersStats(
     free: usersData.free ?? 0,
     paid: usersData.paid ?? 0,
     avgPrice: Number(usersData.avg_price ?? 0).toFixed(2),
+    estimated: usersData.estimated ?? false,
   };
 }
 

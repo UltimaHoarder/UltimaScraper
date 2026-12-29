@@ -37,6 +37,8 @@ export interface UsersListResponse {
   avg_price: number | null;
   free: number | null;
   paid: number | null;
+  /** The totals come from a sample: too many users match to count them all. */
+  estimated?: boolean;
   has_more?: boolean | null;
   error?: string;
 }

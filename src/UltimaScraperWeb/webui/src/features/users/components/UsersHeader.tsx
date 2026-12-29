@@ -40,6 +40,7 @@ export function UsersHeader({
   unscrapedCount = 0,
   avgPrice,
   totalsStatus = 'ready',
+  totalsEstimated = false,
   onRetryTotals,
   viewMode,
   onViewModeChange,
@@ -48,6 +49,11 @@ export function UsersHeader({
 }: UsersHeaderProps) {
   const formattedAvgPrice =
     typeof avgPrice === 'number' ? avgPrice.toFixed(2) : avgPrice;
+
+  const count = (value: number | null | undefined, digits = 1) => {
+    if (value == null) return '—';
+    return totalsEstimated ? `~${value.toLocaleString('en-US')}` : String(value).padStart(digits, '0');
+  };
 
   return (
     <section className="users-workspace-stage" aria-label="Roster workspace header">
@@ -66,9 +72,9 @@ export function UsersHeader({
         <div className="users-workspace-meta">
           <div className="users-header-status">
             <span className="users-dot users-dot--live" />
-            <span>{totalRosterCount ?? '—'} {entityLabel} in Roster</span>
+            <span>{count(totalRosterCount)} {entityLabel} in Roster</span>
             <span className="users-header-divider" />
-            <span>{activeRosterCount ?? '—'} Active</span>
+            <span>{count(activeRosterCount)} Active</span>
             {totalsStatus !== 'ready' && <span role="status">{totalsStatus === 'loading' ? 'Loading totals…' : <>Totals unavailable <button type="button" onClick={onRetryTotals}>Retry</button></>}</span>}
           </div>
 
@@ -113,8 +119,8 @@ export function UsersHeader({
           <>
             <div className="users-metric-tile">
               <span>Total {entityLabel}</span>
-              <strong>{totalRosterCount == null ? '—' : String(totalRosterCount).padStart(2, '0')}</strong>
-              <small>Across all platforms</small>
+              <strong>{count(totalRosterCount, 2)}</strong>
+              <small>{totalsEstimated ? 'Estimated from a sample' : 'Across all platforms'}</small>
             </div>
             <div className="users-metric-tile">
               <span>Live Watched</span>
@@ -140,7 +146,7 @@ export function UsersHeader({
       </div>
 
       {/* ── Tier 3: Universal Search & Filter Toolbar ── */}
-      <UsersToolbar {...toolbarProps} />
+      <UsersToolbar {...toolbarProps} totalsEstimated={totalsEstimated} />
 
       {/* ── Workspace Body (together inside the same stage) ── */}
       {children && <div className="users-workspace-body">{children}</div>}

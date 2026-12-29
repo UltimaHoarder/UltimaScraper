@@ -662,3 +662,28 @@ def test_users_route_pages_through_every_sort(archive, monkeypatch, sort_by, des
         assert values == sorted(values, reverse=descending)
         paid = read(limit=100, offset=0, min_price=1)["users"]
         assert paid and all(user["price"] >= 1 for user in paid)
+
+
+def test_users_totals_are_estimated_from_an_even_sample(archive, monkeypatch):
+    from sqlmodel import Session as SQLModelSession
+    from sqlmodel import func, select
+    from ultima_scraper_backend.services import user_totals
+
+    with archive.begin() as conn:
+        conn.execute(text("INSERT INTO onlyfans.users(id,username,active,performer) "
+                          "SELECT g*7,'s'||g,true,g%4=0 FROM generate_series(1000,40999) g"))
+    with archive.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("VACUUM ANALYZE onlyfans.users"))
+    monkeypatch.setattr(user_totals, "SAMPLE_USERS", 2_000)
+    with SQLModelSession(archive.execution_options(schema_translate_map={None: "onlyfans"})) as session:
+        assert user_totals._read_sample(session, "onlyfans", True) is None  # small: count exactly
+        monkeypatch.setattr(user_totals, "SAMPLE_FROM_USERS", 1_000)
+        for performers, expected in ((True, 10_000), (False, 40_000)):
+            sample = user_totals._read_sample(session, "onlyfans", performers)
+            assert len(sample.ids) == len(set(sample.ids))
+            assert len(sample.ids) * sample.weight == pytest.approx(expected, rel=0.15)
+            query = select(func.count(UserModel.id), func.count(UserModel.id), 0, 0.0, 0)
+            if performers:
+                query = query.where(UserModel.performer.is_(True))
+            totals = user_totals.read_user_totals(session, query, lambda found=sample: found)
+            assert totals.estimated and totals.total == pytest.approx(expected, rel=0.2)

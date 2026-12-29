@@ -37,6 +37,8 @@ export interface UsersToolbarProps {
   // Result metrics
   loadedCount?: number;
   totalCount?: number | null;
+  /** The totals are estimates, shown with a "~". */
+  totalsEstimated?: boolean;
   totalUsers?: number;
 }
 
@@ -62,6 +64,7 @@ export function UsersToolbar({
   selectedLoadoutName,
   loadedCount,
   totalCount,
+  totalsEstimated = false,
   totalUsers = 0,
 }: UsersToolbarProps) {
   const isFilterActive = activeFilterCount > 0 || Boolean(selectedLoadoutName);
@@ -195,7 +198,7 @@ export function UsersToolbar({
       {/* 6. Result count */}
       <span className="users-toolbar__count">
         {totalCount != null && totalCount > 0
-          ? `${(loadedCount ?? totalUsers).toLocaleString()} / ${totalCount.toLocaleString()} visible`
+          ? `${(loadedCount ?? totalUsers).toLocaleString()} / ${totalsEstimated ? '~' : ''}${totalCount.toLocaleString()} visible`
           : `${totalUsers.toLocaleString()} creators`}
       </span>
     </div>

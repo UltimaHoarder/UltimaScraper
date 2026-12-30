@@ -222,7 +222,6 @@ export function createDriveSettingsDraft(settings: SettingsResponse) {
     downloadTextLength: settings.download_setup.text_length,
     downloadDateFormat: settings.download_setup.date_format,
     downloadOverwrite: settings.download_setup.overwrite_files,
-    saveVideoCovers: settings.download_setup.save_video_covers ?? false,
     metadataDirFormat: settings.metadata_setup.directory_format,
   };
 }

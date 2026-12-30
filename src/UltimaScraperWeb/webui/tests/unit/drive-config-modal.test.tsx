@@ -319,7 +319,7 @@ describe('DriveConfigModal', () => {
     );
   });
 
-  it('saves the video covers switch, off when the backend has none set', async () => {
+  it('leaves video covers to the node configuration', async () => {
     const onSaveSettings = vi.fn().mockResolvedValue(savedSettingsResponse(acknowledgedPropagation));
     renderWithProviders(
       <DriveConfigModal
@@ -336,16 +336,12 @@ describe('DriveConfigModal', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /download settings/i }));
-    const covers = screen.getByRole('checkbox', { name: 'Save video covers' });
-    expect(covers).not.toBeChecked();
-    fireEvent.click(covers);
+    expect(screen.queryByRole('checkbox', { name: 'Save video covers' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /save download settings/i }));
 
-    await waitFor(() => {
-      expect(onSaveSettings).toHaveBeenCalledWith({
-        download_setup: expect.objectContaining({ save_video_covers: true, overwrite_files: true }),
-      });
-    });
+    // The backend keeps a setting that the update leaves out.
+    await waitFor(() => expect(onSaveSettings).toHaveBeenCalled());
+    expect(onSaveSettings.mock.calls[0][0].download_setup).not.toHaveProperty('save_video_covers');
   });
 
   it('leaves staging directories to the global section', async () => {

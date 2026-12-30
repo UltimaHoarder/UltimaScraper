@@ -32,11 +32,11 @@ All notable changes to UltimaScraper are listed here. The format follows
   their thumbnail there, unless the message is still locked.
 - **Content cards:** "View all media" opens every image, video and audio file of
   a post or message in one window.
-- **Video covers:** turn on **Save video covers** in a backend's download
-  settings and scrapes save each video's cover image, named by media ID, in a
-  `Covers` folder next to `Videos`. It works with **Download Media** off, so
-  scraping again fills in covers for videos you already have. It is off by
-  default, and Fansly isn't supported yet.
+- **Video covers:** turn on **Save video covers** in a backend's **Node
+  Configuration**, under **Storage & Formats**, and scrapes save each video's
+  cover image, named by media ID, in a `Covers` folder next to `Videos`. It
+  works with **Download Media** off, so scraping again fills in covers for
+  videos you already have. It is off by default, and Fansly isn't supported yet.
 
 ### Changed
 

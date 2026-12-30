@@ -38,9 +38,9 @@ You can also start a job from the **Users** and **Subscriptions** pages: select 
 
 ### Video covers
 
-A scrape can save each video's cover image, for media servers and file browsers. Turn on **Save video covers** in the
-backend's download settings: under **System Fleet**, open a drive and its **Download Settings**, or
-**Storage & Formats** in the backend's **Node Configuration**. It is off by default.
+A scrape can save each video's cover image, for media servers and file browsers. Under **System Fleet**, open the
+backend's **Node Configuration** and turn on **Save video covers** in **Storage & Formats**. It applies to all of the
+backend's drives and is off by default.
 
 - Covers go in a `Covers` folder next to `Videos` and are named by media ID, such as `9000000009.jpg`. If your directory
   format doesn't use `{media_type}`, they go in the same folder as the videos.

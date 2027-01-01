@@ -92,8 +92,9 @@ Certain premium platforms distribute video content encrypted with **Widevine Con
 1. **Automated Decryption**: During scrape jobs, if a stream is encrypted (CENC / Widevine), workers extract the PSSH header, request licensing keys from the platform, and automatically decrypt video and audio streams using `ffmpeg` and decryption binaries.
 2. **Device Registration**:
    - Navigate to **Settings → DRM Devices**.
-   - Upload your Widevine Content Decryption Module files (`client_id.bin` and `private_key.pem`).
-   - The backend validates the CDM version and assigns it to download workers automatically.
+   - Choose the two files of your Widevine device dump on the backend's disk: the client ID blob (often `client_id.bin`) and the private key (often `private_key.pem`). They must come from the same dump.
+   - Save, then restart the backend: download workers read the files when they start.
+   - Backends that use the same settings share these paths. One that doesn't have a file at its path looks for the same file name in its own `ultima_scraper_verse/drm_device` config folder.
 
 ---
 

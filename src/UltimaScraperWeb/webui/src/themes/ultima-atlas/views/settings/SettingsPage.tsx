@@ -3,6 +3,7 @@ import { WorkspacePageHeader } from '../../../../shared/ui/WorkspacePageHeader';
 
 import { SecuritySettingsSection } from '../../../../features/settings/components/SecuritySettingsSection';
 import { ConnectionsSettingsSection } from '../../../../features/settings/components/ConnectionsSettingsSection';
+import { DrmSettingsSection } from '../../../../features/settings/components/DrmSettingsSection';
 import { AppearanceSettingsSection } from '../../../../features/settings/components/AppearanceSettingsSection';
 import { DeveloperSettingsSection } from '../../../../features/settings/components/DeveloperSettingsSection';
 import { AboutSettingsSection } from '../../../../features/settings/components/AboutSettingsSection';
@@ -11,7 +12,7 @@ import { useAppBootstrap } from '../../../../app/bootstrap/AppBootstrapProvider'
 import type { SettingsTab, WebUISettingsTab } from '../../../../features/settings/lib/settingsUtils';
 import './SettingsPage.css';
 
-const VALID_TABS: WebUISettingsTab[] = ['security', 'connections', 'appearance', 'developer', 'about'];
+const VALID_TABS: WebUISettingsTab[] = ['security', 'connections', 'drm', 'appearance', 'developer', 'about'];
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,6 +72,7 @@ export function SettingsPage() {
         <div className="settings-content">
           {activeTab === 'security' && <SecuritySettingsSection />}
           {activeTab === 'connections' && <ConnectionsSettingsSection />}
+          {activeTab === 'drm' && <DrmSettingsSection />}
           {activeTab === 'appearance' && <AppearanceSettingsSection />}
           {activeTab === 'developer' && <DeveloperSettingsSection />}
           {activeTab === 'about' && <AboutSettingsSection />}

@@ -146,6 +146,7 @@ export function PathField({ mode, value, onChange, placeholder, label }: PathFie
         type="text"
         className="setup-form-input"
         aria-label={label}
+        title={value || undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}

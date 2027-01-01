@@ -3,6 +3,7 @@ import type { SettingsResponse } from '../../../api/types/settings';
 export type WebUISettingsTab =
   | 'security'
   | 'connections'
+  | 'drm'
   | 'appearance'
   | 'developer'
   | 'about';
@@ -49,6 +50,7 @@ export const RESERVED_CONFLICT_FIELDS = new Set([
 export const WEBUI_TAB_META: Record<WebUISettingsTab, { label: string; description: string }> = {
   security: { label: 'Security & Access', description: 'WebUI password, active sessions and credentials' },
   connections: { label: 'Fleet Connections', description: 'Active scraper backends and auto-failover' },
+  drm: { label: 'DRM Devices', description: 'Widevine files for protected videos' },
   appearance: { label: 'Appearance & UI', description: 'Theme selection, visual density and telemetry polling' },
   developer: { label: 'Developer', description: 'Developer mode for plugins and mocks' },
   about: { label: 'About & Diagnostics', description: 'System versions, connected cluster and local state' },
@@ -57,6 +59,7 @@ export const WEBUI_TAB_META: Record<WebUISettingsTab, { label: string; descripti
 export const TAB_META: Record<SettingsTab, { label: string; description: string }> = {
   security: { label: 'Security & Access', description: 'WebUI password, active sessions and credentials' },
   connections: { label: 'Fleet Connections', description: 'Active scraper backends and auto-failover' },
+  drm: { label: 'DRM Devices', description: 'Widevine files for protected videos' },
   appearance: { label: 'Appearance & UI', description: 'Theme selection, visual density and telemetry polling' },
   developer: { label: 'Developer', description: 'Developer mode for plugins and mocks' },
   about: { label: 'About & Diagnostics', description: 'System versions, connected cluster and local state' },

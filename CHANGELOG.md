@@ -8,6 +8,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Added
 
+- **Settings:** a **DRM Devices** tab shows which Widevine device files the backend
+  uses and lets you change them. Before, they could only be set during setup.
 - **Uploads:** **Tools → Upload** copies a performer's downloaded media to your
   Mega or Gofile accounts, split into parts that fit them. It can re-encode
   videos on the way, adds the posts' metadata, and gives each part a share

@@ -6,7 +6,7 @@ interface SettingsTabsProps {
   tabs?: SettingsTab[];
 }
 
-const DEFAULT_WEBUI_TABS: WebUISettingsTab[] = ['security', 'connections', 'appearance', 'developer', 'about'];
+const DEFAULT_WEBUI_TABS: WebUISettingsTab[] = ['security', 'connections', 'drm', 'appearance', 'developer', 'about'];
 
 export function SettingsTabs({ activeTab, onTabChange, tabs = DEFAULT_WEBUI_TABS }: SettingsTabsProps) {
   return (

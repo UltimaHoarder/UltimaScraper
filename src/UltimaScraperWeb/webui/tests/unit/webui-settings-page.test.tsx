@@ -92,11 +92,12 @@ describe('WebUI SettingsPage', () => {
     });
   });
 
-  it('renders all four WebUI settings tabs', () => {
+  it('renders the WebUI settings tabs', () => {
     renderWithProviders(<SettingsPage />);
 
     expect(screen.getByRole('button', { name: /Security & Access/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Fleet Connections/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /DRM Devices/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Appearance & UI/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /About & Diagnostics/i })).toBeInTheDocument();
   });

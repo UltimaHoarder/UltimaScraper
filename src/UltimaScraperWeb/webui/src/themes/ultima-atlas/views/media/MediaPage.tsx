@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { browseMedia } from '../../../../api/database';
-import { getMediaFileUrl } from '../../../../api/media';
+import { getLocalThumbnailUrl, getMediaFileUrl } from '../../../../api/media';
 import type { MediaBrowserResponse, MediaItem as DatabaseMediaItem } from '../../../../api/types/database';
 import { LazyVideoPlayer } from '../../../../components/LazyVideoPlayer';
 import {
@@ -20,6 +20,28 @@ interface MediaItem {
   filename: string;
   size: number;
   site: string;
+}
+
+/**
+ * A video's tile: a still of the saved file, or only the play badge without one.
+ * A player here would open the full video from the site for every tile, and hold
+ * it open through the account's proxy.
+ */
+function VideoTile({ item }: { item: MediaItem }) {
+  const [hasStill, setHasStill] = useState(true);
+  return (
+    <>
+      {hasStill ? (
+        <img
+          src={getLocalThumbnailUrl(item.site, item.numericId)}
+          alt=""
+          loading="lazy"
+          onError={() => setHasStill(false)}
+        />
+      ) : null}
+      <div className="video-badge">▶</div>
+    </>
+  );
 }
 
 export function MediaPage() {
@@ -192,10 +214,7 @@ export function MediaPage() {
               {item.type === 'image' ? (
                 <img src={item.url} alt="" loading="lazy" />
               ) : (
-                <>
-                  <video src={item.url} preload="metadata" muted />
-                  <div className="video-badge">▶</div>
-                </>
+                <VideoTile item={item} />
               )}
             </div>
           ))}

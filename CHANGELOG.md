@@ -61,6 +61,8 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **Jobs:** an open job page no longer slows its own download. It streamed every
   video being downloaded a second time, as a preview; videos now get a still
   once they are saved.
+- **Media page:** video tiles show a still of the saved file. They opened the full
+  video from the site for every tile, which could slow running downloads.
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.

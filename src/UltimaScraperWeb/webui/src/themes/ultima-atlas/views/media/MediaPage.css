@@ -103,11 +103,15 @@
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.15);
 }
 
-.masonry-item img,
-.masonry-item video {
+.masonry-item img {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Room for the play badge until the still loads, or when there is none */
+.masonry-item.is-video {
+  min-height: 140px;
 }
 
 /* Video badge */

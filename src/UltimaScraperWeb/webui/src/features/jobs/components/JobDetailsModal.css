@@ -2112,8 +2112,7 @@
   border-radius: 50%;
 }
 
-.jdm-runbook-media-preview img,
-.jdm-runbook-media-preview video {
+.jdm-runbook-media-preview img {
   position: absolute;
   inset: 0;
   z-index: 2;

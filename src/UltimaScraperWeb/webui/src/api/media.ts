@@ -14,6 +14,14 @@ export function getMediaFileUrl(siteName: string, mediaId: number): string {
   );
 }
 
+/** A still made from the file on disk; the site is never asked for one. */
+export function getLocalThumbnailUrl(siteName: string, mediaId: number): string {
+  const base = getApiBaseUrl();
+  return backendUrl(
+    `${base}/api/v1/media/thumbnail/${encodeURIComponent(siteName)}/${mediaId}?local_only=true`,
+  );
+}
+
 const STREAM_PATH = /\/api\/v1\/media\/stream\/([^/?#]+)\/(\d+)$/;
 
 /** The site and media a plain stream URL plays, or null for any other URL. */

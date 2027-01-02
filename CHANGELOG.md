@@ -58,6 +58,9 @@ All notable changes to UltimaScraper are listed here. The format follows
   large database.
 - **Users:** the totals no longer time out when a lot of creators match. They are
   then estimated from a sample and shown with a "~".
+- **Jobs:** an open job page no longer slows its own download. It streamed every
+  video being downloaded a second time, as a preview; videos now get a still
+  once they are saved.
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.

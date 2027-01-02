@@ -750,7 +750,7 @@ describe('JobDetailsModal', () => {
     expect(screen.getAllByText('783.mp4').length).toBeGreaterThan(0);
     expect(screen.getByText(/Posts · #783/i)).toBeInTheDocument();
     expect(screen.getAllByText('downloading').length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText(/Preview of 783.mp4/i).length).toBeGreaterThan(0);
+    expect(screen.queryByAltText(/Preview of 783.mp4/i)).not.toBeInTheDocument();
     expect(screen.getAllByText('2.0 MB/s').length).toBeGreaterThan(0);
     expect(screen.getByText('782.jpg')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /job execution runbook/i })).toBeInTheDocument();

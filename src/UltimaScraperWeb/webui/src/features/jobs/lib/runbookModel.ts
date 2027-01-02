@@ -1,6 +1,6 @@
 import {
   getJobTaskResultFileUrl,
-  getMediaFileUrl,
+  getLocalThumbnailUrl, getMediaFileUrl,
   getMediaProxyUrl,
 } from '../../../api/media';
 import type { TaskDetail } from '../../../api/types/jobs';
@@ -382,6 +382,23 @@ export function mediaPreviewUrls(
   }
 
   return [...new Set(candidates.filter((candidate): candidate is string => Boolean(candidate)))];
+}
+
+/**
+ * The pictures to try for a file's small preview. A video gets a still of the
+ * saved file, and nothing while it downloads: a player here would stream every
+ * video in flight a second time, through the same proxy as the download.
+ */
+export function mediaThumbnailUrls(
+  entry: RunbookMediaEntry,
+  task: TaskDetail,
+  jobId: string,
+): string[] {
+  const kind = mediaKind(entry.path || entry.url);
+  if (kind === 'image') return mediaPreviewUrls(entry, task, jobId);
+  const mediaId = Number(entry.mediaId || Number.NaN);
+  if (kind !== 'video' || entry.isLive || !Number.isFinite(mediaId)) return [];
+  return [getLocalThumbnailUrl(task.site?.toLowerCase() || 'onlyfans', mediaId)];
 }
 
 export function parseLiveTransfer(event: WebSocketEvent | null | undefined, jobId: string): LiveTransfer | null {

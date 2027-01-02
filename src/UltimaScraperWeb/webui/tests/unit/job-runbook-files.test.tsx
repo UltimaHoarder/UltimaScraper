@@ -23,11 +23,11 @@ const task = {
   },
 } as unknown as TaskDetail;
 
-function renderPanel(liveEvent: Record<string, unknown>) {
+function renderPanel(liveEvent: Record<string, unknown>, shownTask = task) {
   return render(
     <JobRunbookPipeline
       jobId="job-1"
-      tasks={[task]}
+      tasks={[shownTask]}
       liveEvent={{ event: 'download_progress', job_id: 'job-1', task_id: 'task-1', ...liveEvent } as unknown as WebSocketEvent}
       isStreaming={false}
       isLiveJob
@@ -84,5 +84,27 @@ describe('files in a download task', () => {
     const section = within(screen.getByRole('region', { name: /Media transfers inside/ }));
     expect(section.getByText('798 files')).toBeInTheDocument();
     expect(section.getByText('1 active')).toBeInTheDocument();
+  });
+
+  it('never opens a player: a video in flight has no preview, a saved one a still', () => {
+    const finished = {
+      ...task,
+      result: {
+        ...(task.result as Record<string, unknown>),
+        output: { download_results: [{ media_id: 7, status: 'downloaded', path: '/data/posts/7.mp4' }] },
+      },
+    } as unknown as TaskDetail;
+    const { container } = renderPanel(
+      { media_id: 1, active_transfers: [{ media_id: 1, path: '/data/posts/1.mp4', processed_bytes: 50, expected_bytes: 100 }] },
+      finished,
+    );
+
+    expect(container.querySelector('video')).toBeNull();
+    const images = [...container.querySelectorAll<HTMLImageElement>('.jdm-runbook-media-preview img')];
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      expect(image.src).toMatch(/\/api\/v1\/media\/thumbnail\/onlyfans\/7\?local_only=true$/);
+    }
+    expect(images[0]).toHaveAccessibleName('Preview of 7.mp4');
   });
 });

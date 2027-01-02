@@ -26,6 +26,7 @@ import {
   mediaGlyph,
   mediaKind,
   mediaPreviewUrls,
+  mediaThumbnailUrls,
   mediaProgress,
   normalizedMediaState,
   parseLiveTransfer,
@@ -102,7 +103,7 @@ function MediaPreview({
 }) {
   const kind = mediaKind(entry.path || entry.url);
   const previewUrls = useMemo(
-    () => mediaPreviewUrls(entry, task, jobId),
+    () => mediaThumbnailUrls(entry, task, jobId),
     [entry, jobId, task],
   );
   const previewSetKey = `${entry.key}\n${previewUrls.join('\n')}`;
@@ -125,21 +126,11 @@ function MediaPreview({
       <span className="jdm-runbook-media-preview-fallback" aria-hidden="true">
         {mediaGlyph(kind)}
       </span>
-      {previewUrl && kind === 'image' ? (
+      {previewUrl ? (
         <img
           src={previewUrl}
-          alt=""
+          alt={kind === 'video' ? `Preview of ${fileName(entry.path || entry.url) || 'downloaded video'}` : ''}
           loading="lazy"
-          onError={useNextPreview}
-        />
-      ) : null}
-      {previewUrl && kind === 'video' ? (
-        <video
-          src={previewUrl}
-          muted
-          playsInline
-          preload="metadata"
-          aria-label={`Preview of ${fileName(entry.path || entry.url) || 'downloaded video'}`}
           onError={useNextPreview}
         />
       ) : null}

@@ -6,6 +6,18 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ## [Unreleased]
 
+## [10.1.0] - 2027-01-02
+
+Videos play from the site without downloading them first, protected ones
+included. Jobs can repeat, damaged videos are found and replaced, and media can
+be uploaded to Mega or Gofile.
+
+Upgrading from 10.0.0 adds tables, columns and indexes to the database the first
+time the backend starts. On a large database that can take several minutes. Back
+up first. If you use the bundled PostgreSQL with your own Compose files, read
+[Bundled PostgreSQL 16 and 18](docs/operations/upgrades.md#bundled-postgresql-16-and-18)
+before you replace `docker-compose.yml`.
+
 ### Added
 
 - **Languages:** the WebUI can be shown in Chinese (Simplified), Japanese, Hindi,
@@ -24,8 +36,8 @@ All notable changes to UltimaScraper are listed here. The format follows
   scroll, and has filters and an unread-only switch.
 - **Profiles:** a **Statistics** tab charts a creator's posts and totals over time,
   and a button searches the web for them.
-- **Accounts:** **Scrape Paid Subscription Messages** gets the messages of every paid subscription,
-  active or expired.
+- **Accounts:** **Scrape Paid Subscription Messages** gets the messages of every
+  paid subscription, active or expired.
 - **Orders:** an item can be moved to another order or a new one, and an incomplete
   order shows what it still needs.
 - **Subscriptions:** search by description, and filter by active or expired. Users,
@@ -49,7 +61,6 @@ All notable changes to UltimaScraper are listed here. The format follows
   downloaded and when you play it. A damaged file is replaced with a fresh copy
   while the site still has the video, and the old file is kept unless the new
   one is sound. Upgrading adds a `file_checks` table to each site's database.
-
 - **Content library:** **Filters** has a video length range, in minutes. It is
   kept in saved loadouts.
 - **Content cards:** "View Content" in the card menu opens the post on OnlyFans
@@ -212,5 +223,6 @@ already used by earlier builds and the old `ultima-scraper` package on PyPI.
   through a reverse proxy.
 - Saved logins and other secrets are encrypted at rest.
 
-[Unreleased]: https://github.com/UltimaHoarder/UltimaScraper/compare/v10.0.0...HEAD
+[Unreleased]: https://github.com/UltimaHoarder/UltimaScraper/compare/v10.1.0...HEAD
+[10.1.0]: https://github.com/UltimaHoarder/UltimaScraper/compare/v10.0.0...v10.1.0
 [10.0.0]: https://github.com/UltimaHoarder/UltimaScraper/releases/tag/v10.0.0

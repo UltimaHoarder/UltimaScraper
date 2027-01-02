@@ -1725,7 +1725,7 @@ wheels = [
 
 [[package]]
 name = "ultima-scraper-api"
-version = "3.0.0b7"
+version = "3.0.0b8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1750,14 +1750,14 @@ dependencies = [
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
     { name = "xmltodict" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d1/91/be9878270d66ed87b612a8f7176c5437ea20acd73453bd5ff25871f2d872/ultima_scraper_api-3.0.0b7.tar.gz", hash = "sha256:5ee77fbe7421636a7a6768235ec6cfb0daa889defc88428ec25c636e14fa2a9b", size = 472630, upload-time = "2026-12-08T20:17:52.389Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8a/97/e226a05a024b71eee04eae2e468025f977273dfba4a1d17f5bcae6fb8c6d/ultima_scraper_api-3.0.0b8.tar.gz", hash = "sha256:bc7d58587658eb31bd4bda29c49850d79c00437c91afe64ce8d5dbef3b0630e0", size = 479098, upload-time = "2027-01-02T19:14:26.116Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/aa/67b02a225c7b21284d953dad23827bcf0f3793d807ea2df891d4d071b1d5/ultima_scraper_api-3.0.0b7-py3-none-any.whl", hash = "sha256:16957a235e4c10d3e282b3aa02c4e2adea4fa21a07bf78e14d29700bef165d20", size = 268757, upload-time = "2026-12-08T20:17:50.916Z" },
+    { url = "https://files.pythonhosted.org/packages/24/8d/c4586c04198a845a845efe7209ecb0a547a0b53dab65fc7112b8b718fc87/ultima_scraper_api-3.0.0b8-py3-none-any.whl", hash = "sha256:39ac2de1e90d25990e1d2dcc849af0e0276a3d62c52a2fa2472c56957c9ad969", size = 270943, upload-time = "2027-01-02T19:14:24.381Z" },
 ]
 
 [[package]]
 name = "ultima-scraper-backend"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1786,9 +1786,9 @@ dependencies = [
     { name = "uvloop", marker = "sys_platform != 'win32'" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/31/6c/c92e0cba2b23ab9b07b4f277744d3dde0f080f68df60d09104088380639d/ultima_scraper_backend-0.5.0.tar.gz", hash = "sha256:7104ab6c199077a5f0bdbaf06941e7413df795337b319c79b5cc23e89cdfd301", size = 1298352, upload-time = "2026-12-08T20:22:16.785Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/dd/1ebad0e52b30f7702fca085c82d96e5d2da40e64b15e237c4fece1dac051/ultima_scraper_backend-0.6.0.tar.gz", hash = "sha256:e1a749ab03747f56c9202a3c82e32f816a3b36e16540e68bb1cf75412a47002a", size = 1407333, upload-time = "2027-01-02T19:15:31.295Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/60/5126c30e8781d6c212f08182f1f55385be540e06133440e270144117be86/ultima_scraper_backend-0.5.0-py3-none-any.whl", hash = "sha256:06bbdbd8547a6cb66dd9ad4f0e248f4187b4e559f97d671d81527a9a51408f3b", size = 1382051, upload-time = "2026-12-08T20:22:14.966Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/8f/abf1138c07cc9757eac26c5237207b9a4a8d056d20f851e8770fbff7f8c3/ultima_scraper_backend-0.6.0-py3-none-any.whl", hash = "sha256:5b0c1e6964e6fe37682078eaec2467f3ca31f87e67171bcce30cb49aae2f06ad", size = 1508493, upload-time = "2027-01-02T19:15:29.986Z" },
 ]
 
 [[package]]
@@ -1819,7 +1819,7 @@ wheels = [
 
 [[package]]
 name = "ultima-scraper-db-archive"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1830,14 +1830,14 @@ dependencies = [
     { name = "ultima-scraper-core" },
     { name = "ultima-scraper-db" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/52/6b/63c397a0958f187e1a858d9f3feabe4b350dbd7f4f7353e24befc54251a9/ultima_scraper_db_archive-0.6.0.tar.gz", hash = "sha256:898b802b0ddb5fa1903d9af97bb7cae35c694cf6ce27677a568b451904bc6369", size = 196279, upload-time = "2026-12-08T20:16:59.821Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/4b/802c27d48d2754ae5667ac024969efb02344ad8570b168adf91a03bb585e/ultima_scraper_db_archive-0.7.0.tar.gz", hash = "sha256:38eff82b4647cd7698be8510d66c50c400545d4049abe97c7060805cf91d1377", size = 204733, upload-time = "2027-01-02T19:14:39.039Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/ab/4e1269619afc1f4d57e8abfdb86c1d11c4ae634d44fd9c57e3a7d393c224/ultima_scraper_db_archive-0.6.0-py3-none-any.whl", hash = "sha256:78fa48cc56aafdde6c0cca4049b66475ea66175268e4eabb39be5404dc1a56db", size = 184185, upload-time = "2026-12-08T20:16:58.519Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/c1/e2cb5e692c2e4e4c8c9001d8262d2e5bd2f980ecf560956ee1fc38100968/ultima_scraper_db_archive-0.7.0-py3-none-any.whl", hash = "sha256:4a67a0b4c52a902e01dd937177a3c7578462a88e15c1de08a406be5ab7f3466e", size = 196231, upload-time = "2027-01-02T19:14:37.718Z" },
 ]
 
 [[package]]
 name = "ultima-scraper-webui-server"
-version = "10.0.0"
+version = "10.1.0"
 source = { editable = "src/UltimaScraperWeb" }
 dependencies = [
     { name = "asyncssh" },
@@ -1862,7 +1862,7 @@ requires-dist = [
 
 [[package]]
 name = "ultimascraper"
-version = "10.0.0"
+version = "10.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "platformdirs" },
@@ -1888,7 +1888,7 @@ webui = [
 [package.metadata]
 requires-dist = [
     { name = "platformdirs", specifier = ">=4.5,<5" },
-    { name = "ultima-scraper-backend", specifier = ">=0.5.0,<1" },
+    { name = "ultima-scraper-backend", specifier = ">=0.6.0,<1" },
     { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.21" },
 ]
 

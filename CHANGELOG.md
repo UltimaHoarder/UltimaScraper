@@ -63,6 +63,10 @@ All notable changes to UltimaScraper are listed here. The format follows
   once they are saved.
 - **Media page:** video tiles show a still of the saved file. They opened the full
   video from the site for every tile, which could slow running downloads.
+- **Playback:** a video nobody is watching, such as one left paused, no longer
+  holds its connection to the site open. After a minute the backend lets go of
+  it, and fetches the rest when you play on. Many of them could slow every
+  download that uses the same proxy.
 - **Protected videos:** playback starts sooner and no longer freezes while the
   sound goes on. The backend keeps its connections to the site open instead of
   making a new one for every part of a video.

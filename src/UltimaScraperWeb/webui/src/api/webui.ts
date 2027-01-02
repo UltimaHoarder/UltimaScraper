@@ -462,6 +462,8 @@ export interface Deployment {
     /** The exact build running, from its image label (e.g. 0.1.0-edge.0123abcd4567). */
     image_version?: string;
     components?: InstallComponents;
+    /** The last choice made for its upgrades; backed up when there is none. */
+    backup_before_upgrade?: boolean;
   };
   connection_id: string | null;
 }
@@ -473,6 +475,8 @@ export interface DeploymentOperation {
   version?: string;
   image_source?: 'copy' | 'target' | 'registry';
   image_prefix?: string;
+  /** Upgrade only: back up the bundled database first. Remembered for the next one. */
+  backup_database?: boolean;
   delete_data?: boolean;
   remove_files?: boolean;
   /** Uninstall only: the WebUI password, checked again by the server. */
@@ -653,6 +657,8 @@ export interface ClusterUpgrade {
   version: string;
   image_source?: Deployment['details']['image_source'];
   image_prefix?: string;
+  /** Back up the bundled databases first. Remembered for the next upgrade. */
+  backup_database?: boolean;
   /** SSH credentials per deployment id; never stored. */
   credentials: Record<string, { password?: string; private_key?: string; sudo_password?: string }>;
   deployment_ids?: string[];

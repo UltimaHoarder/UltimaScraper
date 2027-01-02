@@ -6,7 +6,7 @@ UltimaScraper features a unified setup wizard and remote deployment orchestrator
 
 ## Unified Setup Wizard (`/setup`)
 
-Opening the WebUI with no configured connections automatically redirects to `/setup` (also accessible anytime via **Manage Backends → Deploy a New Backend**).
+Opening the WebUI with no configured connections automatically redirects to `/setup` (you can also open `/setup` at any time).
 
 The wizard executes a 6-stage guided workflow:
 
@@ -90,12 +90,18 @@ The combination matrix is defined in `src/UltimaScraperWeb/ultima_webui_server/i
 
 ## Deployment Lifecycle Operations
 
-Installed deployments are tracked under **Deployments** on the Backends page:
+Installed deployments are tracked under **Deployments** on the Backends page. No menu links to it: open `/connections` on your WebUI, for example `http://localhost:21120/connections`. To upgrade every deployment of a cluster at once, use **System → Open resource register → Manage cluster → Upgrade cluster**.
 
 - **Repair**: Restarts all stopped services, re-checks container health, and verifies API/WebSocket reachability.
+- **Upgrade**: Moves the deployment to another image version.
+  - **Back up the database first** is ticked by default for a deployment that runs the bundled PostgreSQL. The backup is saved in `<install_dir>/backups` before anything else changes, and if it fails, the upgrade doesn't start. The services keep running meanwhile, so what they save after the backup begins isn't in it.
+  - Your choice is remembered for that deployment's next upgrade.
+  - It needs enough free disk space on the host, and a large database can take hours. Older backups are kept until you delete them.
+  - A PostgreSQL outside the deployment isn't backed up: back it up yourself first.
+  - To go back to a backup, see [Rollback Procedure](upgrades.md#rollback-procedure).
 - **Uninstall**: Stops and removes all containers associated with the deployment.
   - **In the WebUI**: Click **Uninstall** on the deployment card under **Deployments**. The modal provides two cleanup checkboxes:
-    - **Remove `<install_dir>`**: Deletes the deployment folder (e.g. `~/ultimascraper`) and `.env`. If left unchecked, the directory and `.env` are preserved so credentials can be inspected or reused.
+    - **Remove `<install_dir>`**: Deletes the deployment folder (e.g. `~/ultimascraper`) and `.env`. Database backups in it are kept unless you also delete the data. If left unchecked, the directory and `.env` are preserved so credentials can be inspected or reused.
     - **Delete data volumes**: Executes `docker compose down --volumes` to permanently remove persistent PostgreSQL database schemas and Redis task queues. Leave unchecked to preserve databases.
     - **Password Confirmation**: Requires re-entering the WebUI administrator password for security; failed attempts count against the sign-in rate limit.
     - **SSH Key Cleanup**: If the deployment was provisioned over SSH, the WebUI automatically strips its restricted forwarding key (`ultimascraper-webui <project>`) from `~/.ssh/authorized_keys` on the remote host.

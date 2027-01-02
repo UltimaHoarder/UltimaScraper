@@ -6,7 +6,9 @@ import {
   operateDeployment,
   type Deployment,
 } from '../../api/webui';
+import { BackupChoice } from './BackupChoice';
 import { RunLog } from './RunLog';
+import { backsUpDatabase, backupRequest } from './lib/databaseBackup';
 import { useInstallRun } from './lib/useInstallRun';
 import { normalizeImagePrefix } from '../setup-wizard/lib/imageVersion';
 import { ACTION_HINTS, ACTION_LABELS, type Action } from './lib/deploymentActions';
@@ -39,6 +41,7 @@ export function OperationPanel({
   const [version, setVersion] = useState(deployment.details.version ?? '');
   const [imageSource, setImageSource] = useState(deployment.details.image_source || 'copy');
   const [imagePrefix, setImagePrefix] = useState(deployment.details.image_prefix ?? '');
+  const [backup, setBackup] = useState(() => backsUpDatabase([deployment]));
   const [deleteData, setDeleteData] = useState(false);
   const [removeFiles, setRemoveFiles] = useState(true);
   const [webuiPassword, setWebuiPassword] = useState('');
@@ -89,7 +92,12 @@ export function OperationPanel({
           sudo_password: sudoPassword || undefined,
         },
         ...(action === 'upgrade'
-          ? { version: version.trim(), image_source: imageSource, image_prefix: normalizeImagePrefix(imagePrefix) || undefined }
+          ? {
+              version: version.trim(),
+              image_source: imageSource,
+              image_prefix: normalizeImagePrefix(imagePrefix) || undefined,
+              ...backupRequest([deployment], backup),
+            }
           : {}),
         ...(action === 'uninstall'
           ? { delete_data: deleteData, remove_files: removeFiles, webui_password: webuiPassword }
@@ -192,6 +200,7 @@ export function OperationPanel({
           />
         </label>
       )}
+      {action === 'upgrade' && <BackupChoice deployments={[deployment]} checked={backup} onChange={setBackup} />}
       {action === 'uninstall' && (
         <>
           <label className="connections-checkbox">

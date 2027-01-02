@@ -80,6 +80,14 @@ DEFAULT_WEB_PORT = 21120
 ENV_BACKUP = ".env.usr-before-upgrade"
 # Added to each Compose file's name for its copy from before an upgrade.
 COMPOSE_BACKUP_SUFFIX = ".usr-before-upgrade"
+# Where database backups go, in the install folder.
+DATABASE_BACKUP_DIR = "backups"
+BACKUP_PROGRESS_SECONDS = 60.0
+# What a dump reads: the tables without their indexes. It is compressed, so it
+# needs less than this.
+_DUMPED_BYTES_SQL = (
+    "select coalesce(sum(pg_table_size(oid)), 0)::bigint from pg_class where relkind in ('r', 'm')"
+)
 _LEGACY_IMAGE_KEYS_EDIT = " ".join(
     f"-e '/^USR_{role}_IMAGE=/d'" for role in ("BACKEND", "WORKER", "WEBUI")
 )
@@ -207,6 +215,9 @@ class OperationIn(BaseModel):
     version: str | None = Field(default=None, max_length=128, pattern=_VERSION_PATTERN)
     image_source: ImageSource | None = None
     image_prefix: str = Field(default="", max_length=300, pattern=_REGISTRY_PATTERN)
+    # Back up the bundled database first. Left out, the deployment's last choice
+    # applies, and a deployment without one is backed up.
+    backup_database: bool | None = None
     # services: the backend, workers and WebUI the host should run from now on.
     services: ServicesIn | None = None
     # uninstall
@@ -720,17 +731,30 @@ class Installer:
                 )
         return deployment, target
 
+    def _with_backup_choice(self, deployment: DeploymentRecord, request: OperationIn) -> DeploymentRecord:
+        """The deployment, remembering whether its upgrades back up the database."""
+        chosen = request.backup_database
+        if request.action != "upgrade" or chosen is None or not deployment.details["components"].get("postgres"):
+            return deployment
+        if deployment.details.get("backup_before_upgrade") == chosen:
+            return deployment
+        remembered = replace(deployment, details={**deployment.details, "backup_before_upgrade": chosen})
+        self.store.save_deployment(remembered)
+        return remembered
+
     def start_upgrades(self, name: str, requests: list[tuple[str, OperationIn]]) -> str:
         """Upgrade several deployments one after another, in one run.
 
-        A failed upgrade rolls its own deployment back and stops the run, so the
-        ones after it keep their version.
+        The databases are backed up before the first upgrade, as that one brings a
+        shared database up to date. A failed upgrade rolls its own deployment back
+        and stops the run, so the ones after it keep their version.
         """
         if not requests:
             raise HTTPException(status_code=400, detail="There is nothing to upgrade.")
         checked = [(*self._checked(deployment_id, request), request) for deployment_id, request in requests]
         if any(request.action != "upgrade" for _, _, request in checked):
             raise HTTPException(status_code=400, detail="Only upgrades run together.")
+        checked = [(self._with_backup_choice(deployment, request), target, request) for deployment, target, request in checked]
         redact = Redactor()
         for _, target, _ in checked:
             redact.add(target.password, target.private_key, target.sudo_password)
@@ -738,6 +762,8 @@ class Installer:
         self._busy.update(ids)
 
         async def body(emit: Emit) -> str | None:
+            for deployment, target, _ in checked:
+                await self._back_up_before_upgrade(deployment, target, emit)
             for index, (deployment, target, request) in enumerate(checked, 1):
                 await emit("step", f"Upgrading {deployment.name} ({index} of {len(checked)})")
                 try:
@@ -755,13 +781,14 @@ class Installer:
 
     def start_operation(self, deployment_id: str, request: OperationIn) -> str:
         deployment, target = self._checked(deployment_id, request)
+        deployment = self._with_backup_choice(deployment, request)
 
         redact = Redactor()
         redact.add(target.password, target.private_key, target.sudo_password)
         self._busy.add(deployment_id)
         runners = {
             "repair": self._repair,
-            "upgrade": self._upgrade,
+            "upgrade": self._back_up_and_upgrade,
             "uninstall": self._uninstall,
             "services": self._change_services,
         }
@@ -1037,6 +1064,92 @@ class Installer:
             return deployment.connection_id
         finally:
             await target.close()
+
+    async def _back_up_and_upgrade(
+        self, deployment: DeploymentRecord, target_in: TargetIn, request: OperationIn, emit: Emit
+    ) -> str | None:
+        await self._back_up_before_upgrade(deployment, target_in, emit)
+        return await self._upgrade(deployment, target_in, request, emit)
+
+    async def _back_up_before_upgrade(self, deployment: DeploymentRecord, target_in: TargetIn, emit: Emit) -> None:
+        """Dumps the deployment's own PostgreSQL into its folder, unless that is turned off.
+
+        Runs while the services do, and changes nothing else on the host. A backup
+        that fails stops the upgrade.
+        """
+        details = deployment.details
+        if not details["components"].get("postgres"):
+            if details["components"].get("backend"):
+                await emit("output", f"{deployment.name}'s database is not part of this install, so it is not backed up here.")
+            return
+        if not details.get("backup_before_upgrade", True):
+            await emit("output", f"{deployment.name}'s database is not backed up: that is turned off.")
+            return
+        target = await self._connect(target_in, emit)
+        try:
+            facts = await self._check_host(target, target_in, emit, install_missing_docker=False)
+            await self._read_state(target, details)
+            await emit("step", f"Backing up {deployment.name}'s database")
+            try:
+                await self._dump_database(target, facts, details, emit)
+            except (InstallError, CommandFailed) as exc:
+                raise InstallError(
+                    f"{_failure_message(exc)} Nothing was upgraded. Try again once this is fixed, or untick the database backup."
+                ) from exc
+        finally:
+            await target.close()
+
+    @staticmethod
+    async def _dump_database(target: Target, facts: HostFacts, details: dict, emit: Emit) -> None:
+        compose = compose_command(
+            details["install_dir"],
+            details["project"],
+            Components(**details["components"]),
+            shared=bool(details.get("share_backend")),
+        )
+
+        def in_postgres(command: str) -> str:
+            # The container knows its own user and database; an .env may change both.
+            return f"{compose} exec -T postgres sh -c {shlex.quote(command)}"
+
+        folder = f"{details['install_dir']}/{DATABASE_BACKUP_DIR}"
+        partial = f"{folder}/.unfinished.dump"
+        size = await target.run(
+            in_postgres(f'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc {shlex.quote(_DUMPED_BYTES_SQL)}'),
+            sudo=facts.docker_needs_sudo,
+            check=False,
+        )
+        if size.exit_status != 0 or not size.stdout.strip().isdigit():
+            raise InstallError("The database can't be read. If its PostgreSQL is not running, use Repair.")
+        # Made here, as sudo would leave a file that only root can read. This also
+        # empties what an interrupted backup left.
+        await target.run(
+            f"umask 077 && mkdir -p {shlex.quote(folder)} && : > {shlex.quote(partial)}"
+        )
+        needed = int(size.stdout.strip())
+        space = await target.run(f"df -Pk {shlex.quote(folder)} | awk 'NR == 2 {{ print $4 }}'", check=False)
+        free = int(space.stdout.strip()) * 1024 if space.stdout.strip().isdigit() else None
+        try:
+            if free is not None and free < needed:
+                raise InstallError(
+                    f"The backup may need up to {_size(needed)}, and {folder} has {_size(free)} free."
+                )
+            await emit("output", f"Up to {_size(needed)} to save. The services keep running meanwhile.")
+            progress = asyncio.create_task(_report_size(target, partial, emit))
+            try:
+                await target.run(
+                    in_postgres('pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"') + f" > {shlex.quote(partial)}",
+                    sudo=facts.docker_needs_sudo,
+                )
+            finally:
+                progress.cancel()
+            name = f"{details['version']}-{time.strftime('%Y%m%d-%H%M%S')}.dump"
+            await target.run(f"mv -- {shlex.quote(partial)} {shlex.quote(f'{folder}/{name}')}")
+        except BaseException:
+            await target.run(f"rm -f -- {shlex.quote(partial)}", check=False)
+            raise
+        saved = await _file_size(target, f"{folder}/{name}")
+        await emit("output", f"Saved {folder}/{name}" + (f" ({_size(saved)})." if saved is not None else "."))
 
     async def _upgrade(
         self, deployment: DeploymentRecord, target_in: TargetIn, request: OperationIn, emit: Emit
@@ -1329,7 +1442,16 @@ class Installer:
                 )
             if request.remove_files and ours.exit_status == 0:
                 await emit("step", f"Removing {details['install_dir']}")
-                await target.run(f"rm -rf -- {directory}")
+                backups = shlex.quote(f"{details['install_dir']}/{DATABASE_BACKUP_DIR}")
+                has_backups = await target.run(f"ls {backups}/*.dump", check=False)
+                if has_backups.exit_status == 0 and not request.delete_data:
+                    # Its data is kept, and the backups are part of that.
+                    await target.run(
+                        f"find {directory} -mindepth 1 -maxdepth 1 ! -name {DATABASE_BACKUP_DIR} -exec rm -rf -- {{}} +"
+                    )
+                    await emit("output", f"Kept the database backups in {details['install_dir']}/{DATABASE_BACKUP_DIR}.")
+                else:
+                    await target.run(f"rm -rf -- {directory}")
             elif ours.exit_status == 0:
                 await emit("output", f"Kept {details['install_dir']}; its .env holds this install's secrets.")
 
@@ -1641,6 +1763,29 @@ class Installer:
                 message = result.message
             await asyncio.sleep(3)
         raise InstallError(f"The backend is running, but this WebUI cannot reach it: {message}")
+
+
+def _size(count: int) -> str:
+    value = float(count)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024:
+            return f"{value:.0f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TB"
+
+
+async def _file_size(target: Target, path: str) -> int | None:
+    result = await target.run(f"wc -c < {shlex.quote(path)}", check=False)
+    return int(result.stdout.strip()) if result.exit_status == 0 and result.stdout.strip().isdigit() else None
+
+
+async def _report_size(target: Target, path: str, emit: Emit) -> None:
+    """Says how far a backup is while it runs; a large database takes hours."""
+    while True:
+        await asyncio.sleep(BACKUP_PROGRESS_SECONDS)
+        saved = await _file_size(target, path)
+        if saved is not None:
+            await emit("output", f"{_size(saved)} saved so far")
 
 
 async def _running_image_version(target: Target, facts: HostFacts, compose: str, components: Components) -> str:

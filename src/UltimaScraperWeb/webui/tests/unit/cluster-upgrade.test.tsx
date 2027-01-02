@@ -101,6 +101,37 @@ describe('ClusterUpgradeModal', () => {
     expect(body.credentials).toEqual({ alpha: { password: 'a' }, nas: { password: 'b' } });
   });
 
+  it('has one backup choice, for the nodes that run the database', async () => {
+    const withDatabase = (remembered?: boolean) => {
+      const node = deployment('dev', 'devbox', 'local');
+      return {
+        ...node,
+        details: {
+          ...node.details,
+          components: { ...node.details.components, postgres: true },
+          ...(remembered === undefined ? {} : { backup_before_upgrade: remembered }),
+        },
+      };
+    };
+    const fetchMock = stub({
+      '/clusters/c-1/deployments': () =>
+        new Response(JSON.stringify([withDatabase(false), deployment('pc', 'pc', 'local')])),
+      '/clusters/c-1/upgrade': () => new Response(JSON.stringify({ id: 'run-3' }), { status: 202 }),
+      '/installs/run-3': () => new Response(JSON.stringify({ id: 'run-3', state: 'running', events: [] })),
+    });
+    render(<ClusterUpgradeModal clusterId="c-1" onClose={() => undefined} />);
+
+    // Unticked at the last upgrade, so it starts unticked.
+    const backup = await screen.findByLabelText('Back up the database first');
+    expect(backup).not.toBeChecked();
+    fireEvent.click(backup);
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade 2 nodes' }));
+
+    await screen.findByLabelText('Cluster upgrade');
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/clusters/c-1/upgrade'));
+    expect(JSON.parse(String(call?.[1]?.body)).backup_database).toBe(true);
+  });
+
   it('says when this WebUI manages none of the nodes', async () => {
     stub({ '/clusters/c-1/deployments': () => new Response('[]') });
     render(<ClusterUpgradeModal clusterId="c-1" onClose={() => undefined} />);

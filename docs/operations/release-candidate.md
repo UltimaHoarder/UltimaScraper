@@ -55,7 +55,7 @@ The primary release validation script is located at `scripts/release/check.sh`.
 | Tag `vX.Y.Z` (must match `pyproject.toml`) | `X.Y.Z`, `X.Y`, `latest`, `sha-<commit>` | A release version is never overwritten; the run fails if `X.Y.Z` already exists. |
 | Push to `main` (or a manual run) | `X.Y.Z-edge.<commit>`, `edge`, `sha-<commit>` | A prerelease of the coming version. It never writes `X.Y.Z` or `latest`. |
 
-Pin a release (`10.0.0`) for real deployments. Use `edge` to try `main` on a test host, for example with **Upgrade** under Backends → Deployments.
+Pin a release (`10.0.0`) for real deployments. Use `edge` to try `main` on a test host, for example with **Upgrade** under **Deployments** on your WebUI's `/connections` page.
 
 The workflow runs on GitHub's own runners and pushes with the run's own token, so each ghcr package must give the UltimaScraper repository write access (package settings → **Manage Actions access**). It needs no secrets.
 

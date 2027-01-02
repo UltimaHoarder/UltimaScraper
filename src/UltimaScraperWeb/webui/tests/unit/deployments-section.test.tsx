@@ -236,4 +236,63 @@ describe('DeploymentsSection', () => {
     const operation = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/operations'));
     expect(JSON.parse(String(operation?.[1]?.body))).toMatchObject({ action: 'upgrade', version: '0.1.0' });
   });
+
+  const withComponents = (details: object) => ({
+    ...DEPLOYMENT,
+    details: {
+      ...DEPLOYMENT.details,
+      components: { backend: true, worker: true, postgres: true, redis: true, webui: false },
+      ...details,
+    },
+  });
+
+  async function openUpgrade(details: object) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/deployments')) return new Response(JSON.stringify([withComponents(details)]), { status: 200 });
+      if (url.endsWith('/operations') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ id: 'run1' }), { status: 202 });
+      }
+      return new Response(JSON.stringify({ id: 'run1', state: 'running', events: [] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<DeploymentsSection onChanged={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Upgrade' }));
+    return async () => {
+      fireEvent.change(screen.getByLabelText('Password for deploy@nas'), { target: { value: 'ssh-password' } });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Upgrade' }).at(-1)!);
+      await waitFor(() =>
+        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/operations'))).toBe(true),
+      );
+      const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/operations'));
+      return JSON.parse(String(call?.[1]?.body));
+    };
+  }
+
+  it('backs up the database before an upgrade unless it is unticked', async () => {
+    const submit = await openUpgrade({});
+    const backup = screen.getByLabelText('Back up the database first');
+    expect(backup).toBeChecked();
+    expect(screen.getByText(/\/home\/deploy\/ultimascraper\/backups/)).toBeInTheDocument();
+
+    fireEvent.click(backup);
+    expect(await submit()).toMatchObject({ action: 'upgrade', backup_database: false });
+  });
+
+  it('starts from the choice made at the last upgrade', async () => {
+    const submit = await openUpgrade({ backup_before_upgrade: false });
+    expect(screen.getByLabelText('Back up the database first')).not.toBeChecked();
+
+    fireEvent.click(screen.getByLabelText('Back up the database first'));
+    expect(await submit()).toMatchObject({ backup_database: true });
+  });
+
+  it('says when the database is not part of the install', async () => {
+    const submit = await openUpgrade({
+      components: { backend: true, worker: true, postgres: false, redis: false, webui: false },
+    });
+    expect(screen.queryByLabelText('Back up the database first')).not.toBeInTheDocument();
+    expect(screen.getByText(/Back it up yourself first/)).toBeInTheDocument();
+    expect(await submit()).not.toHaveProperty('backup_database');
+  });
 });

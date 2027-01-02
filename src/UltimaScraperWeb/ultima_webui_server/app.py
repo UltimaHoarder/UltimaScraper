@@ -129,6 +129,8 @@ class ClusterUpgradeIn(BaseModel):
     version: str = Field(min_length=1, max_length=128)
     image_source: ImageSource | None = None
     image_prefix: str = Field(default="", max_length=300)
+    # Back up the bundled databases first; left out, each deployment's last choice applies.
+    backup_database: bool | None = None
     # SSH credentials per deployment id; asked for every time, never stored.
     credentials: dict[str, CredentialsIn] = {}
     # Which of the cluster's deployments; all of them when omitted.
@@ -597,6 +599,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         version=body.version,
                         image_source=body.image_source,
                         image_prefix=body.image_prefix,
+                        backup_database=body.backup_database,
                         credentials=body.credentials.get(record.id, CredentialsIn()),
                     ),
                 )

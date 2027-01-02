@@ -162,7 +162,7 @@ UltimaScraper isolates application data, configuration, and media storage into d
 
 ```bash
 # Backup the PostgreSQL database
-docker compose exec postgres pg_dump -U postgres ultima_archive > backup_$(date +%F).sql
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup_$(date +%F).sql
 
 # Backup encryption keys and WebUI configuration
 tar -czvf usr_config_backup_$(date +%F).tar.gz -C /var/lib/docker/volumes/ultimascraper_usr_config/_data .

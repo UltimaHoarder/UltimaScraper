@@ -7,7 +7,7 @@ This guide describes how to upgrade UltimaScraper installations safely, run data
 ## Upgrade Workflow (Docker Compose)
 
 ### 1. Create Pre-Upgrade Backup
-Always back up both the PostgreSQL database and the configuration volume before applying an upgrade:
+Always back up both the PostgreSQL database and the configuration volume before applying an upgrade. An **Upgrade** from the WebUI backs up the bundled database for you unless you untick it; see [Deployment Lifecycle Operations](installer.md#deployment-lifecycle-operations). Otherwise, run:
 
 ```bash
 # 1. Export database dump
@@ -124,10 +124,13 @@ If an upgrade encounters unexpected behavior or breaking hardware constraints:
    ```
 3. If database migrations made schema modifications that are incompatible with the previous version, restore the database dump:
    ```bash
-   docker compose up -d postgres
-   docker compose exec -T postgres dropdb -U postgres ultima_archive
-   docker compose exec -T postgres createdb -U postgres ultima_archive
-   cat pre_upgrade_YYYYMMDD_HHMMSS.sql | docker compose exec -T postgres psql -U postgres ultima_archive
+   docker compose up -d --wait postgres
+   docker compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+   docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"' < pre_upgrade_YYYYMMDD_HHMMSS.sql
+   ```
+   A backup the WebUI made ends in `.dump`. Restore it with this as the last command instead:
+   ```bash
+   docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < backups/10.0.0-YYYYMMDD-HHMMSS.dump
    ```
 4. Restore previous config if necessary, then restart the stack:
    ```bash

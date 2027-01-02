@@ -92,7 +92,7 @@ accepts next to its own admin token; revoking it (`DELETE /api/v1/cluster/client
 
 ## Updating the WebUI
 
-**Upgrade** under Backends → Deployments updates a deployment's containers (backend, worker, PostgreSQL, Redis, and a WebUI container if that deployment has one). The WebUI you are using is separate when it was installed with `uv tool install`; it updates itself from [PyPI](https://pypi.org/project/ultima-scraper-webui-server/), where each release is published.
+**Upgrade** under **Deployments** on the Backends page (`/connections`) updates a deployment's containers (backend, worker, PostgreSQL, Redis, and a WebUI container if that deployment has one). The WebUI you are using is separate when it was installed with `uv tool install`; it updates itself from [PyPI](https://pypi.org/project/ultima-scraper-webui-server/), where each release is published.
 
 - The **Backends** page shows the WebUI's version and channel, and **Update to …** when a newer one is published.
 - Updating installs exactly that version with `uv tool install --force`, then the WebUI starts again in its own process. The page reloads once it answers.

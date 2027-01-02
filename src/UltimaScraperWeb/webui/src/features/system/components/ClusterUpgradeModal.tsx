@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { listClusterDeployments, upgradeCluster, type ClusterUpgrade, type Deployment } from '../../../api/webui';
+import { BackupChoice } from '../../connections/BackupChoice';
 import { RunLog } from '../../connections/RunLog';
+import { backsUpDatabase, backupRequest } from '../../connections/lib/databaseBackup';
 import { useInstallRun } from '../../connections/lib/useInstallRun';
 import { DEFAULT_IMAGE_REGISTRY, normalizeImagePrefix } from '../../setup-wizard/lib/imageVersion';
 
@@ -101,6 +103,8 @@ export function ClusterUpgradeModal({ clusterId, onClose }: { clusterId: string;
   const [sharedAuth, setSharedAuth] = useState<Auth>(EMPTY_AUTH);
   const [auths, setAuths] = useState<Record<string, Auth>>({});
   const [sudoPassword, setSudoPassword] = useState('');
+  // Until it is changed here, the choice remembered for the chosen nodes.
+  const [backupChange, setBackupChange] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [runId, setRunId] = useState<string | null>(null);
   const { status, events } = useInstallRun(runId);
@@ -125,6 +129,7 @@ export function ClusterUpgradeModal({ clusterId, onClose }: { clusterId: string;
 
   const chosen = (deployments ?? []).filter((item) => selected.has(item.id));
   const sshChosen = chosen.filter((item) => item.details.kind === 'ssh');
+  const backup = backupChange ?? backsUpDatabase(chosen);
   const shared = sameAuth && sshChosen.length > 1;
 
   const credentialsFor = (auth: Auth) =>
@@ -146,6 +151,7 @@ export function ClusterUpgradeModal({ clusterId, onClose }: { clusterId: string;
         version: version.trim(),
         image_source: imageSource || undefined,
         image_prefix: imageSource === 'registry' ? normalizeImagePrefix(imagePrefix) || undefined : undefined,
+        ...backupRequest(chosen, backup),
         credentials,
         deployment_ids: chosen.map((item) => item.id),
       });
@@ -236,6 +242,7 @@ export function ClusterUpgradeModal({ clusterId, onClose }: { clusterId: string;
               <input value={imagePrefix} onChange={(event) => setImagePrefix(event.target.value)} placeholder={DEFAULT_IMAGE_REGISTRY} />
             </label>
           )}
+          <BackupChoice deployments={chosen} checked={backup} onChange={setBackupChange} />
           {sshChosen.length > 1 && (
             <label className="connections-checkbox">
               <input type="checkbox" checked={sameAuth} onChange={(event) => setSameAuth(event.target.checked)} />

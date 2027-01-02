@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -1396,3 +1397,154 @@ def test_a_container_without_host_docker_internal_reaches_its_gateway(tmp_path, 
     assert targets.reachable_host("host.docker.internal") == "172.17.0.1"
     # Any other host is left as given.
     assert targets.reachable_host("nas.home.arpa") == "nas.home.arpa"
+
+
+_BACKUPS = "/home/deploy/ultimascraper/backups"
+
+
+def _database_host(size: str = "5000000", free_kb: str = "9000000", **extra: CommandResult) -> _CheckingTarget:
+    in_postgres = f"{_NAS_COMPOSE} exec -T postgres sh -c"
+    return _upgrade_host(
+        **{
+            f"{in_postgres} 'psql": CommandResult(0, size, ""),
+            f"df -Pk {_BACKUPS}": CommandResult(0, free_kb, ""),
+            f"wc -c < {_BACKUPS}": CommandResult(0, "1234567", ""),
+            **extra,
+        }
+    )
+
+
+async def _back_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: _CheckingTarget, **details):
+    from ultima_webui_server.installer import runner as runner_mod
+
+    client = _signed_in(tmp_path)
+    installer = _local_installer(client, target, monkeypatch)
+    _deployment(client, kind="local", **details)
+    events: list[tuple[str, str]] = []
+
+    async def emit(kind: str, message: str) -> None:
+        events.append((kind, message))
+
+    record = installer.store.get_deployment("dep1")
+    return installer._back_up_before_upgrade(record, runner_mod.TargetIn(kind="local"), emit), events
+
+
+async def test_an_upgrade_dumps_the_database_to_a_private_file_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _database_host()
+    backup, events = await _back_up(tmp_path, monkeypatch, target)
+
+    await backup
+
+    commands = [command for command, _ in target.commands]
+    partial = f"{_BACKUPS}/.unfinished.dump"
+    made = commands.index(f"umask 077 && mkdir -p {_BACKUPS} && : > {partial}")
+    dumped = next(i for i, command in enumerate(commands) if "pg_dump" in command)
+    assert commands[dumped].endswith(f"> {partial}")
+    # The name only appears once the dump is complete.
+    named = next(i for i, command in enumerate(commands) if command.startswith(f"mv -- {partial} {_BACKUPS}/0.1.0-"))
+    assert made < dumped < named
+    assert any(message.startswith(f"Saved {_BACKUPS}/0.1.0-") and "(1 MB)" in message for _, message in events)
+
+
+@pytest.mark.parametrize(
+    ("host", "message"),
+    [
+        ({"free_kb": "1000"}, "has 1000 KB free"),
+        ({"size": ""}, "can't be read"),
+        (
+            {f"{_NAS_COMPOSE} exec -T postgres sh -c 'pg_dump": CommandResult(1, "", "no space left on device")},
+            "no space left on device",
+        ),
+    ],
+)
+async def test_a_failed_backup_stops_the_upgrade_and_leaves_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: dict, message: str
+) -> None:
+    from ultima_webui_server.installer import runner as runner_mod
+
+    target = _database_host(**host)
+    backup, _ = await _back_up(tmp_path, monkeypatch, target)
+
+    with pytest.raises(runner_mod.InstallError, match=message) as failure:
+        await backup
+
+    assert "Nothing was upgraded" in str(failure.value)
+    commands = [command for command, _ in target.commands]
+    assert not any(command.startswith("mv --") for command in commands)
+    if any(": > " in command for command in commands):
+        assert commands[-1] == f"rm -f -- {_BACKUPS}/.unfinished.dump"
+
+
+async def test_no_backup_when_turned_off_or_the_database_is_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _database_host()
+    backup, events = await _back_up(tmp_path, monkeypatch, target, backup_before_upgrade=False)
+    await backup
+    assert target.commands == [] and "turned off" in events[0][1]
+
+    elsewhere = {"backend": True, "worker": True, "postgres": False, "redis": False, "webui": False}
+    backup, events = await _back_up(tmp_path / "b", monkeypatch, target, components=elsewhere)
+    await backup
+    assert target.commands == [] and "not part of this install" in events[0][1]
+
+
+def test_the_backup_choice_is_remembered_for_the_next_upgrade(tmp_path: Path) -> None:
+    client = _signed_in(tmp_path)
+    _deployment(client, kind="local")
+    installer = client.app.state.installer
+    installer.local_allowed = True
+    backed_up: list[bool] = []
+
+    async def fake(deployment, _target, _request, _emit):
+        backed_up.append(deployment.details.get("backup_before_upgrade", True))
+
+    installer._back_up_and_upgrade = fake
+
+    def upgrade(**choice: bool) -> None:
+        body = {"action": "upgrade", "version": "0.2.0", **choice}
+        started = client.post("/webui/api/v1/deployments/dep1/operations", json=body, headers=ORIGIN)
+        assert started.status_code == 202, started.text
+        for _ in range(100):
+            if client.get(f"/webui/api/v1/installs/{started.json()['id']}").json()["state"] != "running":
+                return
+            time.sleep(0.02)
+
+    with client:
+        upgrade()
+        upgrade(backup_database=False)
+        # Left out, as an older WebUI would: the last choice applies.
+        upgrade()
+        upgrade(backup_database=True)
+        remembered = client.get("/webui/api/v1/deployments").json()[0]["details"]["backup_before_upgrade"]
+
+    assert backed_up == [True, False, False, True]
+    assert remembered is True
+
+
+@pytest.mark.parametrize(("delete_data", "kept"), [(False, True), (True, False)])
+async def test_uninstall_keeps_the_backups_unless_the_data_goes_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delete_data: bool, kept: bool
+) -> None:
+    from ultima_webui_server.installer import runner as runner_mod
+
+    target = _upgrade_host()
+    client = _signed_in(tmp_path)
+    installer = _local_installer(client, target, monkeypatch)
+    _deployment(client, kind="local")
+
+    async def emit(_kind: str, _message: str) -> None:
+        return None
+
+    await installer._uninstall(
+        installer.store.get_deployment("dep1"),
+        runner_mod.TargetIn(kind="local"),
+        runner_mod.OperationIn(action="uninstall", delete_data=delete_data),
+        emit,
+    )
+
+    commands = [command for command, _ in target.commands]
+    assert any(command.startswith("find ") and "! -name backups" in command for command in commands) is kept
+    assert ("rm -rf -- /home/deploy/ultimascraper" in commands) is not kept

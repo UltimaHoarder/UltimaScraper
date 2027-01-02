@@ -34,6 +34,9 @@ All notable changes to UltimaScraper are listed here. The format follows
 - **System:** the site folder names used to find existing downloads can be edited.
 - **Settings:** a **DRM Devices** tab shows which Widevine device files the backend
   uses and lets you change them. Before, they could only be set during setup.
+- **Upgrades:** **Upgrade** in the WebUI backs up the database first when it is part
+  of the install. You can untick it, and your choice is remembered. Uninstalling
+  keeps these backups unless you delete the data too.
 - **Uploads:** **Tools → Upload** copies a performer's downloaded media to your
   Mega or Gofile accounts, split into parts that fit them. It can re-encode
   videos on the way, adds the posts' metadata, and gives each part a share
@@ -98,6 +101,9 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Fixed
 
+- **Docs:** the commands that back up the database on the Docker page, and restore it
+  in the upgrade guide, work on a standard install. They used a database user that
+  doesn't exist there.
 - **Security:** Vite, which serves the WebUI when you run it from source, is updated to
   close a hole that let others on your network run code on your machine. Docker
   installs weren't affected. Axios and other packages are updated too.

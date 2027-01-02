@@ -850,7 +850,15 @@ def test_a_cluster_upgrades_its_nodes_one_after_another_and_stops_at_a_failure(t
                 raise RuntimeError("alpha could not pull the images")
             await emit("output", f"{deployment.name} is on {request.version}")
 
+        backed_up: list[str] = []
+
+        async def fake_backup(deployment, target, emit):
+            # Every database is saved before the first node brings it up to date.
+            assert upgraded == []
+            backed_up.append(deployment.name)
+
         app.state.installer._upgrade = fake_upgrade
+        app.state.installer._back_up_before_upgrade = fake_backup
         started = client.post("/webui/api/v1/clusters/c-1/upgrade", json={"version": "0.2.0"}, headers=ORIGIN)
         assert started.status_code == 202, started.text
 
@@ -862,6 +870,7 @@ def test_a_cluster_upgrades_its_nodes_one_after_another_and_stops_at_a_failure(t
             _time.sleep(0.05)
         assert status["state"] == "failed"
         assert upgraded == [("devbox", "0.2.0"), ("alpha", "0.2.0")]
+        assert backed_up == ["devbox", "alpha", "nas"]
         messages = [event["message"] for event in status["events"]]
         assert "Upgrading devbox (1 of 3)" in messages and "Upgrading alpha (2 of 3)" in messages
         assert "Not upgraded, still on their version: nas" in messages

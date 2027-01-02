@@ -14,15 +14,28 @@ export interface PerformerFit {
   root: string;
   /** Bytes this performer adds to the drive. */
   needed: number;
-  /** Bytes the other ticked performers already add to the same drive. */
+  /** Bytes the performers ticked before it add to the same drive. */
   committed: number;
+  /** Bytes the performers ticked before it move off the drive, which they run first to free. */
+  freed: number;
   space: DriveSpace | null;
 }
 
 export interface DriveUsage extends DriveSpace {
   root: string;
+  /** The most the drive holds beyond today at any point of the run, in tick order. */
   used: number;
+  /** Bytes the ticked performers move onto it. */
+  added: number;
+  /** Bytes other ticked performers move off it. */
+  freed: number;
   performers: number;
+}
+
+/** Where a performer would merge, and what it adds there. */
+export interface MergeTarget {
+  root: string;
+  needed: number;
 }
 
 /**
@@ -51,45 +64,95 @@ function classify(total: number, space: DriveSpace | null): SpaceFit {
 }
 
 /**
- * Whether a previewed performer still fits on its target once the other ticked
- * performers moving to the same drive are counted; null without a target.
+ * The preview's target, or the chosen drive when the backend refused it only for
+ * space today: merges that run first may free enough.
+ */
+export function mergeTarget(preview: ConsolidationPreview | undefined, chosen?: string): MergeTarget | null {
+  if (!preview) return null;
+  if (preview.target_root) return { root: preview.target_root, needed: preview.needed_bytes };
+  if (!preview.no_space || !chosen || !preview.folders.some((folder) => folder.root === chosen)) return null;
+  const needed = bytesFor(preview, chosen);
+  return needed == null ? null : { root: chosen, needed };
+}
+
+/** Bytes a performer's merge moves off `root`. */
+export function freedOn(preview: ConsolidationPreview, root: string): number {
+  return preview.folders.find((folder) => folder.root === root)?.freed_bytes ?? 0;
+}
+
+/** The ticked performers that run before `path`: all of them, if it is not ticked. */
+function runBefore(path: string, selected: readonly string[]): readonly string[] {
+  const at = selected.indexOf(path);
+  return at >= 0 ? selected.slice(0, at) : selected;
+}
+
+/**
+ * Whether a previewed performer fits on its target once the performers ticked
+ * before it, which run first, have taken or freed their space there; null
+ * without a target.
  */
 export function performerFit(
   path: string,
   previews: Record<string, ConsolidationPreview>,
   selected: readonly string[],
   spaces: Record<string, DriveSpace>,
+  targets: Record<string, string> = {},
 ): PerformerFit | null {
-  const preview = previews[path];
-  const root = preview?.target_root;
-  if (!preview || !root) return null;
-  const committed = selected
-    .filter((other) => other !== path && previews[other]?.target_root === root)
-    .reduce((sum, other) => sum + (previews[other]?.needed_bytes ?? 0), 0);
+  const target = mergeTarget(previews[path], targets[path]);
+  if (!target) return null;
+  const { root, needed } = target;
+  let committed = 0;
+  let freed = 0;
+  for (const other of runBefore(path, selected)) {
+    const preview = previews[other];
+    const theirs = mergeTarget(preview, targets[other]);
+    if (!preview || !theirs || other === path) continue;
+    if (theirs.root === root) committed += theirs.needed;
+    else freed += freedOn(preview, root);
+  }
   const space = spaces[root] ?? null;
-  const needed = preview.needed_bytes;
   // Nothing to move never needs room, even on a full drive.
-  const fit = needed <= 0 ? 'ok' : classify(committed + needed, space);
-  return { fit, root, needed, committed, space };
+  const fit = needed <= 0 ? 'ok' : classify(committed + needed - freed, space);
+  return { fit, root, needed, committed, freed, space };
 }
 
-/** What the ticked performers add to each target drive. */
+/** What the ticked performers do to each target drive, run in tick order. */
 export function driveUsage(
   previews: Record<string, ConsolidationPreview>,
   selected: readonly string[],
   spaces: Record<string, DriveSpace>,
+  targets: Record<string, string> = {},
 ): DriveUsage[] {
+  const net = new Map<string, number>();
   const usage = new Map<string, DriveUsage>();
+  const freed = new Map<string, number>();
   for (const path of selected) {
     const preview = previews[path];
-    const root = preview?.target_root;
-    if (!preview || !root) continue;
-    const space = spaces[root] ?? { free: 0, reserve: 0 };
-    const entry = usage.get(root) ?? { root, used: 0, performers: 0, ...space };
-    entry.used += preview.needed_bytes;
+    const target = mergeTarget(preview, targets[path]);
+    if (!preview || !target) continue;
+    const { root } = target;
+    const entry = usage.get(root) ?? {
+      root,
+      used: 0,
+      added: 0,
+      freed: 0,
+      performers: 0,
+      ...(spaces[root] ?? { free: 0, reserve: 0 }),
+    };
+    const now = (net.get(root) ?? 0) + target.needed;
+    net.set(root, now);
+    entry.used = Math.max(entry.used, now);
+    entry.added += target.needed;
     entry.performers += 1;
     usage.set(root, entry);
+    for (const other of new Set(preview.folders.map((folder) => folder.root))) {
+      const leaving = other === root ? 0 : freedOn(preview, other);
+      if (leaving <= 0) continue;
+      net.set(other, (net.get(other) ?? 0) - leaving);
+      freed.set(other, (freed.get(other) ?? 0) + leaving);
+    }
   }
+  for (const entry of usage.values()) entry.freed = freed.get(entry.root) ?? 0;
   return [...usage.values()].sort((a, b) => a.root.localeCompare(b.root));
 }
 
@@ -99,11 +162,12 @@ export function tickWhereTheyFit(
   previews: Record<string, ConsolidationPreview>,
   selected: readonly string[],
   spaces: Record<string, DriveSpace>,
+  targets: Record<string, string> = {},
 ): string[] {
   let next = [...selected];
   for (const path of paths) {
     if (next.includes(path)) continue;
-    const fit = performerFit(path, previews, next, spaces);
+    const fit = performerFit(path, previews, next, spaces, targets);
     if (fit && fit.fit !== 'no_space') next = [...next, path];
   }
   return next;

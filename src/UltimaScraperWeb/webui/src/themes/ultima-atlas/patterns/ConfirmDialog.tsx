@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ConfirmDialogProps } from '../../../app/theme/types';
+import { useI18n } from '../../../i18n/i18n';
 
 export function ConfirmDialog({
-  isOpen, title, description, progress, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
+  isOpen, title, description, progress, confirmLabel, cancelLabel,
   tone = 'danger', isPending = false, onConfirm, onClose,
 }: ConfirmDialogProps) {
   const id = useId();
+  const { t } = useI18n();
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   const pending = useRef(isPending);
@@ -49,25 +51,29 @@ export function ConfirmDialog({
       <div ref={dialog} className="confirm-dialog atlas-confirm" role="dialog" aria-modal="true"
         aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} tabIndex={-1}
         aria-busy={isPending} onClick={(event) => event.stopPropagation()}>
-        <div className={`atlas-confirm__classification atlas-confirm__classification--${tone}`}>SYSTEM CONTROL / CONFIRMATION</div>
+        <div className={`atlas-confirm__classification atlas-confirm__classification--${tone}`}>{t('confirmDialog.classification')}</div>
         <h2 id={`${id}-title`} className="confirm-dialog__title">{title}</h2>
         <p id={`${id}-description`} className="confirm-dialog__description">{description}</p>
         {isPending && progress && (
           <div role="status" aria-live="polite" style={{ margin: '16px 0' }}>
-            <progress aria-label="Job deletion progress" max={Math.max(progress.total, 1)}
+            <progress aria-label={t('confirmDialog.progressLabel')} max={Math.max(progress.total, 1)}
               value={progress.total > 0 && progress.completed >= progress.total ? progress.completed : undefined}
               style={{ width: '100%' }} />
             <div>{progress.total > 0
-              ? `${progress.completed} of ${progress.total} jobs finished${progress.failed ? `; ${progress.failed} failed` : ''}. Cleaning up job history…`
-              : 'Finding jobs to delete…'}</div>
-            {progress.rows !== undefined && <div>{progress.rows.toLocaleString()} history rows removed; cleaning {progress.table}.</div>}
+              ? t(progress.failed ? 'confirmDialog.progressWithFailures' : 'confirmDialog.progress', {
+                completed: progress.completed, total: progress.total, failed: progress.failed ?? 0,
+              })
+              : t('confirmDialog.findingJobs')}</div>
+            {progress.rows !== undefined && (
+              <div>{t('confirmDialog.historyRows', { count: progress.rows, table: progress.table ?? '' })}</div>
+            )}
           </div>
         )}
         <div className="confirm-dialog__actions">
           <button type="button" className="confirm-dialog__button confirm-dialog__button--secondary"
-            disabled={isPending} onClick={onClose}>{cancelLabel}</button>
+            disabled={isPending} onClick={onClose}>{cancelLabel ?? t('common.cancel')}</button>
           <button type="button" className={`confirm-dialog__button confirm-dialog__button--${tone}`}
-            disabled={isPending} onClick={onConfirm}>{isPending ? 'Working...' : confirmLabel}</button>
+            disabled={isPending} onClick={onConfirm}>{isPending ? t('common.working') : confirmLabel ?? t('common.confirm')}</button>
         </div>
       </div>
     </div>, document.body,

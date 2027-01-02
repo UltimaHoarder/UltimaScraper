@@ -1,23 +1,34 @@
 import { createHttpClient } from './http';
-import type { SubscriptionListResponse, SubscriptionStats } from './types/subscriptions';
+import type {
+  SubscriptionActiveFilter,
+  SubscriptionDownloadedFilter,
+  SubscriptionListResponse,
+  SubscriptionStats,
+} from './types/subscriptions';
 
 const http = createHttpClient();
 
 export async function getSubscriptions(
   site?: string,
   search?: string,
-  activeOnly?: boolean,
+  // A boolean keeps the unexpired-only list; a filter can also list expired ones.
+  active?: boolean | SubscriptionActiveFilter,
   authId?: number,
   limit?: number,
   offset?: number,
   orderBy?: string,
   orderDir?: string,
   sex?: number[],
+  searchDescription?: string,
+  downloaded?: SubscriptionDownloadedFilter,
 ): Promise<SubscriptionListResponse> {
   const params = new URLSearchParams();
   if (site) params.append('site', site);
   if (search) params.append('search', search);
-  if (activeOnly) params.append('active_only', 'true');
+  if (searchDescription) params.append('search_description', searchDescription);
+  if (active === true) params.append('active_only', 'true');
+  if (typeof active === 'string') params.append('active', active);
+  if (downloaded && downloaded !== 'none') params.append('downloaded', downloaded);
   if (authId !== undefined) params.append('auth_id', authId.toString());
   if (sex && sex.length) {
     sex.forEach((value) => params.append('sex', value.toString()));

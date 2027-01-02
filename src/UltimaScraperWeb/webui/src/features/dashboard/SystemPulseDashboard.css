@@ -22,7 +22,6 @@
   color: var(--pulse-text);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   background:
-    radial-gradient(circle at 84% -15%, rgb(103 230 177 / 0.09), transparent 32rem),
     var(--pulse-bg);
   border: 1px solid var(--pulse-line);
 }
@@ -57,7 +56,7 @@
   gap: 1rem;
   min-height: 3.4rem;
   padding: 0.5rem 0.85rem;
-  background: #0c1316;
+  background: var(--pulse-panel);
   border-bottom: 1px solid var(--pulse-line);
 }
 
@@ -95,7 +94,7 @@
   display: inline-flex;
   flex: 0 0 auto;
   padding: 0.16rem;
-  background: rgb(255 255 255 / 0.025);
+  background: var(--pulse-bg);
   border: 1px solid var(--pulse-line);
 }
 
@@ -112,12 +111,12 @@
 
 .system-pulse__ranges button:hover {
   color: var(--pulse-text);
-  background: rgb(255 255 255 / 0.035);
+  background: var(--pulse-panel-raised);
 }
 
 .system-pulse__ranges button.is-active {
   color: var(--pulse-text);
-  background: rgb(255 255 255 / 0.075);
+  background: var(--pulse-line-strong);
   box-shadow: none;
 }
 
@@ -142,7 +141,7 @@
   letter-spacing: 0.045em;
   line-height: 1;
   text-transform: uppercase;
-  background: rgb(255 255 255 / 0.035);
+  background: var(--pulse-panel-raised);
   border: 1px solid var(--pulse-line);
   border-radius: 0;
   white-space: nowrap;
@@ -152,10 +151,10 @@
   content: none;
 }
 
-.system-pulse__status.is-accent { color: var(--pulse-accent); background: rgb(103 230 177 / 0.06); border-color: rgb(103 230 177 / 0.24); }
-.system-pulse__status.is-info { color: var(--pulse-info); background: rgb(111 200 255 / 0.06); border-color: rgb(111 200 255 / 0.24); }
-.system-pulse__status.is-warning { color: var(--pulse-warning); background: rgb(247 201 109 / 0.06); border-color: rgb(247 201 109 / 0.24); }
-.system-pulse__status.is-danger { color: var(--pulse-danger); background: rgb(255 123 117 / 0.06); border-color: rgb(255 123 117 / 0.24); }
+.system-pulse__status.is-accent { color: var(--pulse-accent); background: var(--pulse-bg); border-color: rgb(103 230 177 / 0.24); }
+.system-pulse__status.is-info { color: var(--pulse-info); background: var(--pulse-bg); border-color: rgb(111 200 255 / 0.24); }
+.system-pulse__status.is-warning { color: var(--pulse-warning); background: var(--pulse-bg); border-color: rgb(247 201 109 / 0.24); }
+.system-pulse__status.is-danger { color: var(--pulse-danger); background: var(--pulse-bg); border-color: rgb(255 123 117 / 0.24); }
 .system-pulse__status.is-neutral { color: var(--pulse-dim); }
 
 .system-pulse__save {
@@ -164,7 +163,7 @@
   color: var(--pulse-text);
   font-size: calc(0.59rem + 2px);
   font-weight: 700;
-  background: rgb(255 255 255 / 0.035);
+  background: var(--pulse-panel-raised);
   border: 1px solid var(--pulse-line-strong);
   cursor: pointer;
 }
@@ -281,7 +280,7 @@
   min-width: 0;
   min-height: 0;
   padding: 0.55rem 0.65rem;
-  background: #0d1417;
+  background: var(--pulse-panel);
   border: 1px solid var(--pulse-line);
   box-shadow: none;
   overflow: hidden;
@@ -474,19 +473,19 @@
   padding: 0.48rem;
   color: var(--pulse-text);
   text-align: left;
-  background: rgb(255 255 255 / 0.016);
+  background: var(--pulse-bg);
   border: 1px solid var(--pulse-line);
   cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease;
 }
 
 .system-pulse__job:hover {
-  background: rgb(255 255 255 / 0.028);
+  background: var(--pulse-panel-raised);
   border-color: var(--pulse-line-strong);
 }
 
 .system-pulse__job.is-selected {
-  background: rgb(103 230 177 / 0.045);
+  background: var(--pulse-panel-raised);
   border-color: rgb(103 230 177 / 0.34);
   box-shadow: none;
 }
@@ -535,7 +534,7 @@
   position: relative;
   display: block;
   height: 0.28rem;
-  background: rgb(255 255 255 / 0.065);
+  background: var(--pulse-line);
 }
 
 .system-pulse__meter > i {
@@ -602,12 +601,12 @@
   padding: 0.35rem;
   color: var(--pulse-text);
   text-decoration: none;
-  background: rgb(255 255 255 / 0.014);
+  background: var(--pulse-bg);
   border: 1px solid transparent;
 }
 
 .system-pulse__worker-row:hover {
-  background: rgb(255 255 255 / 0.026);
+  background: var(--pulse-panel-raised);
   border-color: var(--pulse-line-strong);
 }
 
@@ -637,7 +636,7 @@
   display: block;
   height: 0.25rem;
   overflow: hidden;
-  background: rgb(255 255 255 / 0.065);
+  background: var(--pulse-line);
 }
 
 .system-pulse__worker-row > div > i em {
@@ -703,7 +702,7 @@
   display: block;
   height: 0.28rem;
   overflow: hidden;
-  background: rgb(255 255 255 / 0.065);
+  background: var(--pulse-line);
 }
 
 .system-pulse__proxy-meter i {
@@ -802,7 +801,7 @@
   color: var(--pulse-dim);
   font-size: calc(0.52rem + 2px);
   text-align: center;
-  background: rgb(255 255 255 / 0.012);
+  background: var(--pulse-bg);
   border: 1px dashed var(--pulse-line);
 }
 

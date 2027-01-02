@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import Column, MetaData, Table, create_engine, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session
+from ultima_scraper_api.apis.onlyfans.classes.extras import ErrorDetails
 from ultima_scraper_backend.api.routes import media as media_module
 from ultima_scraper_backend.job_system.handlers import api_command
 from ultima_scraper_backend.job_system.handlers.scrape import content as content_module
@@ -262,6 +263,7 @@ def refresh(monkeypatch):
     )
     # What a working link starts next is covered in test_media_integrity.
     monkeypatch.setattr(media_module, "_check_media_file", AsyncMock())
+    monkeypatch.setattr(media_module, "_has_other_content", lambda *_: False)
     manager = SimpleNamespace(submit_worker_api_command=submit)
 
     async def call(site="OnlyFans"):
@@ -305,9 +307,58 @@ async def test_repeated_refreshes_ask_the_site_once(refresh, monkeypatch):
     assert keys[0] == keys[1] != keys[2]
 
 
-async def test_locked_content_and_busy_workers_and_no_account(refresh):
-    refresh.submit.return_value = _result(saved=False, has_link=False)
+def _refused(reason):
+    return _result(saved=False, has_link=False, reason=reason, code=None)
+
+
+@pytest.mark.parametrize(
+    ("answers", "status"),
+    [
+        (("deleted", "deleted"), "deleted"),
+        (("deleted", "locked"), "locked"),
+        (("locked", "deleted"), "locked"),
+        (("deleted", "unclear"), "unclear"),
+        (("signed_out", "deleted"), "signed_out"),
+        (("locked", "signed_out"), "signed_out"),
+        (("failed", "signed_out"), "failed"),
+        (("something new", "deleted"), "unclear"),
+    ],
+)
+async def test_the_reason_covers_every_source(refresh, answers, status):
+    refresh.submit.side_effect = [_refused(reason) for reason in answers]
+    assert await refresh.call() == (status, False)
+
+
+async def test_a_failed_job_is_not_taken_for_a_deleted_post(refresh):
+    refresh.submit.side_effect = [_refused("deleted"), _result(success=False)]
+    assert await refresh.call() == ("failed", False)
+
+
+async def test_deleted_needs_every_place_the_media_is_in(refresh, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        media_module, "_has_other_content", lambda *args: asked.append(args) or True
+    )
+    refresh.submit.return_value = _refused("deleted")
     assert await refresh.call() == ("locked", False)
+    assert asked == [("onlyfans", MEDIA, {("message", 102), ("post", 55)})]
+
+
+def test_other_content_is_any_post_or_message_not_tried(site_db):
+    places = {("message", 101), ("message", 102), ("message", 103), ("post", 55)}
+    assert not media_module._has_other_content("onlyfans", MEDIA, places)
+    for place in places:
+        assert media_module._has_other_content("onlyfans", MEDIA, places - {place})
+
+
+async def test_locked_content_and_busy_workers_and_no_account(refresh):
+    refresh.submit.return_value = _refused("locked")
+    assert await refresh.call() == ("locked", False)
+
+    # A job from before reasons were recorded.
+    media_module._media_refreshes.clear()
+    refresh.submit.return_value = _result(saved=False, has_link=False)
+    assert await refresh.call() == ("unclear", False)
 
     media_module._media_refreshes.clear()
     refresh.submit.reset_mock()
@@ -337,7 +388,8 @@ def _command(monkeypatch, *, link: str | None, item_id: int = MEDIA):
     account = SimpleNamespace(
         id=BUYER,
         get_post=AsyncMock(return_value=content),
-        get_message_by_id=AsyncMock(return_value=content),
+        lookup_post=AsyncMock(return_value=content),
+        lookup_message=AsyncMock(return_value=content),
     )
 
     async def run(kind="message", site="onlyfans", **authed):
@@ -353,11 +405,14 @@ def _command(monkeypatch, *, link: str | None, item_id: int = MEDIA):
 async def test_the_worker_fetches_once_and_saves(monkeypatch):
     command = _command(monkeypatch, link="https://cdn.example.test/new.mp4")
     assert await command.run() == {"saved": True, "has_link": True}
-    command.account.get_message_by_id.assert_awaited_once_with(user_id=CREATOR, message_id=102)
+    command.account.lookup_message.assert_awaited_once_with(CREATOR, 102)
     assert command.save.await_args.args[:3] == ([command.content], CREATOR, "message")
     assert command.save.await_args.kwargs["auth_user_id"] == BUYER
 
     assert await command.run("post") == {"saved": True, "has_link": True}
+    command.account.lookup_post.assert_awaited_once_with(102)
+
+    assert await command.run("post", site="fansly") == {"saved": True, "has_link": True}
     command.account.get_post.assert_awaited_once_with(102)
 
 
@@ -369,8 +424,44 @@ async def test_fansly_messages_come_from_the_creators_chat(monkeypatch):
     creator.get_message_by_id.assert_awaited_once_with(102)
 
 
-@pytest.mark.parametrize(("link", "item_id"), [(None, MEDIA), ("https://cdn.example.test/x", 8)])
-async def test_the_worker_keeps_what_is_stored_when_the_media_is_locked(monkeypatch, link, item_id):
+@pytest.mark.parametrize(
+    ("link", "item_id", "reason"),
+    [(None, MEDIA, "locked"), ("https://cdn.example.test/x", 8, "unclear")],
+)
+async def test_the_worker_keeps_what_is_stored_when_the_media_is_locked(
+    monkeypatch, link, item_id, reason
+):
     command = _command(monkeypatch, link=link, item_id=item_id)
-    assert await command.run() == {"saved": False, "has_link": False}
+    assert await command.run() == {
+        "saved": False, "has_link": False, "reason": reason, "code": None
+    }
     command.save.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("code", "reason"),
+    [
+        (404, "deleted"), (403, "locked"), (401, "signed_out"), (400, "unclear"),
+        (0, "failed"), (429, "failed"), (503, "failed"),
+    ],
+)
+@pytest.mark.parametrize("kind", ["post", "message"])
+async def test_the_worker_says_what_the_site_answered(monkeypatch, kind, code, reason):
+    command = _command(monkeypatch, link="https://cdn.example.test/new.mp4")
+    error = ErrorDetails({"code": code, "message": "no"})
+    command.account.lookup_post.return_value = error
+    command.account.lookup_message.return_value = error
+    assert await command.run(kind) == {
+        "saved": False, "has_link": False, "reason": reason, "code": code
+    }
+    command.save.assert_not_awaited()
+
+
+async def test_the_worker_when_content_is_missing_or_empty(monkeypatch):
+    command = _command(monkeypatch, link="https://cdn.example.test/new.mp4")
+    command.account.lookup_message.return_value = None
+    assert (await command.run("message"))["reason"] == "deleted"
+    command.account.get_post.return_value = None
+    assert (await command.run("post", site="fansly"))["reason"] == "unclear"
+    command.account.lookup_post.return_value = SimpleNamespace(id=102, media=[])
+    assert (await command.run("post"))["reason"] == "unclear"

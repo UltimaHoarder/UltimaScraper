@@ -2,6 +2,9 @@
 export type MediaRefreshStatus =
   | 'refreshed'
   | 'locked'
+  | 'deleted'
+  | 'signed_out'
+  | 'unclear'
   | 'no_account'
   | 'unsupported'
   | 'failed';

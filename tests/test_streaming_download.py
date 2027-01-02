@@ -83,6 +83,7 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
 
         # Downloads read the drive reserve settings from here.
         config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+        resource_manager = SimpleNamespace(get_file_concurrency=lambda: 7)
 
         def __init__(self, **kwargs):
             pass
@@ -166,6 +167,7 @@ async def test_download_batches_reuse_pool_and_keep_only_bounded_report_previews
         job=SimpleNamespace(job_id="job"),
         user_manager=None,
         database_writes=SimpleNamespace(submit=submit),
+        context={},
         storage=SimpleNamespace(persist_task=persist_task),
     )
     user = SimpleNamespace(id=7, get_usernames=lambda: ["seven"])

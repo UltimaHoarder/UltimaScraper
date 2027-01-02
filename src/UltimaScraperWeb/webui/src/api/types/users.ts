@@ -20,6 +20,7 @@ export interface UserInfo {
   image_count: number;
   video_count: number;
   favorite: boolean;
+  watched?: boolean;
   is_active: boolean;
   is_subscribed: boolean;
   is_pending_order: boolean;
@@ -65,6 +66,8 @@ export interface UsersListQuery {
   maxVideoCount?: string;
   performerOnly?: boolean;
   excludePerformers?: boolean;
+  downloadedOnly?: boolean;
+  excludeDownloaded?: boolean;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   limit?: number;

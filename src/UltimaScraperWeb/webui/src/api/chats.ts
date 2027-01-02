@@ -1,6 +1,7 @@
 import { createHttpClient } from './http';
 import type {
   BuyMessageResponse,
+  ChatListQuery,
   ChatListResponse,
   LikeMessageResponse,
   MessageListResponse,
@@ -13,13 +14,19 @@ const http = createHttpClient();
 export async function getChats(
   site: string,
   authId?: number,
-  limit?: number,
-  offset?: number,
+  query: ChatListQuery = {},
 ): Promise<ChatListResponse> {
   const params: Record<string, string> = {};
   if (authId !== undefined) params.auth_id = authId.toString();
-  if (limit) params.limit = limit.toString();
-  if (offset) params.offset = offset.toString();
+  if (query.limit) params.limit = query.limit.toString();
+  if (query.offset) params.offset = query.offset.toString();
+  const search = query.search?.trim();
+  if (search) params.search = search;
+  if (query.unreadOnly) params.unread_only = 'true';
+  if (query.downloaded) params.downloaded = query.downloaded;
+  if (query.subscribed) params.subscribed = query.subscribed;
+  if (query.minPrice !== undefined) params.min_price = query.minPrice.toString();
+  if (query.maxPrice !== undefined) params.max_price = query.maxPrice.toString();
   const response = await http.get<ChatListResponse>(`/api/v1/chats/${site}`, { params });
   return response.data;
 }

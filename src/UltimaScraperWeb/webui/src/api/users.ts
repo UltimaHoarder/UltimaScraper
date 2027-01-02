@@ -43,6 +43,8 @@ export async function getUsersList(query: UsersListQuery): Promise<UsersListResp
   if (query.maxVideoCount) params.append('max_video_count', query.maxVideoCount);
   if (query.performerOnly) params.append('performer_only', 'true');
   if (query.excludePerformers) params.append('exclude_performers', 'true');
+  if (query.downloadedOnly) params.append('downloaded_only', 'true');
+  if (query.excludeDownloaded) params.append('exclude_downloaded', 'true');
   if (query.sortBy) params.append('sort_by', query.sortBy);
   if (query.sortOrder) params.append('sort_order', query.sortOrder);
   if (query.limit !== undefined) params.append('limit', String(query.limit));

@@ -7,6 +7,7 @@ import type { TaskDetail } from '../../../api/types/jobs';
 import type { NetworkProxy } from '../../../api/types/network';
 import type { WebSocketEvent } from '../../../hooks/useWebSocket';
 import { formatDuration } from './jobUtils';
+import { t } from '../../../i18n/i18n';
 import { getTaskProxySummary } from './taskProxyUtils';
 
 export type RunbookStageId = 'prepare' | 'scrape' | 'download' | 'finish';
@@ -23,7 +24,7 @@ interface ActiveTransfer {
   expectedBytes: number | null;
 }
 
-interface LiveTransfer {
+export interface LiveTransfer {
   taskId: string;
   mediaId: string | null;
   path: string | null;
@@ -40,6 +41,8 @@ interface LiveTransfer {
   /** Every file moving bytes; empty from workers that do not report them. */
   activeTransfers: ActiveTransfer[];
   speedBps: number | null;
+  /** The task's bytes over the whole time it has run. */
+  avgSpeedBps: number | null;
   completed: number | null;
   failed: number | null;
   total: number | null;
@@ -175,9 +178,16 @@ export function taskTitle(task: TaskDetail): string {
   const contentType = task.content_type?.replace(/([a-z])([A-Z])/g, '$1 $2').trim();
   const normalized = label.toLowerCase();
 
-  if (contentType && normalized.includes('download')) return `Download ${contentType}`;
-  if (contentType && normalized.includes('scrape')) return `Scrape ${contentType}`;
+  if (contentType && normalized.includes('download')) return t('jobs.pipeline.taskTitleDownload', { content: contentType });
+  if (contentType && normalized.includes('scrape')) return t('jobs.pipeline.taskTitleScrape', { content: contentType });
   return label;
+}
+
+/** The performer a task works on, as "@name", or null for job-wide tasks. */
+export function taskPerformer(task: TaskDetail): string | null {
+  const payload = asRecord(task.payload);
+  const name = asString(task.username) ?? asString(payload?.user_username) ?? asString(payload?.username);
+  return name ? `@${name}` : null;
 }
 
 export function taskWorker(task: TaskDetail): string {
@@ -207,47 +217,92 @@ export function taskAuthId(task: TaskDetail): number | null {
   return asNumber(payload?.auth_id);
 }
 
-export function taskProgressPercent(task: TaskDetail): number {
+function liveProcessedCounts(task: TaskDetail, liveTransfer?: LiveTransfer | null) {
+  if (!liveTransfer) return null;
+  const counts = taskFileCounts(resultMetrics(task), liveTransfer);
+  const liveProcessed = counts ? counts.downloaded + counts.skipped + counts.failed : null;
+  const effectiveTotal = Math.max(task.items_total ?? 0, counts?.total ?? 0, liveTransfer.total ?? 0);
+  if (liveProcessed === null || effectiveTotal <= 0) return null;
+  return {
+    processed: Math.min(Math.max(task.items_processed ?? 0, liveProcessed), effectiveTotal),
+    total: effectiveTotal,
+    advanced: liveProcessed > (task.items_processed ?? 0),
+  };
+}
+
+export function taskProgressPercent(task: TaskDetail, liveTransfer?: LiveTransfer | null): number {
+  const live = liveProcessedCounts(task, liveTransfer);
+  const livePercent = live?.advanced
+    ? Math.min(100, Math.max(0, Math.round((live.processed / live.total) * 100)))
+    : null;
+
   const rawProgress = asNumber(task.progress);
-  if (rawProgress !== null && rawProgress > 0) {
-    const normalized = rawProgress <= 1 ? rawProgress * 100 : rawProgress;
-    return Math.min(100, Math.max(0, Math.round(normalized)));
-  }
-  if (task.items_total && task.items_total > 0) {
-    return Math.min(100, Math.max(0, Math.round((task.items_processed / task.items_total) * 100)));
-  }
-  return String(task.status).toLowerCase() === 'completed' ? 100 : 0;
+  const basePercent =
+    rawProgress !== null && rawProgress > 0
+      ? Math.min(100, Math.max(0, Math.round(rawProgress <= 1 ? rawProgress * 100 : rawProgress)))
+      : task.items_total && task.items_total > 0
+        ? Math.min(100, Math.max(0, Math.round((task.items_processed / task.items_total) * 100)))
+        : String(task.status).toLowerCase() === 'completed'
+          ? 100
+          : 0;
+
+  return livePercent !== null ? Math.max(basePercent, livePercent) : basePercent;
 }
 
 export function taskDuration(task: TaskDetail): string {
-  if (!task.started_at) return 'Waiting';
+  if (!task.started_at) return t('jobs.pipeline.waiting');
   const start = new Date(task.started_at).getTime();
   const end = task.completed_at ? new Date(task.completed_at).getTime() : Date.now();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 'In progress';
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return t('jobs.pipeline.inProgress');
   return formatDuration(Math.max(0, Math.round((end - start) / 1000)));
 }
 
-export function taskMessage(task: TaskDetail): string {
+/** The loaded upstream tasks this one still waits on, so its message can name them. */
+export function unfinishedDependencies(task: TaskDetail, tasks: readonly TaskDetail[]): TaskDetail[] {
+  const ids = new Set(dependencyIds(task));
+  if (ids.size === 0) return [];
+  return tasks.filter(
+    (other) =>
+      other.task_id != null &&
+      ids.has(other.task_id) &&
+      !TERMINAL_TASK_STATES.has(String(other.status || '').toLowerCase()),
+  );
+}
+
+export function taskMessage(
+  task: TaskDetail,
+  liveTransfer?: LiveTransfer | null,
+  waitingOn: readonly TaskDetail[] = [],
+): string {
   const result = asRecord(task.result);
   const message = asString(result?.message);
   if (task.error) return task.error;
+  const live = liveProcessedCounts(task, liveTransfer);
+  if (live?.advanced && (!message || message.startsWith('Download in progress'))) {
+    return `Download in progress: ${live.processed}/${live.total}`;
+  }
   if (message) return message;
 
   switch (String(task.status || '').toLowerCase()) {
     case 'completed':
-      return 'Task completed successfully.';
+      return t('jobs.pipeline.messages.completed');
     case 'failed':
-      return 'Task failed without additional error details.';
+      return t('jobs.pipeline.messages.failed');
     case 'saving_db':
-      return 'Saving this task result to the database.';
+      return t('jobs.pipeline.messages.saving');
     case 'running':
     case 'claimed':
-      return 'Live task telemetry will update here as work progresses.';
+      return t('jobs.pipeline.messages.running');
     case 'blocked':
     case 'deferred':
-      return 'Waiting for an upstream requirement before this task can continue.';
+      return t('jobs.pipeline.messages.blocked');
     default:
-      return 'Waiting for a worker to claim this task.';
+      // A claimable task can still be held back by an upstream task that has
+      // not finished, such as a download waiting for its scrape.
+      if (waitingOn.length > 0) {
+        return t('jobs.pipeline.messages.waitingFor', { tasks: waitingOn.map(taskTitle).join(', ') });
+      }
+      return t('jobs.pipeline.messages.waiting');
   }
 }
 
@@ -257,14 +312,28 @@ export function resultMetrics(task: TaskDetail | null): Record<string, unknown> 
 }
 
 /** The task's own file counts, which outlast the few results kept on it. */
-export function taskFileCounts(metrics: Record<string, unknown>) {
-  const total = asNumber(metrics.download_items_total ?? metrics.total_items ?? metrics.items_total);
+export function taskFileCounts(
+  metrics: Record<string, unknown>,
+  liveTransfer?: LiveTransfer | null,
+) {
+  const total = asNumber(
+    metrics.download_items_total ?? metrics.total_items ?? metrics.items_total ?? liveTransfer?.total,
+  );
   if (!total) return null;
+  const metricDownloaded =
+    asNumber(metrics.downloads_completed ?? metrics.items_downloaded ?? metrics.success_count) ?? 0;
+  const metricFailed = asNumber(metrics.failed ?? metrics.fail_count) ?? 0;
   return {
     total,
-    downloaded: asNumber(metrics.downloads_completed ?? metrics.items_downloaded ?? metrics.success_count) ?? 0,
+    downloaded:
+      liveTransfer?.completed != null
+        ? Math.max(metricDownloaded, liveTransfer.completed)
+        : metricDownloaded,
     skipped: asNumber(metrics.skipped ?? metrics.skip_count) ?? 0,
-    failed: asNumber(metrics.failed ?? metrics.fail_count) ?? 0,
+    failed:
+      liveTransfer?.failed != null
+        ? Math.max(metricFailed, liveTransfer.failed)
+        : metricFailed,
   };
 }
 
@@ -277,6 +346,9 @@ export function downloadResults(task: TaskDetail | null): Array<Record<string, u
 }
 
 export function dependencyIds(task: TaskDetail): string[] {
+  if (Array.isArray(task.depends_on) && task.depends_on.length > 0) {
+    return task.depends_on.map((value) => String(value)).filter(Boolean);
+  }
   const payload = asRecord(task.payload);
   const raw = payload?.depends_on ?? payload?.dependencies;
   if (Array.isArray(raw)) {
@@ -297,6 +369,16 @@ export function formatTransferBytes(value: number | null): string {
     unitIndex += 1;
   }
   return `${amount >= 100 ? amount.toFixed(0) : amount.toFixed(1)} ${units[unitIndex]}`;
+}
+
+export function taskEvidenceReport(
+  task: TaskDetail,
+): { selectionId: string; kind: 'download_results' | 'errors' } | null {
+  const output = asRecord(asRecord(task.result)?.output);
+  const download = asRecord(output?.media_evidence);
+  const selectionId = (download ?? asRecord(output?.media_selection))?.selection_id;
+  if (typeof selectionId !== 'string' || !task.task_id) return null;
+  return { selectionId, kind: download ? 'download_results' : 'errors' };
 }
 
 export function formatRate(value: number | null): string {
@@ -440,6 +522,7 @@ export function parseLiveTransfer(event: WebSocketEvent | null | undefined, jobI
       }];
     }),
     speedBps: asNumber(event.speed_bps),
+    avgSpeedBps: asNumber(event.avg_speed_bps),
     completed: asNumber(event.completed),
     failed: asNumber(event.failed),
     total: asNumber(event.total),
@@ -454,4 +537,48 @@ export function taskStatusTone(status: string): string {
   if (normalized === 'failed' || normalized === 'cancelled') return 'failed';
   if (normalized === 'blocked' || normalized === 'deferred') return 'blocked';
   return 'queued';
+}
+
+/** Each task's latest live transfer and its recent byte counts, for a current speed. */
+export interface LiveTransferState {
+  transfers: Record<string, LiveTransfer>;
+  samples: Record<string, Array<{ at: number; bytes: number }>>;
+}
+
+export const SPEED_WINDOW_MS = 15_000;
+
+export function recordLiveTransfer(state: LiveTransferState, transfer: LiveTransfer): LiveTransferState {
+  const previous = state.transfers[transfer.taskId];
+  const merged: LiveTransfer = previous
+    ? {
+        ...transfer,
+        processedBytes: transfer.processedBytes ?? previous.processedBytes,
+        expectedBytes: transfer.expectedBytes ?? previous.expectedBytes,
+        speedBps: transfer.speedBps ?? previous.speedBps,
+        avgSpeedBps: transfer.avgSpeedBps ?? previous.avgSpeedBps,
+        completed: transfer.completed ?? previous.completed,
+        failed: transfer.failed ?? previous.failed,
+        total: transfer.total ?? previous.total,
+      }
+    : transfer;
+  const at = merged.timestamp ? Date.parse(merged.timestamp) : Number.NaN;
+  const samples = state.samples[merged.taskId] ?? [];
+  const nextSamples =
+    Number.isFinite(at) && merged.processedBytes !== null
+      ? [...samples, { at, bytes: merged.processedBytes }].filter((sample) => at - sample.at <= SPEED_WINDOW_MS)
+      : samples;
+  return {
+    transfers: { ...state.transfers, [merged.taskId]: merged },
+    samples: { ...state.samples, [merged.taskId]: nextSamples },
+  };
+}
+
+/** Bytes per second over the last few seconds of a task's reports, once they span two seconds. */
+export function currentSpeed(samples: Array<{ at: number; bytes: number }> | undefined): number | null {
+  if (!samples || samples.length < 2) return null;
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  const seconds = (last.at - first.at) / 1000;
+  if (seconds < 2) return null;
+  return Math.max(0, (last.bytes - first.bytes) / seconds);
 }

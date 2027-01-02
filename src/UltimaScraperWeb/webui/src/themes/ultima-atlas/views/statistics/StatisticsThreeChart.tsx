@@ -65,6 +65,10 @@ function resolveRgba(color: string, alpha: number): string {
   return hex;
 }
 
+// Module-level so the chart options keep their identity between renders.
+const formatCompact = (v: number) => v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const formatPlain = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
 /**
  * Interactive statistics chart powered by Apache ECharts.
  * Supports stacked & grouped bars, line & area overlays, pie/donut charts, partial bucket styling,
@@ -77,8 +81,8 @@ export function StatisticsThreeChart({
   kind = 'bar',
   stacked = false,
   partial = EMPTY_PARTIAL,
-  formatAxisValue = (v) => v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }),
-  formatValue = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+  formatAxisValue = formatCompact,
+  formatValue = formatPlain,
   onSelect,
 }: {
   labels: string[];
@@ -167,6 +171,9 @@ export function StatisticsThreeChart({
     return { index: maxIdx, value: maxVal };
   }, [isPie, start, end, stacked, visible, kind]);
 
+  // Only the pie draws the selected slice itself; bar and line charts mark it
+  // with an overlay, so hovering them must not rebuild (and redraw) the chart.
+  const pieIndex = isPie ? index : -1;
   const echartsOption = useMemo<echarts.EChartsOption>(() => {
     const slicedLabels = labels.slice(start, end);
     const gridColor = resolveThemeColor('var(--atlas-line, #343a3b)');
@@ -186,7 +193,7 @@ export function StatisticsThreeChart({
           primarySeries?.color ??
           primaryAccent;
         const resolvedColor = resolveThemeColor(rawColor);
-        const isSelected = idx === index;
+        const isSelected = idx === pieIndex;
         return {
           name: sliceLabel,
           value: val,
@@ -424,7 +431,7 @@ export function StatisticsThreeChart({
       },
       series: eSeries,
     };
-  }, [depth, end, formatValue, hidden, high, index, isPie, kind, label, labels, low, partial, stacked, start, visible]);
+  }, [depth, end, formatValue, hidden, high, pieIndex, isPie, kind, label, labels, low, partial, stacked, start, visible]);
 
   const onSelectRef = useRef(onSelect);
   useEffect(() => {

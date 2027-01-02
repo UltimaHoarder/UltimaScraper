@@ -18,7 +18,9 @@ import {
   ACTIVE_TASK_STATES,
   asNumber,
   asString,
+  currentSpeed,
   dependencyIds,
+  unfinishedDependencies,
   downloadResults,
   fileName,
   formatRate,
@@ -30,22 +32,25 @@ import {
   mediaProgress,
   normalizedMediaState,
   parseLiveTransfer,
+  recordLiveTransfer,
   resultMetrics,
   RUNBOOK_STAGES,
   taskAttempt,
   taskDuration,
+  taskEvidenceReport,
   taskFileCounts,
   taskHopUsed,
   taskIsGeoBlocked,
   taskMessage,
+  taskPerformer,
   taskProgressPercent,
   taskStage,
   taskStatusTone,
   taskTitle,
-  taskTypeLabel,
   taskTypeStage,
   taskWorker,
   TERMINAL_TASK_STATES,
+  type LiveTransferState,
   type RunbookMediaEntry,
   type RunbookStageId,
 } from '../lib/runbookModel';
@@ -54,6 +59,10 @@ import {
   getTaskProxySummary,
 } from '../lib/taskProxyUtils';
 import { copyText } from '../../../utils/clipboard';
+import { taskTypeFilterLabel } from '../lib/taskTypeFilter';
+import { TaskSearchField } from './TaskSearchField';
+import { formatNumber, useI18n } from '../../../i18n/i18n';
+import { mediaStateLabel, taskStatusLabel } from '../../../i18n/statusLabels';
 
 interface JobRunbookPipelineProps {
   jobId: string;
@@ -76,6 +85,9 @@ interface JobRunbookPipelineProps {
   taskTypeFilter: string;
   onTaskTypeFilterChange: (value: string) => void;
   taskTypeOptions: string[];
+  /** The server-side task search; the search box shows when onTaskSearchChange is given. */
+  taskSearch?: string;
+  onTaskSearchChange?: (value: string) => void;
   hopUsedMin: string;
   onHopUsedMinChange: (value: string) => void;
   hopUsedMax: string;
@@ -94,13 +106,12 @@ function MediaPreview({
   entry,
   task,
   jobId,
-  compact = false,
 }: {
   entry: RunbookMediaEntry;
   task: TaskDetail;
   jobId: string;
-  compact?: boolean;
 }) {
+  const { t } = useI18n();
   const kind = mediaKind(entry.path || entry.url);
   const previewUrls = useMemo(
     () => mediaThumbnailUrls(entry, task, jobId),
@@ -122,20 +133,31 @@ function MediaPreview({
   };
 
   return (
-    <span className={`jdm-runbook-media-preview is-${kind} ${compact ? 'is-compact' : ''}`}>
+    <span className={`jdm-runbook-media-preview is-${kind}`}>
       <span className="jdm-runbook-media-preview-fallback" aria-hidden="true">
         {mediaGlyph(kind)}
       </span>
       {previewUrl ? (
         <img
           src={previewUrl}
-          alt={kind === 'video' ? `Preview of ${fileName(entry.path || entry.url) || 'downloaded video'}` : ''}
+          alt={kind === 'video' ? t('jobs.pipeline.previewOf', { name: fileName(entry.path || entry.url) || t('jobs.pipeline.downloadedVideo') }) : ''}
           loading="lazy"
           onError={useNextPreview}
         />
       ) : null}
     </span>
   );
+}
+
+/** "@performer · Download Posts", so tasks for different performers can be told apart. */
+function taskLabel(task: TaskDetail): string {
+  return [taskPerformer(task), taskTitle(task)].filter(Boolean).join(' · ');
+}
+
+function transferSizeLabel(entry: RunbookMediaEntry): string | null {
+  if (entry.processedBytes === null && entry.expectedBytes === null) return null;
+  if (entry.expectedBytes === null) return formatTransferBytes(entry.processedBytes);
+  return `${formatTransferBytes(entry.processedBytes)} / ${formatTransferBytes(entry.expectedBytes)}`;
 }
 
 export function JobRunbookPipeline({
@@ -159,6 +181,8 @@ export function JobRunbookPipeline({
   taskTypeFilter,
   onTaskTypeFilterChange,
   taskTypeOptions,
+  taskSearch = '',
+  onTaskSearchChange,
   hopUsedMin,
   onHopUsedMinChange,
   hopUsedMax,
@@ -173,7 +197,22 @@ export function JobRunbookPipeline({
   jobEta,
 }: JobRunbookPipelineProps) {
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
-  const [selectedMediaKey, setSelectedMediaKey] = useState<string | null>(null);
+  const { t } = useI18n();
+  const [expandedMediaKey, setExpandedMediaKey] = useState<string | null>(null);
+  const [requestedFocusTab, setRequestedFocusTab] = useState<'overview' | 'report'>('overview');
+  // Events arrive for every task in turn; keep each task's latest one, so the
+  // selected task's files and speed don't drop out whenever another reports.
+  const [liveState, setLiveState] = useState<LiveTransferState>(() => {
+    const empty: LiveTransferState = { transfers: {}, samples: {} };
+    const transfer = parseLiveTransfer(liveEvent, jobId);
+    return transfer ? recordLiveTransfer(empty, transfer) : empty;
+  });
+  const [seenLiveEvent, setSeenLiveEvent] = useState(liveEvent);
+  if (liveEvent !== seenLiveEvent) {
+    setSeenLiveEvent(liveEvent);
+    const transfer = parseLiveTransfer(liveEvent, jobId);
+    if (transfer) setLiveState((current) => recordLiveTransfer(current, transfer));
+  }
 
   const filteredTasks = useMemo(
     () => tasks.filter((task) => {
@@ -190,6 +229,8 @@ export function JobRunbookPipeline({
 
   const hopRangeActive = Boolean(hopUsedMin || hopUsedMax);
   const hasClientTaskFilters = hopRangeActive || geoBlockedFilter;
+  // A search narrows the server's pages, so whole-job counts no longer apply.
+  const countsLoadedTasksOnly = hasClientTaskFilters || Boolean(taskSearch);
 
   const defaultTask = useMemo(
     () =>
@@ -227,10 +268,10 @@ export function JobRunbookPipeline({
       return {
         ...stage,
         tasks: stageTasks,
-        total: hasClientTaskFilters ? stageTasks.length : Math.max(stageTasks.length, authoritativeCounts[stage.id]),
+        total: countsLoadedTasksOnly ? stageTasks.length : Math.max(stageTasks.length, authoritativeCounts[stage.id]),
       };
     }).filter((stage) => stage.tasks.length > 0);
-  }, [filteredTasks, hasClientTaskFilters, taskStats?.task_type_counts]);
+  }, [countsLoadedTasksOnly, filteredTasks, taskStats?.task_type_counts]);
 
   const selectedMetrics = resultMetrics(selectedTask);
   const activeFilterCount = [
@@ -240,23 +281,27 @@ export function JobRunbookPipeline({
     geoBlockedFilter ? 'geo-blocked' : '',
     errorOnlyFilter ? 'errors' : '',
   ].filter(Boolean).length;
-  const latestLiveTransfer = parseLiveTransfer(liveEvent, jobId);
   const selectedLiveTransfer =
-    selectedTask?.task_id && latestLiveTransfer?.taskId === selectedTask.task_id
-      ? latestLiveTransfer
+    selectedTask?.task_id && ACTIVE_TASK_STATES.has(String(selectedTask.status).toLowerCase())
+      ? (liveState.transfers[selectedTask.task_id] ?? null)
       : null;
   const dependencies = selectedTask ? dependencyIds(selectedTask) : [];
-  const selectedProgress = selectedTask ? taskProgressPercent(selectedTask) : 0;
+  const selectedProgress = selectedTask ? taskProgressPercent(selectedTask, selectedLiveTransfer) : 0;
+  const evidenceReport = selectedTask ? taskEvidenceReport(selectedTask) : null;
+  const focusTab = evidenceReport ? requestedFocusTab : 'overview';
   const selectedDownloadErrors = selectedTask ? getTaskDownloadErrorCount(selectedTask) : 0;
-  const metricSpeed = asNumber(selectedMetrics.speed_bps ?? selectedMetrics.avg_speed_bps);
-  const speedBps = selectedLiveTransfer?.speedBps ?? metricSpeed;
+  const nowBps = selectedLiveTransfer ? currentSpeed(liveState.samples[selectedLiveTransfer.taskId]) : null;
+  const latestBps = selectedLiveTransfer?.speedBps ?? asNumber(selectedMetrics.speed_bps);
+  const averageBps = selectedLiveTransfer?.avgSpeedBps ?? asNumber(selectedMetrics.avg_speed_bps);
+  const speedBps = nowBps ?? latestBps ?? averageBps;
+  const inProgress = selectedLiveTransfer?.activeTransfers ?? [];
   const writtenBytes = selectedLiveTransfer?.processedBytes ?? asNumber(selectedMetrics.bytes_written);
   const expectedTaskBytes = selectedLiveTransfer?.expectedBytes ?? asNumber(selectedMetrics.total_bytes);
   const mediaEntries: RunbookMediaEntry[] = [];
   if (selectedTask) {
     for (const transfer of selectedLiveTransfer?.activeTransfers ?? []) {
       mediaEntries.push({
-        key: `live-${transfer.mediaId || transfer.path}`,
+        key: `file-${transfer.mediaId || transfer.path}`,
         resultIndex: null,
         mediaId: transfer.mediaId,
         path: transfer.path,
@@ -271,7 +316,7 @@ export function JobRunbookPipeline({
 
     if (selectedLiveTransfer && selectedLiveTransfer.activeTransfers.length === 0) {
       mediaEntries.push({
-        key: `live-${selectedLiveTransfer.mediaId || selectedLiveTransfer.path || selectedLiveTransfer.taskId}`,
+        key: `file-${selectedLiveTransfer.mediaId || selectedLiveTransfer.path || selectedLiveTransfer.taskId}`,
         resultIndex: null,
         mediaId: selectedLiveTransfer.mediaId,
         path: selectedLiveTransfer.path,
@@ -289,7 +334,8 @@ export function JobRunbookPipeline({
       const mediaId = entry.media_id == null ? null : String(entry.media_id);
       const path = asString(entry.path);
       const url = asString(entry.url);
-      const key = `result-${mediaId || path || url || index}`;
+      // Shared with the live entry so an open row stays open when its download finishes.
+      const key = `file-${mediaId || path || url || index}`;
       const duplicatesLive = mediaEntries.some(
         (candidate) =>
           (mediaId && candidate.mediaId === mediaId) ||
@@ -311,15 +357,6 @@ export function JobRunbookPipeline({
       });
     }
   }
-  const selectedMedia =
-    mediaEntries.find((entry) => entry.key === selectedMediaKey) ?? mediaEntries[0] ?? null;
-  const selectedMediaPercent = selectedMedia ? mediaProgress(selectedMedia) : 0;
-  const selectedMediaState = selectedMedia
-    ? normalizedMediaState(selectedMedia.status, selectedMedia.isLive)
-    : null;
-  const selectedMediaUrl = selectedMedia && selectedTask
-    ? (mediaPreviewUrls(selectedMedia, selectedTask, jobId)[0] ?? null)
-    : null;
   const activeMediaCount = mediaEntries.filter(
     (entry) => normalizedMediaState(entry.status, entry.isLive) === 'downloading',
   ).length;
@@ -329,7 +366,7 @@ export function JobRunbookPipeline({
   const completeMediaCount = mediaEntries.filter(
     (entry) => normalizedMediaState(entry.status, entry.isLive) === 'complete',
   ).length;
-  const fileCounts = taskFileCounts(selectedMetrics);
+  const fileCounts = taskFileCounts(selectedMetrics, selectedLiveTransfer);
   const totalMediaCount = fileCounts?.total ?? mediaEntries.length;
   const shownMediaCount = Math.max(6, mediaEntries.filter((entry) => entry.isLive).length);
   const loadedCounts = useMemo(
@@ -363,7 +400,7 @@ export function JobRunbookPipeline({
     : taskStats
       ? taskStats.completed + taskStats.failed
       : loadedCounts.terminal;
-  const totalCount = hasClientTaskFilters
+  const totalCount = countsLoadedTasksOnly
     ? filteredTasks.length
     : loadedTasksCoverJob
       ? tasks.length
@@ -372,21 +409,21 @@ export function JobRunbookPipeline({
   return (
     <div className="jdm-runbook-shell">
       <div className="jdm-runbook-grid">
-        <nav className="jdm-runbook-outline" aria-label="Job execution runbook" ref={pipelineRef}>
+        <nav className="jdm-runbook-outline" aria-label={t('jobs.pipeline.outlineLabel')} ref={pipelineRef}>
           <div className="jdm-runbook-section-heading">
             <div>
-              <span>Execution plan</span>
+              <span>{t('jobs.pipeline.executionPlan')}</span>
               <strong>
-                {totalCount.toLocaleString()} ordered task{totalCount === 1 ? '' : 's'}
+                {t('jobs.pipeline.orderedTasks', { count: totalCount })}
               </strong>
             </div>
             <details className="jdm-runbook-filters">
-              <summary>{activeFilterCount > 0 ? `Filter · ${activeFilterCount} active` : 'Filter'}</summary>
+              <summary>{activeFilterCount > 0 ? t('jobs.pipeline.filterActive', { count: activeFilterCount }) : t('jobs.pipeline.filter')}</summary>
               <div className="jdm-runbook-filter-popover">
                 <label className="jdm-pipeline-filter">
-                  <span>State</span>
+                  <span>{t('jobs.pipeline.state')}</span>
                   <select
-                    aria-label="Task state filter"
+                    aria-label={t('jobs.pipeline.stateFilter')}
                     value={taskStateFilter}
                     onChange={(event) => onTaskStateFilterChange(event.target.value)}
                   >
@@ -398,37 +435,37 @@ export function JobRunbookPipeline({
                   </select>
                 </label>
                 <label className="jdm-pipeline-filter">
-                  <span>Task type</span>
+                  <span>{t('jobs.pipeline.taskType')}</span>
                   <select
-                    aria-label="Task type filter"
+                    aria-label={t('jobs.pipeline.taskTypeFilter')}
                     value={taskTypeFilter}
                     onChange={(event) => onTaskTypeFilterChange(event.target.value)}
                   >
-                    <option value="">All task types</option>
+                    <option value="">{t('jobs.pipeline.allTaskTypes')}</option>
                     {taskTypeOptions.map((taskType) => (
                       <option key={taskType} value={taskType}>
-                        {taskTypeLabel(taskType)}
+                        {taskTypeFilterLabel(t, taskType)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <div className="jdm-pipeline-filter jdm-pipeline-filter-range">
-                  <span>Hops used</span>
+                  <span>{t('jobs.pipeline.hopsUsed')}</span>
                   <div>
                     <input
-                      aria-label="Minimum hops used"
+                      aria-label={t('jobs.pipeline.minHops')}
                       inputMode="numeric"
                       min="1"
-                      placeholder="Min"
+                      placeholder={t('jobs.pipeline.min')}
                       type="number"
                       value={hopUsedMin}
                       onChange={(event) => onHopUsedMinChange(event.target.value)}
                     />
                     <input
-                      aria-label="Maximum hops used"
+                      aria-label={t('jobs.pipeline.maxHops')}
                       inputMode="numeric"
                       min="1"
-                      placeholder="Max"
+                      placeholder={t('jobs.pipeline.max')}
                       type="number"
                       value={hopUsedMax}
                       onChange={(event) => onHopUsedMaxChange(event.target.value)}
@@ -437,21 +474,21 @@ export function JobRunbookPipeline({
                 </div>
                 <label className="jdm-pipeline-toggle">
                   <input
-                    aria-label="Geo-blocked tasks filter"
+                    aria-label={t('jobs.pipeline.geoBlockedFilter')}
                     type="checkbox"
                     checked={geoBlockedFilter}
                     onChange={(event) => onGeoBlockedFilterChange(event.target.checked)}
                   />
-                  <span>Geo-blocked only</span>
+                  <span>{t('jobs.pipeline.geoBlockedOnly')}</span>
                 </label>
                 <label className="jdm-pipeline-toggle">
                   <input
-                    aria-label="Errors only filter"
+                    aria-label={t('jobs.pipeline.errorsFilter')}
                     type="checkbox"
                     checked={errorOnlyFilter}
                     onChange={(event) => onErrorOnlyFilterChange(event.target.checked)}
                   />
-                  <span>Errors only</span>
+                  <span>{t('jobs.pipeline.errorsOnly')}</span>
                 </label>
                 {activeFilterCount > 0 && (
                   <button
@@ -466,45 +503,50 @@ export function JobRunbookPipeline({
                       onErrorOnlyFilterChange(false);
                     }}
                   >
-                    Clear all filters
+                    {t('jobs.pipeline.clearAllFilters')}
                   </button>
                 )}
                 <div className="jdm-runbook-stream-meta">
                   <span className={isStreaming ? 'is-live' : ''}>
                     {isStreaming
-                      ? 'Live task stream'
+                      ? t('jobs.pipeline.liveStream')
                       : isLiveJob && !canStreamTasks
-                        ? `Paged view above ${streamMaxTotalTasks.toLocaleString()} tasks`
-                        : 'Paged task history'}
+                        ? t('jobs.pipeline.pagedAbove', { count: streamMaxTotalTasks })
+                        : t('jobs.pipeline.pagedHistory')}
                   </span>
-                  <small>{readyCount} ready · {runningCount} inflight · {completedCount} complete</small>
+                  <small>{t('jobs.pipeline.streamCounts', { ready: readyCount, running: runningCount, completed: completedCount })}</small>
                 </div>
               </div>
             </details>
           </div>
+          {onTaskSearchChange && <TaskSearchField value={taskSearch} onChange={onTaskSearchChange} />}
 
           {filteredTasks.length === 0 ? (
             <div className="jdm-empty">
-              {hasClientTaskFilters && tasks.length > 0 ? 'No tasks match the selected task filters.' : emptyMessage}
+              {hasClientTaskFilters && tasks.length > 0 ? t('jobs.pipeline.noFilterMatches') : emptyMessage}
             </div>
           ) : (
             stageGroups.map((stage, stageIndex) => (
               <section key={stage.id} className="jdm-runbook-stage">
                 <div className="jdm-runbook-stage-title">
                   <span>{stageIndex + 1}</span>
-                  <strong>{stage.label}</strong>
+                  <strong>{t(`jobs.pipeline.stages.${stage.id}`)}</strong>
                   <small>
                     {stage.total > stage.tasks.length
-                      ? `${stage.tasks.length.toLocaleString()} loaded of ${stage.total.toLocaleString()} tasks`
-                      : `${stage.total.toLocaleString()} task${stage.total === 1 ? '' : 's'}`}
+                      ? t('jobs.pipeline.stageLoaded', { loaded: stage.tasks.length, total: stage.total })
+                      : t('jobs.pipeline.stageTasks', { count: stage.total })}
                     {stage.id === 'download'
-                      ? ` · ${stage.tasks.reduce((count, task) => count + downloadResults(task).length, 0)} files`
+                      ? t('jobs.pipeline.stageFiles', { count: stage.tasks.reduce((count, task) => count + downloadResults(task).length, 0) })
                       : ''}
                   </small>
                 </div>
                 {stage.tasks.map((task) => {
                   const key = streamTaskKey(task);
-                  const percent = taskProgressPercent(task);
+                  const taskLiveTransfer =
+                    task.task_id && ACTIVE_TASK_STATES.has(String(task.status).toLowerCase())
+                      ? (liveState.transfers[task.task_id] ?? null)
+                      : null;
+                  const percent = taskProgressPercent(task, taskLiveTransfer);
                   const tone = taskStatusTone(String(task.status || 'pending'));
                   const taskProxy = getTaskProxySummary(task, networkProxies);
                   return (
@@ -517,7 +559,7 @@ export function JobRunbookPipeline({
                     >
                       <i className={`jdm-runbook-dot jdm-runbook-dot-${tone}`} aria-hidden="true" />
                       <span>
-                        <strong>{taskTitle(task)}</strong>
+                        <strong>{taskLabel(task)}</strong>
                         <small>
                           {taskWorker(task)}
                           {taskProxy.badgeLabel ? ` · ${taskProxy.badgeLabel}` : ''} · {taskDuration(task)}
@@ -539,30 +581,29 @@ export function JobRunbookPipeline({
                 disabled={isLoadingMoreTasks}
                 onClick={onLoadMoreTasks}
               >
-                {isLoadingMoreTasks ? 'Loading more…' : 'Load more tasks'}
+                {isLoadingMoreTasks ? t('jobs.pipeline.loadingMore') : t('jobs.pipeline.loadMore')}
               </button>
             </div>
           ) : null}
         </nav>
 
-        <main className="jdm-runbook-focus" aria-label="Selected task detail">
+        <main className="jdm-runbook-focus" aria-label={t('jobs.pipeline.focusLabel')}>
           {selectedTask ? (
             <>
               <div className="jdm-runbook-focus-top">
-                <span>Current step · {RUNBOOK_STAGES.find((stage) => stage.id === taskStage(selectedTask))?.label}</span>
+                <span>{t('jobs.pipeline.currentStep', { stage: t(`jobs.pipeline.stages.${taskStage(selectedTask)}`) })}</span>
                 <span className={`jdm-runbook-state jdm-runbook-state-${taskStatusTone(selectedTask.status)}`}>
                   <i aria-hidden="true" />
-                  {selectedTask.status.replace(/_/g, ' ')}
+                  {taskStatusLabel(t, selectedTask.status)}
                 </span>
               </div>
-              <h3>{taskTitle(selectedTask)}</h3>
-              <p>{taskMessage(selectedTask)}</p>
-              <TaskEvidencePages jobId={jobId} task={selectedTask} />
+              <h3>{taskLabel(selectedTask)}</h3>
+              <p>{taskMessage(selectedTask, selectedLiveTransfer, unfinishedDependencies(selectedTask, tasks))}</p>
               <div className="jdm-runbook-progress-row">
                 <div
                   className="jdm-runbook-progress-track"
                   role="progressbar"
-                  aria-label={`${taskTitle(selectedTask)} progress`}
+                  aria-label={t('jobs.pipeline.taskProgress', { name: taskTitle(selectedTask) })}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={selectedProgress}
@@ -575,310 +616,158 @@ export function JobRunbookPipeline({
                 <strong>{selectedProgress}%</strong>
               </div>
 
-              <div className="jdm-runbook-numbers">
-                <div>
-                  <span>Items</span>
-                  <strong>{selectedTask.items_processed.toLocaleString()}</strong>
-                  <small>of {selectedTask.items_total?.toLocaleString() ?? 'unknown'}</small>
+              {evidenceReport ? (
+                <div className="jdm-tabs jdm-runbook-focus-tabs" role="tablist" aria-label={t('jobs.pipeline.taskViewLabel')}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={focusTab === 'overview'}
+                    className={`jdm-tab ${focusTab === 'overview' ? 'active' : ''}`}
+                    onClick={() => setRequestedFocusTab('overview')}
+                  >
+                    {t('jobs.pipeline.overview')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={focusTab === 'report'}
+                    className={`jdm-tab ${focusTab === 'report' ? 'active' : ''}`}
+                    onClick={() => setRequestedFocusTab('report')}
+                  >
+                    {evidenceReport.kind === 'errors' ? t('jobs.pipeline.errorReport') : t('jobs.pipeline.fileReport')}
+                  </button>
                 </div>
-                <div>
-                  <span>Written</span>
-                  <strong>{formatTransferBytes(writtenBytes)}</strong>
-                  <small>{expectedTaskBytes ? `of ${formatTransferBytes(expectedTaskBytes)} so far` : 'size not known'}</small>
-                </div>
-                <div>
-                  <span>Speed</span>
-                  <strong>{formatRate(speedBps)}</strong>
-                  <small>{speedBps ? 'live average' : 'not reported'}</small>
-                </div>
-                <div>
-                  <span>Worker</span>
-                  <strong>{selectedLiveTransfer?.workerId || workerId || taskWorker(selectedTask)}</strong>
-                  <small>
-                    attempt {taskAttempt(selectedTask).current} / {taskAttempt(selectedTask).maximum}
-                  </small>
-                </div>
-                <div>
-                  <span>Proxy</span>
-                  <strong>
-                    {selectedProxySummary?.flagEmoji ? `${selectedProxySummary.flagEmoji} ` : ''}
-                    {selectedProxySummary?.activeHop?.is_direct
-                      ? 'Direct'
-                      : selectedProxySummary?.activeHop?.country ||
-                        selectedProxySummary?.activeHop?.group ||
-                        formatProxyHost(selectedProxySummary?.activeHop?.url)}
-                  </strong>
-                  <small>
-                    {selectedProxySummary?.hasHops
-                      ? selectedProxySummary.hopCount > 1
-                        ? `Hop ${selectedProxySummary.usedHopNumber || 1} of ${selectedProxySummary.hopCount}`
-                        : 'Primary route'
-                      : 'No proxy assigned'}
-                  </small>
-                </div>
-              </div>
+              ) : null}
 
-              {selectedProxySummary && selectedProxySummary.hasHops && (
-                <section
-                  className="jdm-runbook-routes"
-                  aria-label="Configured proxy routes and hop fallback sequence"
-                >
-                  <header className="jdm-runbook-routes-heading">
-                    <div>
-                      <span>Proxy Route Sequence</span>
-                      <strong>
-                        {selectedProxySummary.hopCount === 1
-                          ? '1 Configured Route'
-                          : `${selectedProxySummary.hopCount} Hops Evaluated in Order`}
-                      </strong>
-                    </div>
-                    <div className="jdm-runbook-routes-summary">
-                      {selectedProxySummary.activeHop && (
-                        <span className={`jdm-route-status is-${selectedProxySummary.activeHop.status}`}>
-                          <i aria-hidden="true" />
-                          {selectedProxySummary.activeHop.status === 'used'
-                            ? `Resolved Hop ${selectedProxySummary.usedHopNumber}`
-                            : selectedProxySummary.activeHop.status === 'failed'
-                              ? 'All Hops Failed'
-                              : 'Evaluating Route'}
-                        </span>
-                      )}
-                    </div>
-                  </header>
+              {focusTab === 'report' ? <TaskEvidencePages jobId={jobId} task={selectedTask} /> : null}
 
-                  <div className="jdm-runbook-routes-chain">
-                    {selectedProxySummary.hops.map((hop, idx) => (
-                      <div
-                        key={hop.hop_number}
-                        className={`jdm-route-hop-card is-${hop.status} ${hop.is_direct ? 'is-direct' : ''}`}
-                      >
-                        <div className="jdm-route-hop-header">
-                          <span className="jdm-route-hop-step">Hop {hop.hop_number}</span>
-                          <span className={`jdm-route-hop-pill is-${hop.status}`}>
-                            <i aria-hidden="true" />
-                            {hop.status}
-                          </span>
-                        </div>
-                        <div className="jdm-route-hop-title">
-                          <span className="jdm-route-hop-role">{hop.role_label}</span>
-                          {hop.flag_emoji && (
-                            <span className="jdm-route-hop-flag">{hop.flag_emoji}</span>
-                          )}
-                        </div>
-                        <div className="jdm-route-hop-endpoint" title={hop.masked_url}>
-                          {hop.is_direct ? 'Direct Connection' : formatProxyHost(hop.url)}
-                        </div>
-                        <div className="jdm-route-hop-meta">
-                          {hop.country ? <span>{hop.country}</span> : null}
-                          {hop.group ? <span className="jdm-route-hop-group">{hop.group}</span> : null}
-                        </div>
-                        {idx < selectedProxySummary.hops.length - 1 && (
-                          <div className="jdm-route-hop-arrow" aria-hidden="true">→</div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {taskStage(selectedTask) === 'download' ? (
+              {focusTab === 'overview' && taskStage(selectedTask) === 'download' ? (
                 <section
                   className="jdm-runbook-media"
-                  aria-label={`Media transfers inside ${taskTitle(selectedTask)}`}
+                  aria-label={t('jobs.pipeline.mediaLabel', { name: taskTitle(selectedTask) })}
                 >
                   <header className="jdm-runbook-media-heading">
-                    <div>
-                      <span>Files in this pipeline task</span>
-                      <strong>{taskTitle(selectedTask)}</strong>
-                    </div>
+                    <span>{t('jobs.pipeline.files')}</span>
                     <div className="jdm-runbook-media-summary">
-                      <strong>{totalMediaCount} file{totalMediaCount === 1 ? '' : 's'}</strong>
-                      {activeMediaCount > 0 ? <span>{activeMediaCount} active</span> : null}
+                      <strong>{t('jobs.pipeline.fileCount', { count: totalMediaCount })}</strong>
+                      {activeMediaCount > 0 ? <span>{t('jobs.pipeline.active', { count: activeMediaCount })}</span> : null}
                       {fileCounts ? (
                         <>
-                          {fileCounts.downloaded > 0 ? <span>{fileCounts.downloaded} downloaded</span> : null}
-                          {fileCounts.skipped > 0 ? <span>{fileCounts.skipped} skipped</span> : null}
-                          {fileCounts.failed > 0 ? <span>{fileCounts.failed} failed</span> : null}
+                          {fileCounts.downloaded > 0 ? <span>{t('jobs.pipeline.downloaded', { count: fileCounts.downloaded })}</span> : null}
+                          {fileCounts.skipped > 0 ? <span>{t('jobs.pipeline.skipped', { count: fileCounts.skipped })}</span> : null}
+                          {fileCounts.failed > 0 ? <span>{t('jobs.pipeline.failed', { count: fileCounts.failed })}</span> : null}
                         </>
                       ) : (
                         <>
-                          {queuedMediaCount > 0 ? <span>{queuedMediaCount} queued</span> : null}
-                          {completeMediaCount > 0 ? <span>{completeMediaCount} complete</span> : null}
+                          {queuedMediaCount > 0 ? <span>{t('jobs.pipeline.queued', { count: queuedMediaCount })}</span> : null}
+                          {completeMediaCount > 0 ? <span>{t('jobs.pipeline.complete', { count: completeMediaCount })}</span> : null}
                         </>
                       )}
                     </div>
                   </header>
-
-                  {selectedMedia ? (
-                    <div className="jdm-runbook-current-media" aria-label="Selected file transfer">
-                      <MediaPreview entry={selectedMedia} task={selectedTask} jobId={jobId} />
-                      <div className="jdm-runbook-current-media-main">
-                        <div>
-                          <span className={`jdm-runbook-transfer-state is-${selectedMediaState}`}>
-                            <i aria-hidden="true" />
-                            {selectedMediaState}
-                          </span>
-                          <strong>{selectedMediaPercent}%</strong>
-                        </div>
-                        <h5>
-                          {fileName(selectedMedia.path || selectedMedia.url) ||
-                            `Media ${selectedMedia.mediaId || 'file'}`}
-                        </h5>
-                        <span>
-                          {selectedTask.content_type || 'All media'}
-                          {selectedMedia.mediaId ? ` · #${selectedMedia.mediaId}` : ''}
-                        </span>
-                        <div
-                          className="jdm-runbook-media-progress"
-                          role="progressbar"
-                          aria-label={`${fileName(selectedMedia.path || selectedMedia.url) || 'Media'} transfer progress`}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={selectedMediaPercent}
-                        >
-                          <span style={{ width: `${selectedMediaPercent}%` }} />
-                        </div>
-                        <div className="jdm-runbook-media-metrics">
-                          <span>
-                            <b>{formatTransferBytes(selectedMedia.processedBytes)}</b> / {formatTransferBytes(selectedMedia.expectedBytes)}
-                          </span>
-                          <span><b>{formatRate(selectedMedia.speedBps)}</b></span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="jdm-runbook-media-empty">
-                      Transfer telemetry will appear when the worker reports the first media event.
-                    </p>
-                  )}
 
                   {mediaEntries.length > 0 ? (
                     <div
                       className="jdm-runbook-media-results"
-                      aria-label={`Files produced by ${taskTitle(selectedTask)}`}
+                      aria-label={t('jobs.pipeline.filesLabel', { name: taskTitle(selectedTask) })}
                     >
                       {mediaEntries.slice(0, shownMediaCount).map((entry) => {
                         const percent = mediaProgress(entry);
                         const state = normalizedMediaState(entry.status, entry.isLive);
-                        const filename = fileName(entry.path || entry.url) || `Media ${entry.mediaId || 'file'}`;
+                        const filename = fileName(entry.path || entry.url) || t('jobs.pipeline.mediaFallback', { id: entry.mediaId || t('jobs.pipeline.fileWord') });
+                        const sizeLabel = transferSizeLabel(entry);
+                        const isExpanded = expandedMediaKey === entry.key;
+                        const mediaUrl = isExpanded ? (mediaPreviewUrls(entry, selectedTask, jobId)[0] ?? null) : null;
                         return (
-                          <button
-                            type="button"
-                            key={entry.key}
-                            className={selectedMedia?.key === entry.key ? 'is-selected' : ''}
-                            onClick={() => setSelectedMediaKey(entry.key)}
-                            aria-label={`${filename}, ${state}, ${percent} percent`}
-                          >
-                            <MediaPreview entry={entry} task={selectedTask} jobId={jobId} compact />
-                            <span className="jdm-runbook-media-result-body">
-                              <span>
-                                <span className={`jdm-runbook-transfer-state is-${state}`}>
-                                  <i aria-hidden="true" />
-                                  {state}
+                          <div key={entry.key} className={`jdm-runbook-file ${isExpanded ? 'is-expanded' : ''}`}>
+                            <button
+                              type="button"
+                              className="jdm-runbook-file-row"
+                              title={entry.path || undefined}
+                              aria-expanded={isExpanded}
+                              aria-label={t('jobs.pipeline.fileRow', { name: filename, state: mediaStateLabel(t, state), percent })}
+                              onClick={() => setExpandedMediaKey(isExpanded ? null : entry.key)}
+                            >
+                              <MediaPreview entry={entry} task={selectedTask} jobId={jobId} />
+                              <span className="jdm-runbook-file-body">
+                                <span className="jdm-runbook-file-name">
+                                  <strong>{filename}</strong>
+                                  <b>{percent}%</b>
                                 </span>
-                                <b>{percent}%</b>
+                                <span className="jdm-runbook-file-meta">
+                                  <span className={`jdm-runbook-transfer-state is-${state}`}>
+                                    <i aria-hidden="true" />
+                                    {mediaStateLabel(t, state)}
+                                  </span>
+                                  {sizeLabel ? <span>{sizeLabel}</span> : null}
+                                  {entry.speedBps ? <span>{formatRate(entry.speedBps)}</span> : null}
+                                </span>
+                                <span className={`jdm-runbook-media-progress is-${state}`} aria-hidden="true">
+                                  <span style={{ width: `${percent}%` }} />
+                                </span>
                               </span>
-                              <strong>{filename}</strong>
-                              <small>
-                                {formatTransferBytes(entry.processedBytes)} / {formatTransferBytes(entry.expectedBytes)} · {formatRate(entry.speedBps)}
-                              </small>
-                              <span className="jdm-runbook-media-progress" aria-hidden="true">
-                                <span style={{ width: `${percent}%` }} />
-                              </span>
-                            </span>
-                          </button>
+                            </button>
+                            {isExpanded ? (
+                              <div className="jdm-runbook-file-detail">
+                                <span>
+                                  {selectedTask.content_type || t('jobs.pipeline.allMedia')}
+                                  {entry.mediaId ? ` · #${entry.mediaId}` : ''}
+                                </span>
+                                <code>{entry.path || entry.url || t('jobs.pipeline.destinationMissing')}</code>
+                                <div className="jdm-runbook-media-actions">
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    disabled={!entry.path}
+                                    onClick={() => {
+                                      if (entry.path) void copyText(entry.path);
+                                    }}
+                                  >
+                                    {t('jobs.pipeline.copyPath')}
+                                  </button>
+                                  {mediaUrl ? (
+                                    <a className="btn btn-secondary" href={mediaUrl} target="_blank" rel="noreferrer">
+                                      {t('jobs.pipeline.openMedia')}
+                                    </a>
+                                  ) : null}
+                                </div>
+                              </div>
+                            ) : null}
+                          </div>
                         );
                       })}
                       {mediaEntries.length > shownMediaCount ? (
                         <small className="jdm-runbook-media-more">
-                          +{mediaEntries.length - shownMediaCount} more media results retained on this task
+                          {t('jobs.pipeline.moreResults', { count: mediaEntries.length - shownMediaCount })}
                         </small>
                       ) : null}
                     </div>
-                  ) : null}
-
-                  {selectedMedia ? (
-                    <div className="jdm-runbook-media-event">
-                      <span>
-                        <b>Latest event</b>
-                        <code>
-                          {selectedMedia.isLive
-                            ? `${selectedMedia.status} · ${formatTransferBytes(selectedMedia.processedBytes)} written`
-                            : `${selectedMedia.status} · media ${selectedMedia.mediaId || 'unknown'}`}
-                        </code>
-                      </span>
-                      <span>
-                        <b>Destination</b>
-                        <code>{selectedMedia.path || selectedMedia.url || 'Destination not published'}</code>
-                      </span>
-                    </div>
-                  ) : null}
-                  {selectedMedia ? (
-                    <div className="jdm-runbook-transfer-segments" aria-label="Transfer chunks">
-                      {Array.from({ length: 12 }, (_, index) => {
-                        const segmentPercent = ((index + 1) / 12) * 100;
-                        return (
-                          <span
-                            key={index}
-                            className={
-                              segmentPercent <= selectedMediaPercent
-                                ? 'is-complete'
-                                : segmentPercent <= selectedMediaPercent + 8.34
-                                  ? 'is-active'
-                                  : ''
-                            }
-                          />
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  {selectedMedia ? (
-                    <div className="jdm-runbook-media-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={!selectedMedia.path}
-                        onClick={() => {
-                          if (selectedMedia.path) void copyText(selectedMedia.path);
-                        }}
-                      >
-                        Copy path
-                      </button>
-                      {selectedMediaUrl ? (
-                        <a className="btn btn-primary" href={selectedMediaUrl} target="_blank" rel="noreferrer">
-                          Open media
-                        </a>
-                      ) : null}
-                    </div>
-                  ) : null}
+                  ) : (
+                    <p className="jdm-runbook-media-empty">
+                      {t('jobs.pipeline.telemetryPending')}
+                    </p>
+                  )}
                 </section>
               ) : null}
 
               {selectedTask.error ? (
                 <div className="jdm-runbook-decision">
-                  <span>Action required</span>
+                  <span>{t('jobs.pipeline.actionRequired')}</span>
                   <strong>{selectedTask.error}</strong>
                   <small>
                     {selectedDownloadErrors > 0
-                      ? `${selectedDownloadErrors} media transfer${selectedDownloadErrors === 1 ? '' : 's'} failed in this task.`
-                      : 'Review the Errors tab for retained task diagnostics.'}
+                      ? t('jobs.pipeline.transfersFailed', { count: selectedDownloadErrors })
+                      : t('jobs.pipeline.reviewErrors')}
                   </small>
                 </div>
-              ) : (
-                <div className="jdm-runbook-log">
-                  <span>Latest task event</span>
-                  <code>{taskMessage(selectedTask)}</code>
-                </div>
-              )}
+              ) : null}
 
-              <div className="jdm-runbook-dependencies">
-                <span>Waits for</span>
-                {dependencies.length ? (
-                  dependencies.map((dependency) => <code key={dependency}>{dependency}</code>)
-                ) : (
-                  <em>No dependency data published</em>
-                )}
-              </div>
+              {dependencies.length > 0 ? (
+                <div className="jdm-runbook-dependencies">
+                  <span>{t('jobs.pipeline.waitsFor')}</span>
+                  {dependencies.map((dependency) => <code key={dependency}>{dependency}</code>)}
+                </div>
+              ) : null}
               {notices}
             </>
           ) : (
@@ -886,29 +775,151 @@ export function JobRunbookPipeline({
           )}
         </main>
 
-        <aside className="jdm-runbook-summary" aria-label="Run summary">
-          <span className="jdm-runbook-eyebrow">Run summary</span>
+        <aside className="jdm-runbook-summary" aria-label={t('jobs.pipeline.summaryLabel')}>
+          <span className="jdm-runbook-eyebrow">{t('jobs.pipeline.summaryLabel')}</span>
           <div className="jdm-runbook-summary-state">
-            <strong>{terminalCount.toLocaleString()}</strong>
-            <span>of {totalCount.toLocaleString()} terminal tasks</span>
+            <strong>{formatNumber(terminalCount)}</strong>
+            <span>{t('jobs.pipeline.terminalTasks', { total: totalCount })}</span>
           </div>
           {isLiveJob && jobEta?.formattedRemaining ? (
             <div className="jdm-runbook-summary-eta">
-              <span className="jdm-runbook-summary-eta-label">Job ETA</span>
+              <span className="jdm-runbook-summary-eta-label">{t('jobs.pipeline.jobEta')}</span>
               <strong className="jdm-runbook-summary-eta-val">~{jobEta.formattedRemaining}</strong>
             </div>
           ) : null}
           <dl>
-            <div><dt>Running</dt><dd>{runningCount}</dd></div>
-            <div><dt>Ready</dt><dd>{readyCount}</dd></div>
-            <div><dt>Blocked</dt><dd>{blockedCount}</dd></div>
-            <div><dt>Deferred</dt><dd>{deferredCount}</dd></div>
-            <div><dt>Failed</dt><dd>{failedCount}</dd></div>
+            <div><dt>{t('jobs.pipeline.running')}</dt><dd>{runningCount}</dd></div>
+            <div><dt>{t('jobs.pipeline.ready')}</dt><dd>{readyCount}</dd></div>
+            <div><dt>{t('jobs.pipeline.blocked')}</dt><dd>{blockedCount}</dd></div>
+            <div><dt>{t('jobs.pipeline.deferred')}</dt><dd>{deferredCount}</dd></div>
+            <div><dt>{t('jobs.pipeline.failedLabel')}</dt><dd>{failedCount}</dd></div>
           </dl>
           <div className="jdm-runbook-checkpoint">
-            <span>Selected checkpoint</span>
-            <strong>{selectedTask ? taskTitle(selectedTask) : 'No task selected'}</strong>
-            <small>{selectedTask ? `${selectedTask.status.replace(/_/g, ' ')} · ${selectedProgress}%` : 'Waiting for tasks'}</small>
+            <span>{t('jobs.pipeline.checkpoint')}</span>
+            <strong>{selectedTask ? taskLabel(selectedTask) : t('jobs.pipeline.noTaskSelected')}</strong>
+            <small>{selectedTask ? `${taskStatusLabel(t, selectedTask.status)} · ${selectedProgress}%` : t('jobs.pipeline.waitingForTasks')}</small>
+            {selectedTask ? (
+              <>
+                <dl className="jdm-runbook-numbers">
+                  <div>
+                    <dt>{t('jobs.pipeline.items')}</dt>
+                    <dd>
+                      <strong>{formatNumber(selectedTask.items_processed)}</strong>
+                      <small>
+                        {t('jobs.pipeline.itemsOf', { total: selectedTask.items_total ?? t('jobs.pipeline.unknown') })}
+                        {inProgress.length > 0 ? ` · ${t('jobs.pipeline.inProgressCount', { count: inProgress.length })}` : ''}
+                      </small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('jobs.pipeline.written')}</dt>
+                    <dd>
+                      <strong>{formatTransferBytes(writtenBytes)}</strong>
+                      <small>{expectedTaskBytes ? t('jobs.pipeline.writtenOf', { total: formatTransferBytes(expectedTaskBytes) }) : t('jobs.pipeline.sizeUnknown')}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('jobs.pipeline.speed')}</dt>
+                    <dd>
+                      <strong>{formatRate(speedBps)}</strong>
+                      <small>
+                        {!speedBps
+                          ? t('jobs.pipeline.notReported')
+                          : nowBps !== null
+                            ? t('jobs.pipeline.speedNow')
+                            : latestBps
+                              ? t('jobs.pipeline.speedLatest')
+                              : t('jobs.pipeline.speedAverage')}
+                        {averageBps && speedBps !== averageBps
+                          ? ` · ${t('jobs.pipeline.speedAverageOf', { rate: formatRate(averageBps) })}`
+                          : ''}
+                      </small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('jobs.pipeline.worker')}</dt>
+                    <dd>
+                      <strong>{selectedLiveTransfer?.workerId || workerId || taskWorker(selectedTask)}</strong>
+                      <small>
+                        {t('jobs.pipeline.attempt', { current: taskAttempt(selectedTask).current, maximum: taskAttempt(selectedTask).maximum })}
+                      </small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('jobs.pipeline.proxy')}</dt>
+                    <dd>
+                      <strong>
+                        {selectedProxySummary?.flagEmoji ? `${selectedProxySummary.flagEmoji} ` : ''}
+                        {selectedProxySummary?.activeHop?.is_direct
+                          ? t('jobs.pipeline.direct')
+                          : selectedProxySummary?.activeHop?.country ||
+                            selectedProxySummary?.activeHop?.group ||
+                            formatProxyHost(selectedProxySummary?.activeHop?.url)}
+                      </strong>
+                      <small>
+                        {selectedProxySummary?.hasHops
+                          ? selectedProxySummary.hopCount > 1
+                            ? t('jobs.pipeline.hopOf', { current: selectedProxySummary.usedHopNumber || 1, total: selectedProxySummary.hopCount })
+                            : t('jobs.pipeline.primaryRoute')
+                          : t('jobs.pipeline.noProxy')}
+                      </small>
+                    </dd>
+                  </div>
+                </dl>
+
+                {inProgress.length > 0 ? (
+                  <section className="jdm-runbook-in-progress" aria-label={t('jobs.pipeline.inProgressLabel')}>
+                    <span>{t('jobs.pipeline.inProgressLabel')}</span>
+                    <ul>
+                      {inProgress.slice(0, 8).map((transfer) => {
+                        const name = fileName(transfer.path) || t('jobs.pipeline.mediaFallback', { id: transfer.mediaId || t('jobs.pipeline.fileWord') });
+                        const percent =
+                          transfer.processedBytes !== null && transfer.expectedBytes
+                            ? Math.min(100, Math.round((transfer.processedBytes / transfer.expectedBytes) * 100))
+                            : null;
+                        return (
+                          <li key={transfer.mediaId || transfer.path || name} title={transfer.path || undefined}>
+                            <strong>{name}</strong>
+                            <small>
+                              {formatTransferBytes(transfer.processedBytes)}
+                              {transfer.expectedBytes ? ` / ${formatTransferBytes(transfer.expectedBytes)}` : ''}
+                              {percent !== null ? ` · ${percent}%` : ''}
+                            </small>
+                            <i aria-hidden="true"><b style={{ width: `${percent ?? 0}%` }} /></i>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {inProgress.length > 8 ? (
+                      <small>{t('jobs.pipeline.inProgressMore', { count: inProgress.length - 8 })}</small>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {selectedProxySummary && selectedProxySummary.hasHops && (
+                  <section
+                    className="jdm-runbook-routes"
+                    aria-label={t('jobs.pipeline.routesLabel')}
+                  >
+                    <span>{t('jobs.pipeline.route')}</span>
+                    <ol>
+                      {selectedProxySummary.hops.map((hop) => (
+                        <li
+                          key={hop.hop_number}
+                          className={`is-${hop.status}`}
+                          title={[t('jobs.pipeline.hop', { number: hop.hop_number }), hop.role_label, hop.country, hop.group, hop.masked_url].filter(Boolean).join(' · ')}
+                        >
+                          <i aria-hidden="true" />
+                          {hop.flag_emoji ? <span>{hop.flag_emoji}</span> : null}
+                          <strong>{hop.is_direct ? t('jobs.pipeline.direct') : formatProxyHost(hop.url)}</strong>
+                          <small>{hop.status}</small>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+              </>
+            ) : null}
           </div>
           {actions ? <div className="jdm-runbook-summary-actions">{actions}</div> : null}
         </aside>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { createJob } from '../../../api/jobs';
@@ -25,6 +25,7 @@ import type { SearchLoadoutItem } from '../../../api/types/loadouts';
 import type { OrderedPerformerCreateResponse } from '../../../api/types/orders';
 import type { EligibleAuth, UserUpdateRequest } from '../../../api/types/users';
 import { isTypingTarget } from '../../../shared/lib/keyboard';
+import { useInfiniteScrollSentinel } from '../../../shared/hooks/useInfiniteScrollSentinel';
 import {
   DEFAULT_USER_FILTERS,
   applyUsersLoadoutState,
@@ -129,6 +130,11 @@ export function useUsersPageController({
       searchParams.get('subscribed_filter') === 'exclude'
         ? (searchParams.get('subscribed_filter') as UserFilterState)
         : 'none',
+    downloaded:
+      searchParams.get('downloaded_filter') === 'include' ||
+      searchParams.get('downloaded_filter') === 'exclude'
+        ? (searchParams.get('downloaded_filter') as UserFilterState)
+        : 'none',
   }));
   const [draftUserFilters, setDraftUserFilters] =
     useState<UserFilterMap>(DEFAULT_USER_FILTERS);
@@ -141,11 +147,7 @@ export function useUsersPageController({
     searchParams.get('sort_order') === 'asc' ? 'asc' : 'desc'
   );
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
-  const [allUsers, setAllUsers] = useState<UserInfo[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
-  const autoLoadLockRef = useRef(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(
     null
   );
@@ -188,6 +190,9 @@ export function useUsersPageController({
   const subscribedFilterState = userFilters.subscribed;
   const subscribedOnly = subscribedFilterState === 'include';
   const excludeSubscribed = subscribedFilterState === 'exclude';
+  const downloadedFilterState = userFilters.downloaded;
+  const downloadedOnly = downloadedFilterState === 'include';
+  const excludeDownloaded = downloadedFilterState === 'exclude';
   const sortOptions = useMemo(() => getUsersSortOptions(favoriteOnly), [favoriteOnly]);
   const userFilterSignature = JSON.stringify(userFilters);
   const sexFilterSignature = sexFilter.join(',');
@@ -250,9 +255,6 @@ export function useUsersPageController({
   };
 
   useEffect(() => {
-    setAllUsers([]);
-    setPage(1);
-    setHasMore(true);
     setSelectedUsers(new Set());
   }, [
     selectedSite,
@@ -310,6 +312,9 @@ export function useUsersPageController({
     nextParams.set('sort_order', sortOrder);
     nextParams.set('performer_filter', userFilters.performer);
     nextParams.set('subscribed_filter', userFilters.subscribed);
+    if (userFilters.downloaded !== 'none') {
+      nextParams.set('downloaded_filter', userFilters.downloaded);
+    }
     if (selectedLoadoutName) nextParams.set('loadout', selectedLoadoutName);
     if (searchQuery) nextParams.set('identifier', searchQuery);
     if (searchDescriptionQuery) nextParams.set('description', searchDescriptionQuery);
@@ -376,6 +381,8 @@ export function useUsersPageController({
       maxVideoCount,
       performerOnly,
       excludePerformers,
+      downloadedOnly,
+      excludeDownloaded,
       activeOnly,
   ];
   const usersFilters = {
@@ -400,14 +407,39 @@ export function useUsersPageController({
         maxVideoCount,
         performerOnly,
         excludePerformers,
+        downloadedOnly,
+        excludeDownloaded,
   };
-  const { data: usersData, isLoading, error } = useQuery<UsersListResponse>({
-    queryKey: ['users-list', ...usersFilterKey, sortBy, sortOrder, page],
-    queryFn: async () => {
-      const result = await getUsersList({ ...usersFilters, sortBy, sortOrder,
-        limit: pageSize, offset: (page - 1) * pageSize, includeStats: false });
+  const {
+    data: usersPages,
+    isLoading,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useInfiniteQuery<UsersListResponse>({
+    queryKey: ['users-list', ...usersFilterKey, sortBy, sortOrder, pageSize],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const offset = typeof pageParam === 'number' ? pageParam : 0;
+      const result = await getUsersList({
+        ...usersFilters,
+        sortBy,
+        sortOrder,
+        limit: pageSize,
+        offset,
+        includeStats: false,
+      });
       if (!result.success) throw new Error(result.error || 'Failed to load users');
       return result;
+    },
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, pageData) => sum + pageData.users.length, 0);
+      const hasNext =
+        lastPage.has_more ??
+        (lastPage.total != null ? loaded < lastPage.total : lastPage.users.length === pageSize);
+      return hasNext ? loaded : undefined;
     },
     enabled: defaultLoadoutApplied,
   });
@@ -419,7 +451,7 @@ export function useUsersPageController({
       if (!result.success) throw new Error(result.error || 'Totals unavailable');
       return result;
     },
-    enabled: defaultLoadoutApplied && usersData?.success === true,
+    enabled: defaultLoadoutApplied && usersPages?.pages[0]?.success === true,
     staleTime: 30_000,
     retry: false,
     refetchOnWindowFocus: false,
@@ -479,6 +511,7 @@ export function useUsersPageController({
     setUserFilters({
       performer: state.performerFilter,
       subscribed: state.subscribedFilter,
+      downloaded: state.downloadedFilter,
     });
     setMinPrice(state.minPrice);
     setMaxPrice(state.maxPrice);
@@ -493,6 +526,7 @@ export function useUsersPageController({
     setDraftUserFilters({
       performer: state.performerFilter,
       subscribed: state.subscribedFilter,
+      downloaded: state.downloadedFilter,
     });
     setDraftActiveOnly(state.activeOnly);
     setDraftSexFilter(state.nextSex);
@@ -552,6 +586,7 @@ export function useUsersPageController({
         gender: genderFilter,
         performer_filter: userFilters.performer,
         subscribed_filter: userFilters.subscribed,
+        downloaded_filter: userFilters.downloaded,
         min_price: minPrice,
         max_price: maxPrice,
         min_post_count: minPostCount,
@@ -598,29 +633,23 @@ export function useUsersPageController({
     showToast('Deleted loadout', 'success');
   };
 
-  useEffect(() => {
-    if (!usersData?.users) {
-      return;
+  const allUsers = useMemo<UserInfo[]>(() => {
+    if (!usersPages?.pages.length) {
+      return [];
     }
-
-    setAllUsers((previousUsers) => {
-      if (page === 1) {
-        return usersData.users;
+    const seen = new Set<string>();
+    const merged: UserInfo[] = [];
+    for (const pageData of usersPages.pages) {
+      for (const user of pageData.users) {
+        const key = `${user.site}-${user.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(user);
+        }
       }
-
-      const existingIds = new Set(previousUsers.map((user) => `${user.site}-${user.id}`));
-      const newUsers = usersData.users.filter(
-        (user) => !existingIds.has(`${user.site}-${user.id}`)
-      );
-      if (newUsers.length === 0) {
-        return previousUsers;
-      }
-      return [...previousUsers, ...newUsers];
-    });
-
-    const loadedCount = (page - 1) * pageSize + usersData.users.length;
-    setHasMore(usersData.has_more ?? (usersData.total != null ? loadedCount < usersData.total : usersData.users.length === pageSize));
-  }, [usersData, page, pageSize]);
+    }
+    return merged;
+  }, [usersPages]);
 
   useEffect(() => {
     setSelectedUsers((previousSelection) => {
@@ -639,6 +668,16 @@ export function useUsersPageController({
       });
       return changed ? nextSelection : previousSelection;
     });
+  }, [allUsers]);
+
+  useEffect(() => {
+    const nextWatched = new Set<string>();
+    for (const user of allUsers) {
+      if (user.watched) {
+        nextWatched.add(`${user.site}-${user.user_id}`);
+      }
+    }
+    setWatchedKeys(nextWatched);
   }, [allUsers]);
 
   const stats = useMemo(() => buildUsersStats(totalsQuery.data), [totalsQuery.data]);
@@ -662,109 +701,31 @@ export function useUsersPageController({
   const avgPrice = stats?.avgPrice ?? null;
   const totalsStatus: 'loading' | 'unavailable' | 'ready' = totalsQuery.error ? 'unavailable' : stats ? 'ready' : 'loading';
   const retryTotals = () => { void totalsQuery.refetch(); };
+  const hasMore = Boolean(hasNextPage);
   const loadedCount = allUsers.length;
   const totalCount = stats?.total ?? null;
-  const isLoadingInitialPage = isLoading && page === 1 && allUsers.length === 0;
-  const isLoadingNextPage = isLoading && page > 1;
-  const usersError = error instanceof Error ? error : error ? new Error('Unknown error') : null;
+  const isLoadingInitialPage = isLoading && allUsers.length === 0;
+  const isLoadingNextPage = isFetchingNextPage;
+  const rawUsersError = error instanceof Error ? error : error ? new Error('Unknown error') : null;
+  const usersError = allUsers.length === 0 ? rawUsersError : null;
+  const loadMoreError = isFetchNextPageError ? rawUsersError : null;
 
   const handleLoadMore = useCallback(() => {
-    if (autoLoadLockRef.current || isLoadingInitialPage || isLoadingNextPage || !hasMore) {
+    if (!hasNextPage || isFetchingNextPage || isLoadingInitialPage) {
       return;
     }
-    autoLoadLockRef.current = true;
-    setPage((currentPage) => currentPage + 1);
-  }, [hasMore, isLoadingInitialPage, isLoadingNextPage]);
+    void fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isLoadingInitialPage]);
 
-  useEffect(() => {
-    if (!isLoading) {
-      autoLoadLockRef.current = false;
-    }
-  }, [isLoading]);
-
-  useEffect(() => {
-    if (!allUsers.length || !hasMore) {
-      return;
-    }
-
-    const mainContent = document.querySelector('.main-content');
-    const scrollContainer =
-      mainContent instanceof HTMLElement &&
-      ['auto', 'scroll'].includes(getComputedStyle(mainContent).overflowY)
-        ? mainContent
-        : null;
-    const eventTarget: EventTarget = scrollContainer ?? window;
-
-    const getScrollMetrics = () => {
-      if (scrollContainer) {
-        return {
-          scrollTop: scrollContainer.scrollTop,
-          clientHeight: scrollContainer.clientHeight,
-          scrollHeight: scrollContainer.scrollHeight,
-        };
-      }
-
-      const docEl = document.documentElement;
-      const body = document.body;
-      return {
-        scrollTop: window.scrollY || docEl.scrollTop || body.scrollTop || 0,
-        clientHeight: window.innerHeight || docEl.clientHeight,
-        scrollHeight: Math.max(docEl.scrollHeight, body.scrollHeight, docEl.clientHeight),
-      };
-    };
-
-    const handleScroll = () => {
-      if (autoLoadLockRef.current || isLoadingInitialPage || isLoadingNextPage || !hasMore) {
-        return;
-      }
-
-      const { scrollTop, scrollHeight, clientHeight } = getScrollMetrics();
-      const scrollableHeight = scrollHeight - clientHeight;
-      if (scrollableHeight <= 0) {
-        return;
-      }
-
-      const scrollProgress = scrollTop / scrollableHeight;
-
-      if (scrollProgress >= 0.6) {
-        handleLoadMore();
-      }
-    };
-
-    eventTarget.addEventListener('scroll', handleScroll, { passive: true } as AddEventListenerOptions);
-    handleScroll();
-    return () => eventTarget.removeEventListener('scroll', handleScroll);
-  }, [allUsers.length, handleLoadMore, hasMore, isLoadingInitialPage, isLoadingNextPage]);
-
-  useEffect(() => {
-    const sentinel = loadMoreSentinelRef.current;
-    if (!sentinel || !allUsers.length || !hasMore) {
-      return;
-    }
-
-    const mainContent = document.querySelector('.main-content');
-    const scrollRoot =
-      mainContent instanceof HTMLElement &&
-      ['auto', 'scroll'].includes(getComputedStyle(mainContent).overflowY)
-        ? mainContent
-        : null;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          handleLoadMore();
-        }
-      },
-      {
-        root: scrollRoot,
-        rootMargin: '0px 0px 40% 0px',
-        threshold: 0,
-      }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [allUsers.length, handleLoadMore, hasMore]);
+  useInfiniteScrollSentinel({
+    sentinelRef: loadMoreSentinelRef,
+    enabled: allUsers.length > 0,
+    hasMore,
+    isFetching: isFetchingNextPage,
+    isError: isFetchNextPageError,
+    itemCount: allUsers.length,
+    onLoadMore: handleLoadMore,
+  });
 
   const createJobMutation = useMutation({
     mutationFn: createJob,
@@ -831,6 +792,10 @@ export function useUsersPageController({
     onSuccess: (_, variables) => {
       showToast('Added to watch list', 'success');
       queryClient.invalidateQueries({ queryKey: ['watchList'] });
+      queryClient.invalidateQueries({ queryKey: ['watchStats'] });
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      queryClient.invalidateQueries({ queryKey: ['user-watch-status'] });
       setWatchedKeys((previousKeys) => new Set(previousKeys).add(`${variables.site}-${variables.userId}`));
     },
     onError: (mutationError: Error) => {
@@ -844,6 +809,10 @@ export function useUsersPageController({
     onSuccess: (_, variables) => {
       showToast('Removed from watch list', 'success');
       queryClient.invalidateQueries({ queryKey: ['watchList'] });
+      queryClient.invalidateQueries({ queryKey: ['watchStats'] });
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      queryClient.invalidateQueries({ queryKey: ['user-watch-status'] });
       setWatchedKeys((previousKeys) => {
         const nextKeys = new Set(previousKeys);
         nextKeys.delete(`${variables.site}-${variables.userId}`);
@@ -1337,6 +1306,7 @@ export function useUsersPageController({
     setDraftMaxVideoCount,
     isLoadingInitialPage,
     isLoadingNextPage,
+    loadMoreError,
     hasMore,
     loadMoreSentinelRef,
     toast,

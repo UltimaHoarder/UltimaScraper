@@ -8,6 +8,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { getSystemBootstrap } from '../../api/system';
 import type { SystemBootstrapResponse } from '../../api/types/bootstrap';
+import { t, useI18n } from '../../i18n/i18n';
 
 type AppBootstrapContextValue = {
   bootstrap: SystemBootstrapResponse | null;
@@ -23,17 +24,19 @@ const AppBootstrapContext = createContext<AppBootstrapContextValue | null>(null)
 
 function getStatusText(bootstrap: SystemBootstrapResponse | null, isLoading: boolean): string {
   if (isLoading && !bootstrap) {
-    return 'Connecting';
+    return t('status.connecting');
   }
   if (!bootstrap) {
-    return 'Unavailable';
+    return t('status.unavailable');
   }
 
-  const setupText = bootstrap.setup.is_configured ? 'Ready' : 'Setup required';
+  const setupText = bootstrap.setup.is_configured ? t('status.ready') : t('status.setupRequired');
   return `${setupText} · ${bootstrap.backend_id} · v${bootstrap.version}`;
 }
 
 export function AppBootstrapProvider({ children }: { children: ReactNode }) {
+  // Subscribes to language changes: the status text is worded in the current language.
+  useI18n();
   const { data, isLoading, isFetching, failureCount, error, refetch } = useQuery({
     queryKey: ['system-bootstrap'],
     queryFn: getSystemBootstrap,
@@ -53,6 +56,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     void refetch();
   }, [refetch]);
 
+  const statusText = getStatusText(data ?? null, isLoading);
   const value = useMemo<AppBootstrapContextValue>(
     () => ({
       bootstrap: data ?? null,
@@ -60,10 +64,10 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       isFetching,
       failureCount,
       error,
-      statusText: getStatusText(data ?? null, isLoading),
+      statusText,
       retryBootstrap,
     }),
-    [data, error, failureCount, isFetching, isLoading, retryBootstrap],
+    [data, error, failureCount, isFetching, isLoading, retryBootstrap, statusText],
   );
 
   return (

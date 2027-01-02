@@ -81,6 +81,7 @@ export interface DriveSettings {
   store: boolean;
   scan_existing: boolean;
   overflow: boolean;
+  priority?: number;
   directories: string[];
 }
 

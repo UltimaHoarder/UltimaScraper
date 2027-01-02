@@ -1,4 +1,5 @@
 import { formatDuration } from './jobUtils';
+import { getFormatLocale, t } from '../../../i18n/i18n';
 
 export type JobEtaStatus = 'pending' | 'running' | 'wrapping_up' | 'completed' | 'stopped';
 
@@ -52,14 +53,14 @@ export function calculateJobEta({
       elapsedSeconds: elapsed,
       remainingSeconds: 0,
       formattedElapsed: elapsed !== null ? formatDuration(elapsed) : null,
-      formattedRemaining: 'Done',
+      formattedRemaining: t('eta.done'),
       completionDate: new Date(endMs),
-      formattedCompletionTime: new Date(endMs).toLocaleTimeString([], {
+      formattedCompletionTime: new Date(endMs).toLocaleTimeString(getFormatLocale(), {
         hour: '2-digit',
         minute: '2-digit',
       }),
-      label: elapsed !== null ? `Completed in ${formatDuration(elapsed)}` : 'Completed',
-      tooltip: elapsed !== null ? `Job finished in ${formatDuration(elapsed)}` : 'Job completed',
+      label: elapsed !== null ? t('eta.completedIn', { duration: formatDuration(elapsed) }) : t('eta.completed'),
+      tooltip: elapsed !== null ? t('eta.finishedIn', { duration: formatDuration(elapsed) }) : t('eta.jobCompleted'),
     };
   }
 
@@ -78,11 +79,11 @@ export function calculateJobEta({
       elapsedSeconds: elapsed,
       remainingSeconds: 0,
       formattedElapsed: elapsed !== null ? formatDuration(elapsed) : null,
-      formattedRemaining: normStatus === 'failed' ? 'Failed' : 'Cancelled',
+      formattedRemaining: normStatus === 'failed' ? t('eta.failed') : t('eta.cancelled'),
       completionDate: null,
       formattedCompletionTime: null,
-      label: elapsed !== null ? `Stopped after ${formatDuration(elapsed)}` : 'Stopped',
-      tooltip: elapsed !== null ? `Job stopped after ${formatDuration(elapsed)}` : 'Job stopped',
+      label: elapsed !== null ? t('eta.stoppedAfter', { duration: formatDuration(elapsed) }) : t('eta.stopped'),
+      tooltip: elapsed !== null ? t('eta.jobStoppedAfter', { duration: formatDuration(elapsed) }) : t('eta.jobStopped'),
     };
   }
 
@@ -93,11 +94,11 @@ export function calculateJobEta({
       elapsedSeconds: null,
       remainingSeconds: null,
       formattedElapsed: null,
-      formattedRemaining: 'Queued',
+      formattedRemaining: t('eta.queued'),
       completionDate: null,
       formattedCompletionTime: null,
-      label: 'Queued',
-      tooltip: 'Job is queued waiting to run',
+      label: t('eta.queued'),
+      tooltip: t('eta.queuedTooltip'),
     };
   }
 
@@ -108,11 +109,11 @@ export function calculateJobEta({
       elapsedSeconds: null,
       remainingSeconds: null,
       formattedElapsed: null,
-      formattedRemaining: 'Starting...',
+      formattedRemaining: t('eta.starting'),
       completionDate: null,
       formattedCompletionTime: null,
-      label: 'Starting...',
-      tooltip: 'Job has been claimed by a worker and is starting',
+      label: t('eta.starting'),
+      tooltip: t('eta.startingTooltip'),
     };
   }
 
@@ -124,11 +125,11 @@ export function calculateJobEta({
       elapsedSeconds: null,
       remainingSeconds: null,
       formattedElapsed: null,
-      formattedRemaining: 'Estimating...',
+      formattedRemaining: t('eta.estimating'),
       completionDate: null,
       formattedCompletionTime: null,
-      label: 'Estimating ETA...',
-      tooltip: 'Calculating estimated completion time...',
+      label: t('eta.estimatingLabel'),
+      tooltip: t('eta.calculatingTooltip'),
     };
   }
 
@@ -146,11 +147,11 @@ export function calculateJobEta({
       elapsedSeconds: elapsed,
       remainingSeconds: 0,
       formattedElapsed: formatDuration(elapsed),
-      formattedRemaining: '< 5s',
+      formattedRemaining: t('eta.underFive'),
       completionDate: new Date(currentTime),
-      formattedCompletionTime: 'Soon',
-      label: 'Wrapping up',
-      tooltip: 'Tasks completed, finalizing job results',
+      formattedCompletionTime: t('eta.soon'),
+      label: t('eta.wrappingUp'),
+      tooltip: t('eta.wrappingTooltip'),
     };
   }
 
@@ -181,21 +182,21 @@ export function calculateJobEta({
       elapsedSeconds: elapsed,
       remainingSeconds: null,
       formattedElapsed: formatDuration(elapsed),
-      formattedRemaining: 'Estimating...',
+      formattedRemaining: t('eta.estimating'),
       completionDate: null,
       formattedCompletionTime: null,
-      label: 'Calculating ETA...',
-      tooltip: 'Calculating estimated completion time...',
+      label: t('eta.calculatingLabel'),
+      tooltip: t('eta.calculatingTooltip'),
     };
   }
 
   const completionDate = new Date(currentTime + remainingSec * 1000);
-  const formattedCompletionTime = completionDate.toLocaleTimeString([], {
+  const formattedCompletionTime = completionDate.toLocaleTimeString(getFormatLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   });
   const formattedRemaining =
-    remainingSec === 0 ? '< 5s' : formatDuration(remainingSec);
+    remainingSec === 0 ? t('eta.underFive') : formatDuration(remainingSec);
 
   return {
     status: 'running',
@@ -205,7 +206,7 @@ export function calculateJobEta({
     formattedRemaining,
     completionDate,
     formattedCompletionTime,
-    label: `Est. finish ${formattedCompletionTime}`,
-    tooltip: `Estimated completion at ${formattedCompletionTime} (~${formattedRemaining} left)`,
+    label: t('eta.estFinish', { time: formattedCompletionTime }),
+    tooltip: t('eta.estTooltip', { time: formattedCompletionTime, remaining: formattedRemaining }),
   };
 }

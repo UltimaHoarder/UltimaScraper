@@ -23,6 +23,7 @@ export function ContentLibraryPage() {
     contentType,
     deleteSelectedLoadout,
     draftAdvancedFilters,
+    draftVideoDuration,
     error,
     excludedUserIds,
     excludedUsernames,
@@ -47,6 +48,7 @@ export function ContentLibraryPage() {
     setAdvancedModalOpen,
     setContentType,
     setDraftFilterState,
+    setDraftVideoDuration,
     setLoadoutModalOpen,
     setLoadoutNameInput,
     setSelectedAsDefaultLoadout,
@@ -169,10 +171,12 @@ export function ContentLibraryPage() {
       {advancedModalOpen && (
         <ContentLibraryAdvancedFiltersModal
           draftAdvancedFilters={draftAdvancedFilters}
+          draftVideoDuration={draftVideoDuration}
           onApply={applyAdvancedFilters}
           onClear={clearDraftAdvancedFilters}
           onClose={() => setAdvancedModalOpen(false)}
           onFilterStateChange={setDraftFilterState}
+          onVideoDurationChange={setDraftVideoDuration}
         />
       )}
     </div>

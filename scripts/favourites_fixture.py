@@ -5,7 +5,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import text
 from ultima_scraper_db_archive.databases.ultima_archive.schemas.templates.postgres_site import merged_metadata
-from ultima_scraper_db_archive.favourites_models import SITES
+from ultima_scraper_db_archive.favourites_models import SITES, TARGETS
 
 TABLES = ("users", "user_infos", "user_aliases", "user_profile_media", "favorite_users", "subscriptions", "x_mass_messages", "x_posts", "x_stories", "x_messages", "media", "content_media_asso")
 
@@ -32,6 +32,17 @@ def initialize(engine):
             revision = importlib.import_module("ultima_scraper_db_archive.migrations.alembic.versions.d8f4b2a19c60_favourite_integer_ids_and_timestamps")
             with Operations.context(MigrationContext.configure(conn)):
                 revision.upgrade()
+        # Sites added after ce84a19f027b get their partitions as
+        # b5e1c9d3a7f2 adds them (without its favourites_migration row).
+        for site in SITES:
+            parent = f"management.favourites_{site}"
+            if conn.execute(text("SELECT to_regclass(:name)"), {"name": parent}).scalar():
+                continue
+            conn.execute(text(f"CREATE TABLE {parent} PARTITION OF management.favourites FOR VALUES IN ('{site}') PARTITION BY LIST (entity_type)"))
+            for kind, table in TARGETS.items():
+                name = f"favourites_{site}_{kind}"
+                conn.execute(text(f"CREATE TABLE management.{name} PARTITION OF {parent} FOR VALUES IN ('{kind}')"))
+                conn.execute(text(f"ALTER TABLE management.{name} ADD CONSTRAINT fk_{name}_target FOREIGN KEY (entity_id) REFERENCES {site}.{table}(id) ON DELETE CASCADE"))
 
 
 def reset(engine):

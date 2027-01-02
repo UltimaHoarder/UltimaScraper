@@ -10,6 +10,8 @@ import type {
   BulkProxyDeleteResponse,
   BulkProxyEditRequest,
   BulkProxyEditResponse,
+  BulkProxyReplaceRequest,
+  BulkProxyReplaceResponse,
   BulkProxyStateRequest,
   BulkProxyStateResponse,
   BulkSyncProxiesRequest,
@@ -188,6 +190,16 @@ export async function bulkEditProxies(
 ): Promise<BulkProxyEditResponse> {
   const response = await http.put<BulkProxyEditResponse>(
     '/api/v1/proxies/bulk-edit',
+    request,
+  );
+  return response.data;
+}
+
+export async function bulkReplaceProxies(
+  request: BulkProxyReplaceRequest,
+): Promise<BulkProxyReplaceResponse> {
+  const response = await http.post<BulkProxyReplaceResponse>(
+    '/api/v1/proxies/bulk-replace',
     request,
   );
   return response.data;

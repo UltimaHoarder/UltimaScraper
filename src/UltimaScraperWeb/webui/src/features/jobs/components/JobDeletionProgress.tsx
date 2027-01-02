@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react';
 import type { Job } from '../../../api/types/jobs';
 import './JobDeletionProgress.css';
+import { formatNumber, t, useI18n } from '../../../i18n/i18n';
 
 export function JobDeletionProgress({ job, onClose, layout }: {
   job: Job;
   onClose: () => void;
   layout?: 'modal' | 'panel';
 }) {
+  // Re-renders on a language change; the text below uses the module `t`.
+  useI18n();
   const closeButton = useRef<HTMLButtonElement>(null);
   const isPanel = layout === 'panel';
   const progress = job.deletion_progress;
@@ -33,22 +36,22 @@ export function JobDeletionProgress({ job, onClose, layout }: {
 
   const content = (
     <section className="job-deletion-dialog" role={isPanel ? 'region' : 'dialog'}
-      aria-modal={isPanel ? undefined : true} aria-label="Job deletion progress"
+      aria-modal={isPanel ? undefined : true} aria-label={t('jobs.deletion.label')}
       onClick={(event) => event.stopPropagation()}>
       <header>
-        <div><span className="job-deletion-kicker">Deleting job</span>
+        <div><span className="job-deletion-kicker">{t('jobs.deletion.kicker')}</span>
           <h2>{job.job_name || job.job_id}</h2>
           <code>{job.job_id}</code>
         </div>
-        <button ref={closeButton} type="button" className="modal-close" aria-label="Close job details" onClick={onClose}>×</button>
+        <button ref={closeButton} type="button" className="modal-close" aria-label={t('jobs.deletion.close')} onClick={onClose}>×</button>
       </header>
       <div className="job-deletion-summary" aria-live="polite">
-        <div className="job-deletion-stage"><strong>{progress?.error ? 'Retrying cleanup' : progress?.table ? `Cleaning ${progress.table}` : 'Queued for cleanup'}</strong>
-          <span>{completed} of {total} stages complete</span></div>
-        <progress aria-label="Cleanup stages" max={total} value={completed} />
+        <div className="job-deletion-stage"><strong>{progress?.error ? t('jobs.deletion.retrying') : progress?.table ? t('jobs.deletion.cleaning', { table: progress.table }) : t('jobs.deletion.queued')}</strong>
+          <span>{t('jobs.deletion.stages', { completed, total })}</span></div>
+        <progress aria-label={t('jobs.deletion.stagesLabel')} max={total} value={completed} />
         <dl>
-          <div><dt>Rows removed</dt><dd>{(progress?.rows ?? 0).toLocaleString()}</dd></div>
-          <div><dt>Partitions dropped</dt><dd>{progress?.partitions_dropped ?? 0}</dd></div>
+          <div><dt>{t('jobs.deletion.rows')}</dt><dd>{formatNumber(progress?.rows ?? 0)}</dd></div>
+          <div><dt>{t('jobs.deletion.partitions')}</dt><dd>{progress?.partitions_dropped ?? 0}</dd></div>
         </dl>
         {progress?.error && <p className="error-message">{progress.error}</p>}
       </div>

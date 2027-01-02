@@ -22,6 +22,7 @@ import { WorkspacePageHeader } from '../../../../shared/ui/WorkspacePageHeader';
 import { OperationsNotice } from '../../../../shared/ui/operations/OperationsChrome';
 import { isTypingTarget } from '../../../../shared/lib/keyboard';
 import { useWebSocket, type WebSocketEvent } from '../../../../hooks/useWebSocket';
+import { t, useI18n } from '../../../../i18n/i18n';
 import './JobsPage.css';
 
 interface JobsPageProps {
@@ -86,13 +87,14 @@ function deleteTargetRequest(target: DeleteTarget): DeleteJobsRequest {
 
 function deleteTargetLabel(target: DeleteTarget): string {
   if (target.kind === 'selected') {
-    return `${target.jobIds.length} selected ${target.jobIds.length === 1 ? 'job' : 'jobs'}`;
+    return t('jobs.page.selectedJobs', { count: target.jobIds.length });
   }
-  if (target.hours === 24) return 'jobs older than 24 hours';
-  return `jobs older than ${target.hours / 24} days`;
+  if (target.hours === 24) return t('jobs.page.olderThanDay');
+  return t('jobs.page.olderThanDays', { days: target.hours / 24 });
 }
 
 export function JobsPage({ showCreator = false }: JobsPageProps) {
+  const i18n = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [isCreatorOpen, setIsCreatorOpen] = useState(
     () => showCreator || searchParams.get('creator') === '1'
@@ -311,8 +313,8 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
       setQueueNotice({
         type: failed > 0 ? (result.succeeded > 0 ? 'warning' : 'error') : 'success',
         message: failed > 0
-          ? `Cancellation requested for ${result.succeeded} ${result.succeeded === 1 ? 'job' : 'jobs'}; ${failed} failed. ${getJobActionErrorMessage(result.failures[0], 'Review the failed queue entries and try again.')}`
-          : `Cancellation requested for ${result.succeeded} ${result.succeeded === 1 ? 'job' : 'jobs'}.`,
+          ? t('jobs.page.cancelPartial', { count: result.succeeded, failed, reason: getJobActionErrorMessage(result.failures[0], t('jobs.page.reviewFailedEntries')) })
+          : t('jobs.page.cancelRequested', { count: result.succeeded }),
       });
       void refreshJobs();
     },
@@ -334,8 +336,8 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
       setQueueNotice({
         type: failed > 0 ? (result.succeeded > 0 ? 'warning' : 'error') : 'success',
         message: failed > 0
-          ? `${result.succeeded} ${result.succeeded === 1 ? 'job' : 'jobs'} moved to the front; ${failed} failed. ${getJobActionErrorMessage(result.failures[0], 'Review the failed queue entries and try again.')}`
-          : `${result.succeeded} ${result.succeeded === 1 ? 'job' : 'jobs'} moved to the front of the queue.`,
+          ? t('jobs.page.prioritizedPartial', { count: result.succeeded, failed, reason: getJobActionErrorMessage(result.failures[0], t('jobs.page.reviewFailedEntries')) })
+          : t('jobs.page.prioritized', { count: result.succeeded }),
       });
       void refreshJobs();
     },
@@ -357,8 +359,8 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
       setQueueNotice({
         type: failed > 0 ? (result.succeeded > 0 ? 'warning' : 'error') : 'success',
         message: failed > 0
-          ? `${result.succeeded} ${result.succeeded === 1 ? 'retry' : 'retries'} queued; ${failed} failed. ${getJobActionErrorMessage(result.failures[0], 'Review the failed queue entries and try again.')}`
-          : `${result.succeeded} ${result.succeeded === 1 ? 'retry' : 'retries'} queued.`,
+          ? t('jobs.page.retriedPartial', { count: result.succeeded, failed, reason: getJobActionErrorMessage(result.failures[0], t('jobs.page.reviewFailedEntries')) })
+          : t('jobs.page.retried', { count: result.succeeded }),
       });
       void refreshJobs();
     },
@@ -368,13 +370,13 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
     mutationFn: ({ jobId, action }: { jobId: string; action: 'pause' | 'resume' }) =>
       action === 'pause' ? pauseJob(jobId) : resumeJob(jobId),
     onSuccess: (_job, { action }) => {
-      setQueueNotice({ type: 'success', message: action === 'pause' ? 'Job paused.' : 'Job resumed.' });
+      setQueueNotice({ type: 'success', message: action === 'pause' ? t('jobs.page.paused') : t('jobs.page.resumed') });
       void refreshJobs();
     },
     onError: (error, { action }) => {
       setQueueNotice({
         type: 'error',
-        message: getJobActionErrorMessage(error, `Failed to ${action} job.`),
+        message: getJobActionErrorMessage(error, action === 'pause' ? t('jobs.page.pauseFailed') : t('jobs.page.resumeFailed')),
       });
     },
   });
@@ -397,15 +399,19 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
       setQueueNotice({
         type: result.failed > 0 ? (result.deleted + (result.queued ?? 0) > 0 ? 'warning' : 'error') : 'success',
         message: result.failed > 0
-          ? `Deletion queued for ${result.queued ?? 0} jobs; ${result.failed} could not be queued. ${getJobActionErrorMessage({ message: result.failures[0]?.error }, 'Review the failed jobs and try again.')}`
+          ? t('jobs.page.deletionPartial', {
+            queued: result.queued ?? 0,
+            failed: result.failed,
+            reason: getJobActionErrorMessage({ message: result.failures[0]?.error }, t('jobs.page.reviewFailedJobs')),
+          })
           : result.queued
-            ? `Deletion queued for ${result.queued} jobs. Track cleanup on the jobs page.`
-            : `Deleted ${result.deleted} jobs.`,
+            ? t('jobs.page.deletionQueued', { count: result.queued })
+            : t('jobs.page.deleted', { count: result.deleted }),
       });
       void refreshJobs();
     },
     onError: (error) => {
-      setQueueNotice({ type: 'error', message: getJobActionErrorMessage(error, 'Job deletion failed.') });
+      setQueueNotice({ type: 'error', message: getJobActionErrorMessage(error, t('jobs.page.deletionFailed')) });
     },
   });
 
@@ -499,21 +505,21 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
       {isCreatorOpen ? (
         <>
           <WorkspacePageHeader
-            eyebrow="Jobs"
-            title="Create job"
-            subtitle="Compose tasks, schedules, or templates for the live queue."
+            eyebrow={i18n.t('jobs.page.eyebrow')}
+            title={i18n.t('jobs.page.createTitle')}
+            subtitle={i18n.t('jobs.page.createSubtitle')}
             icon="◇"
           />
           <OperationsNotice
             tone="info"
-            title="Job builder"
+            title={i18n.t('jobs.page.builderTitle')}
             actions={
               <button className="ops-action ops-action-secondary" onClick={() => setIsCreatorOpen(false)}>
-                Back to ledger
+                {i18n.t('jobs.page.backToLedger')}
               </button>
             }
           >
-            Compose tasks, schedules, or templates here. Creating a job returns you to the live queue automatically.
+            {i18n.t('jobs.page.builderNotice')}
           </OperationsNotice>
           <div className="creator-section">
             <JobCreator onJobCreated={handleJobCreated} onCancel={() => setIsCreatorOpen(false)} />
@@ -591,15 +597,15 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
 
       <ConfirmDialog
         isOpen={cancelTargetJobIds.length > 0}
-        title={cancelTargetJobIds.length === 1 ? 'Cancel job?' : `Cancel ${cancelTargetJobIds.length} jobs?`}
+        title={i18n.t('jobs.page.cancelTitle', { count: cancelTargetJobIds.length })}
         description={
           cancelTargetJobIds.length === 1
-            ? `Stop job ${cancelTargetJobIds[0]} immediately. Running tasks will be interrupted and the queue entry will move to cancelled state.`
+            ? i18n.t('jobs.page.cancelOne', { id: cancelTargetJobIds[0] })
             : cancelTargetJobIds.length > 1
-              ? `Stop ${cancelTargetJobIds.length} selected jobs immediately. Running tasks will be interrupted and each queue entry will move to cancelled state.`
+              ? i18n.t('jobs.page.cancelMany', { count: cancelTargetJobIds.length })
             : ''
         }
-        confirmLabel={cancelTargetJobIds.length === 1 ? 'Cancel job' : 'Cancel jobs'}
+        confirmLabel={i18n.t('jobs.page.cancelConfirm', { count: cancelTargetJobIds.length })}
         isPending={cancelJobMutation.isPending}
         onClose={() => setCancelTargetJobIds([])}
         onConfirm={() => {
@@ -611,13 +617,13 @@ export function JobsPage({ showCreator = false }: JobsPageProps) {
 
       <ConfirmDialog
         isOpen={deleteTarget !== null}
-        title={deleteTarget ? `Delete ${deleteTargetLabel(deleteTarget)}?` : 'Delete jobs?'}
+        title={deleteTarget ? i18n.t('jobs.page.deleteTitle', { target: deleteTargetLabel(deleteTarget) }) : i18n.t('jobs.page.deleteTitleFallback')}
         description={
           deleteTarget?.kind === 'selected'
-            ? 'This permanently removes the selected jobs and their task history. Any pending, running, staging, or materializing work is cancelled first.'
-            : 'This permanently removes every matching job and its task history. Any pending, running, staging, or materializing work is cancelled first.'
+            ? i18n.t('jobs.page.deleteSelected')
+            : i18n.t('jobs.page.deleteMatching')
         }
-        confirmLabel="Delete jobs"
+        confirmLabel={i18n.t('jobs.page.deleteConfirm')}
         isPending={deleteJobsMutation.isPending}
         progress={deleteProgress}
         onClose={() => setDeleteTarget(null)}

@@ -14,7 +14,17 @@ import { appUrl, getWebSocketBaseUrl } from '../../../api/http';
 import type { AuthCredential } from '../../../api/types/auths';
 import type { ChatInfo, MediaItemInfo } from '../../../api/types/chats';
 import { useWebSocket, type WebSocketEvent } from '../../../hooks/useWebSocket';
-import { MESSAGE_PAGE_SIZE } from '../lib/chatUtils';
+import {
+  CHAT_PAGE_SIZE,
+  activeChatFilterCount,
+  chatFiltersFromParams,
+  chatFiltersToQuery,
+  writeChatFiltersToParams,
+  type ChatFilterValues,
+} from '../lib/chatFilters';
+import { MESSAGE_PAGE_SIZE, chatKey } from '../lib/chatUtils';
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 export function useChatsPageController() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -25,10 +35,56 @@ export function useChatsPageController() {
   );
 
   const [selectedSite, setSelectedSite] = useState<string>(urlSite || 'onlyfans');
-  const [selectedAuthId, setSelectedAuthId] = useState<number | null>(null);
+  // The auth filter and unread-only toggle live in the URL; no auth means all auths.
+  const urlAuthId = Number(searchParams.get('auth')) || null;
+  const unreadOnly = searchParams.get('unread') === '1';
+  const updateSearchParam = useCallback(
+    (key: string, value: string | null) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (value === null) next.delete(key);
+          else next.set(key, value);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const setSelectedAuthId = useCallback(
+    (authId: number | null) => updateSearchParam('auth', authId === null ? null : String(authId)),
+    [updateSearchParam],
+  );
+  const setUnreadOnly = useCallback(
+    (value: boolean) => updateSearchParam('unread', value ? '1' : null),
+    [updateSearchParam],
+  );
+  // The filter button's filters also live in the URL.
+  const chatFilters = useMemo(() => chatFiltersFromParams(searchParams), [searchParams]);
+  const chatFilterQuery = useMemo(() => chatFiltersToQuery(chatFilters), [chatFilters]);
+  const activeFilterCount = activeChatFilterCount(chatFilters);
+  const setChatFilters = useCallback(
+    (filters: ChatFilterValues) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          writeChatFiltersToParams(next, filters);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const [selectedChat, setSelectedChat] = useState<ChatInfo | null>(null);
   const [messageText, setMessageText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
   const [pendingBuyMessageId, setPendingBuyMessageId] = useState<number | null>(null);
   const [pendingBuyPrice, setPendingBuyPrice] = useState<number | null>(null);
   const [isChatListOpen, setIsChatListOpen] = useState(false);
@@ -38,6 +94,8 @@ export function useChatsPageController() {
   const messageListRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const prevPageCountRef = useRef(0);
+  const chatListRef = useRef<HTMLDivElement>(null);
+  const chatListSentinelRef = useRef<HTMLDivElement>(null);
   const chatMenuRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
 
@@ -65,41 +123,81 @@ export function useChatsPageController() {
     queryFn: () => getAuthList(selectedSite, true),
   });
   const authOptions = useMemo(() => auths?.auths ?? [], [auths?.auths]);
-  const effectiveSelectedAuthId =
-    selectedAuthId !== null && authOptions.some((auth: AuthCredential) => auth.id === selectedAuthId)
-      ? selectedAuthId
-      : (authOptions[0]?.id ?? null);
+  const selectedAuthId = urlAuthId;
+  const filterAuth = authOptions.find((auth: AuthCredential) => auth.id === selectedAuthId) ?? null;
+  const effectiveSelectedAuthId = filterAuth?.id ?? null;
+  // The auth that owns the open chat; every message call goes through it.
+  const chatAuth =
+    authOptions.find((auth: AuthCredential) => auth.user_id === selectedChat?.auth_user_id)
+    ?? filterAuth
+    ?? authOptions[0]
+    ?? null;
+  const chatAuthId = chatAuth?.id ?? null;
   const authBalanceIds = useMemo(
     () => authOptions.map((auth: AuthCredential) => auth.id),
     [authOptions],
   );
 
+  // Search, unread and the filter button all run on the server, one page at a time.
+  const chatListQuery = useMemo(
+    () => ({
+      ...chatFilterQuery,
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
+      ...(unreadOnly ? { unreadOnly: true } : {}),
+    }),
+    [chatFilterQuery, debouncedSearch, unreadOnly],
+  );
   const {
-    data: chatsData,
+    data: chatPages,
     isLoading: chatsLoading,
     error: chatsError,
-  } = useQuery({
-    queryKey: ['chats', selectedSite, effectiveSelectedAuthId],
-    queryFn: () => getChats(selectedSite, effectiveSelectedAuthId ?? undefined),
-    enabled: effectiveSelectedAuthId !== null,
+    fetchNextPage: fetchNextChatPage,
+    hasNextPage: hasMoreChats,
+    isFetchingNextPage: isFetchingMoreChats,
+  } = useInfiniteQuery({
+    queryKey: ['chats', selectedSite, effectiveSelectedAuthId ?? 'all', chatListQuery],
+    queryFn: ({ pageParam }) =>
+      getChats(selectedSite, effectiveSelectedAuthId ?? undefined, {
+        ...chatListQuery,
+        limit: CHAT_PAGE_SIZE,
+        offset: pageParam,
+      }),
+    enabled: authOptions.length > 0,
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more && lastPage.next_offset != null ? lastPage.next_offset : undefined,
   });
+  // The first page carries the sync state and unread totals.
+  const chatsData = chatPages?.pages[0];
+  const chatTotal = chatsData?.total ?? 0;
+  const loadedChats = useMemo(() => {
+    // Offset pages can overlap when new messages reorder the list mid-scroll.
+    const byKey = new Map<string, ChatInfo>();
+    for (const page of chatPages?.pages ?? []) {
+      for (const chat of page.chats) {
+        if (!byKey.has(chatKey(chat))) byKey.set(chatKey(chat), chat);
+      }
+    }
+    return Array.from(byKey.values());
+  }, [chatPages?.pages]);
 
   useEffect(() => {
     const target = deepLinkTarget.current;
     if (!target || !chatsData?.chats) return;
-    const match = chatsData.chats.find((chat) => chat.id === target.userId);
-    if (match) {
-      setSelectedChat(match);
-      deepLinkTarget.current = null;
-      setSearchParams({}, { replace: true });
-    } else if (authOptions.length > 1) {
-      const currentIndex = authOptions.findIndex((auth) => auth.id === effectiveSelectedAuthId);
-      const nextAuth = authOptions[currentIndex + 1];
-      if (nextAuth) {
-        setSelectedAuthId(nextAuth.id);
-      }
-    }
-  }, [authOptions, chatsData, effectiveSelectedAuthId, setSearchParams]);
+    // The list holds every auth's chats, so the first row with that user is the one to open.
+    const match = loadedChats.find((chat) => chat.id === target.userId);
+    deepLinkTarget.current = null;
+    if (match) setSelectedChat(match);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('site');
+        next.delete('userId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [chatsData, loadedChats, setSearchParams]);
 
   const {
     data: messagesData,
@@ -108,16 +206,16 @@ export function useChatsPageController() {
     fetchNextPage,
     hasNextPage,
   } = useInfiniteQuery({
-    queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+    queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
     queryFn: ({ pageParam }) =>
       getChatMessages(
         selectedSite,
         selectedChat!.id,
-        effectiveSelectedAuthId ?? undefined,
+        chatAuthId ?? undefined,
         MESSAGE_PAGE_SIZE,
         typeof pageParam === 'number' ? pageParam : undefined,
       ),
-    enabled: Boolean(selectedChat) && effectiveSelectedAuthId !== null,
+    enabled: Boolean(selectedChat) && chatAuthId !== null,
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => {
       if (!lastPage.has_more || lastPage.messages.length === 0) {
@@ -161,10 +259,11 @@ export function useChatsPageController() {
       const syncSite = (wsEvent as Record<string, unknown>).site as string | undefined;
       const syncAuthId = (wsEvent as Record<string, unknown>).auth_id as number | undefined;
       if (!syncSite || syncSite === selectedSite) {
-        if (syncAuthId === undefined || syncAuthId === null || syncAuthId === effectiveSelectedAuthId) {
-          queryClient.invalidateQueries({
-            queryKey: ['chats', selectedSite, effectiveSelectedAuthId],
-          });
+        // The event names the auth's site user id; the list may show it filtered or not.
+        const shown = filterAuth === null || syncAuthId === undefined || syncAuthId === null
+          || syncAuthId === filterAuth.user_id;
+        if (shown) {
+          queryClient.invalidateQueries({ queryKey: ['chats', selectedSite] });
         }
       }
       return;
@@ -175,7 +274,7 @@ export function useChatsPageController() {
       const syncUserId = (wsEvent as Record<string, unknown>).chat_user_id as number | undefined;
       if ((!syncSite || syncSite === selectedSite) && syncUserId === selectedChat?.id) {
         queryClient.invalidateQueries({
-          queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+          queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
         });
       }
       return;
@@ -183,7 +282,7 @@ export function useChatsPageController() {
 
     if (wsEvent.event === 'chat_message_like') {
       queryClient.invalidateQueries({
-        queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+        queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
       });
       return;
     }
@@ -199,14 +298,12 @@ export function useChatsPageController() {
 
     if (isRelevant) {
       queryClient.invalidateQueries({
-        queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+        queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
       });
     }
 
-    queryClient.invalidateQueries({
-      queryKey: ['chats', selectedSite, effectiveSelectedAuthId],
-    });
-  }, [effectiveSelectedAuthId, queryClient, selectedChat, selectedSite]);
+    queryClient.invalidateQueries({ queryKey: ['chats', selectedSite] });
+  }, [chatAuthId, filterAuth, queryClient, selectedChat, selectedSite]);
 
   useWebSocket({
     url: `${getWebSocketBaseUrl()}/ws/events`,
@@ -217,29 +314,29 @@ export function useChatsPageController() {
 
   const sendMessageMutation = useMutation({
     mutationFn: (text: string) => {
-      if (!selectedChat || effectiveSelectedAuthId === null) {
+      if (!selectedChat || chatAuthId === null) {
         return Promise.reject(new Error('No chat selected'));
       }
-      return sendChatMessage(selectedSite, selectedChat.id, text, effectiveSelectedAuthId);
+      return sendChatMessage(selectedSite, selectedChat.id, text, chatAuthId);
     },
     onSuccess: () => {
       setMessageText('');
       queryClient.invalidateQueries({
-        queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+        queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
       });
     },
   });
 
   const buyMessageMutation = useMutation({
     mutationFn: async (messageId: number) => {
-      if (!selectedChat || effectiveSelectedAuthId === null) {
+      if (!selectedChat || chatAuthId === null) {
         return Promise.reject(new Error('No chat selected'));
       }
       const response = await buyChatMessage(
         selectedSite,
         selectedChat.id,
         messageId,
-        effectiveSelectedAuthId,
+        chatAuthId,
       );
       if (!response.success) {
         throw new Error(response.error || 'Purchase failed');
@@ -248,11 +345,9 @@ export function useChatsPageController() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+        queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
       });
-      queryClient.invalidateQueries({
-        queryKey: ['chats', selectedSite, effectiveSelectedAuthId],
-      });
+      queryClient.invalidateQueries({ queryKey: ['chats', selectedSite] });
       setPendingBuyMessageId(null);
       setPendingBuyPrice(null);
     },
@@ -260,14 +355,14 @@ export function useChatsPageController() {
 
   const likeMessageMutation = useMutation({
     mutationFn: async (messageId: number) => {
-      if (!selectedChat || effectiveSelectedAuthId === null) {
+      if (!selectedChat || chatAuthId === null) {
         return Promise.reject(new Error('No chat selected'));
       }
       const response = await likeChatMessage(
         selectedSite,
         selectedChat.id,
         messageId,
-        effectiveSelectedAuthId,
+        chatAuthId,
       );
       if (!response.success) {
         throw new Error(response.error || 'Like toggle failed');
@@ -276,7 +371,7 @@ export function useChatsPageController() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+        queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
       });
     },
   });
@@ -303,7 +398,11 @@ export function useChatsPageController() {
     const container = messageListRef.current;
 
     if (pageCount <= 1) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      if (container) {
+        requestAnimationFrame(() => {
+          container.scrollTop = container.scrollHeight;
+        });
+      }
     } else if (pageCount > prevPageCountRef.current && container) {
       const prevScrollHeight = container.scrollHeight;
       const prevScrollTop = container.scrollTop;
@@ -314,12 +413,49 @@ export function useChatsPageController() {
     }
 
     prevPageCountRef.current = pageCount;
-  }, [messagesData]);
+  }, [messagesData, selectedChat?.id]);
+
+  useEffect(() => {
+    // Prevent accidental scroll on ancestor bounded containers when chat selection changes
+    const chatsPage = document.querySelector('.chats-page');
+    if (chatsPage && chatsPage.scrollTop > 0) {
+      chatsPage.scrollTop = 0;
+    }
+    const slab = document.querySelector('.chats-slab');
+    if (slab && slab.scrollTop > 0) {
+      slab.scrollTop = 0;
+    }
+    const chatsContainer = document.querySelector('.chats-container');
+    if (chatsContainer && chatsContainer.scrollTop > 0) {
+      chatsContainer.scrollTop = 0;
+    }
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [selectedChat?.id]);
+
+  useEffect(() => {
+    const sentinel = chatListSentinelRef.current;
+    const container = chatListRef.current;
+    if (!sentinel || !container || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && hasMoreChats && !isFetchingMoreChats) {
+          void fetchNextChatPage();
+        }
+      },
+      { root: container, rootMargin: '0px 0px 300px 0px', threshold: 0 },
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [fetchNextChatPage, hasMoreChats, isFetchingMoreChats, loadedChats.length]);
 
   useEffect(() => {
     const sentinel = topSentinelRef.current;
     const container = messageListRef.current;
-    if (!sentinel || !container) return;
+    if (!sentinel || !container || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -338,22 +474,9 @@ export function useChatsPageController() {
     return () => observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-  const filteredChats = useMemo(
-    () =>
-      chatsData?.chats.filter((chat) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          chat.user.username.toLowerCase().includes(term) ||
-          chat.user.name?.toLowerCase().includes(term)
-        );
-      }) || [],
-    [chatsData?.chats, searchTerm],
-  );
-
   const sortedChats = useMemo(
     () =>
-      filteredChats
+      loadedChats
         .map((chat, index) => {
           const parsed = chat.last_message_at ? Date.parse(chat.last_message_at) : Number.NaN;
           const timestamp = Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
@@ -361,7 +484,7 @@ export function useChatsPageController() {
         })
         .sort((a, b) => (b.timestamp - a.timestamp) || (a.index - b.index))
         .map(({ chat }) => chat),
-    [filteredChats],
+    [loadedChats],
   );
 
   const handleSendMessage = (event: React.FormEvent<HTMLFormElement>) => {
@@ -391,8 +514,20 @@ export function useChatsPageController() {
     [dedupedMessages],
   );
 
-  const selectedBalance =
-    effectiveSelectedAuthId !== null ? authBalances[effectiveSelectedAuthId] : undefined;
+  const selectedBalance = chatAuthId !== null ? authBalances[chatAuthId] : undefined;
+  const authByUserId = useMemo(
+    () => new Map(authOptions.map((auth: AuthCredential) => [auth.user_id, auth])),
+    [authOptions],
+  );
+  const unreadByAuth = useMemo(() => {
+    const totals: Record<number, number> = {};
+    for (const [userId, count] of Object.entries(chatsData?.unread_by_auth ?? {})) {
+      const auth = authByUserId.get(Number(userId));
+      if (auth) totals[auth.id] = count;
+    }
+    return totals;
+  }, [authByUserId, chatsData?.unread_by_auth]);
+  const selectedChatKey = selectedChat ? chatKey(selectedChat) : null;
   const isAuthBalanceLoading = authOptions.length > 0 && authBalancesLoading;
 
   const handleSelectChat = (chat: ChatInfo) => {
@@ -403,7 +538,7 @@ export function useChatsPageController() {
   const handleSyncMessages = () => {
     setChatMenuOpen(false);
     queryClient.invalidateQueries({
-      queryKey: ['chat-messages', selectedSite, selectedChat?.id, effectiveSelectedAuthId],
+      queryKey: ['chat-messages', selectedSite, selectedChat?.id, chatAuthId],
     });
   };
 
@@ -414,11 +549,19 @@ export function useChatsPageController() {
   };
 
   return {
+    activeFilterCount,
     authBalances,
+    authByUserId,
     authOptions,
+    chatAuth,
+    chatAuthId,
     buyMessageMutation,
+    chatFilters,
+    chatListRef,
+    chatListSentinelRef,
     chatMenuOpen,
     chatMenuRef,
+    chatTotal,
     chatsData,
     chatsError,
     chatsLoading,
@@ -430,7 +573,9 @@ export function useChatsPageController() {
     handleSelectChat,
     handleSendMessage,
     handleSyncMessages,
+    hasMoreChats,
     isAuthBalanceLoading,
+    isFetchingMoreChats,
     isChatListOpen,
     isFetchingNextPage,
     lightboxMedia,
@@ -449,8 +594,10 @@ export function useChatsPageController() {
     selectedAuthId,
     selectedBalance,
     selectedChat,
+    selectedChatKey,
     selectedSite,
     sendMessageMutation,
+    setChatFilters,
     setChatMenuOpen,
     setIsChatListOpen,
     setLightboxMedia,
@@ -460,8 +607,11 @@ export function useChatsPageController() {
     setSelectedChat,
     setSelectedSite,
     setSearchParams,
+    setUnreadOnly,
     sortedChats,
     sortedMessages,
     topSentinelRef,
+    unreadByAuth,
+    unreadOnly,
   };
 }

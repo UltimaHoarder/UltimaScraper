@@ -33,6 +33,12 @@ export interface SubscriptionListResponse {
   error?: string;
 }
 
+// include: active only, exclude: expired or inactive only, none: both.
+export type SubscriptionActiveFilter = 'none' | 'include' | 'exclude';
+
+// include: downloaded only, exclude: not downloaded only, none: both.
+export type SubscriptionDownloadedFilter = 'none' | 'include' | 'exclude';
+
 export interface SubscriptionStats {
   site: string;
   total: number;

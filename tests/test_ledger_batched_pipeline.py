@@ -604,3 +604,94 @@ def test_oversized_batch_does_not_change_any_attempt(ledger, phase):
     with pytest.raises(ValueError, match="byte budget"):
         getattr(ledger, f"{phase}_batch")(rows)
     assert ledger.stats("job-test")["inflight"] == 4
+
+
+@pytest.mark.asyncio
+async def test_worker_renews_buffered_claims_while_at_capacity(monkeypatch):
+    from ultima_scraper_backend.job_system import ledger_runtime
+    from ultima_scraper_backend.workers.worker_pool import Worker
+
+    task1_started = asyncio.Event()
+    task2_renewed = asyncio.Event()
+    release_task1 = asyncio.Event()
+    executed: list[str] = []
+    renewed_calls: list[list[tuple[str, str]]] = []
+    claimed_once = False
+
+    class FakeRouter:
+        def __init__(self, _pool):
+            self.ledger = SimpleNamespace(
+                limits=SimpleNamespace(batch=4, lease_seconds=0.06)
+            )
+
+        async def claim_ready_tasks(self, _backend_id, *, count):
+            nonlocal claimed_once
+            del count
+            if claimed_once:
+                return []
+            claimed_once = True
+            return [("job-1", "task-1"), ("job-1", "task-2")]
+
+        async def renew_buffered(self, identities):
+            renewed_calls.append(list(identities))
+            if ("job-1", "task-2") in identities:
+                task2_renewed.set()
+            return set(identities)
+
+    async def fast_wait(active_tasks, stage_changed):
+        wake = asyncio.create_task(stage_changed.wait())
+        try:
+            await asyncio.wait(
+                {*active_tasks, wake}, return_when=asyncio.FIRST_COMPLETED, timeout=0.02
+            )
+        finally:
+            wake.cancel()
+            await asyncio.gather(wake, return_exceptions=True)
+
+    monkeypatch.setattr(ledger_runtime, "LedgerRouterAdapter", FakeRouter)
+    monkeypatch.setattr(ledger_runtime, "wait_for_worker_capacity", fast_wait)
+
+    worker = object.__new__(Worker)
+    worker.worker_id = "worker-test"
+    worker.backend_id = "backend-test"
+    worker.apis = {"onlyfans": object()}
+    worker.task_job_storage = object()
+    worker.running = False
+    worker.shutdown_event = asyncio.Event()
+    worker._claim_runtime_context = {}
+    worker.ledger_persisting_tasks = set()
+    worker.ledger_lifecycle_batcher = None
+    worker.compute_dynamic_concurrency = lambda: 1
+    worker._worker_pool_setting = lambda _name: 4
+
+    async def noop_status(**_kwargs):
+        return None
+
+    async def execute_ready(job_id, task_id, **_kwargs):
+        executed.append(task_id)
+        if task_id == "task-1":
+            task1_started.set()
+            await release_task1.wait()
+        else:
+            worker.shutdown_event.set()
+        return True, True, None
+
+    worker._update_worker_status = noop_status
+    worker._execute_ready_task = execute_ready
+
+    runner = asyncio.create_task(worker.run())
+    try:
+        await asyncio.wait_for(task1_started.wait(), timeout=2.0)
+        await asyncio.wait_for(task2_renewed.wait(), timeout=2.0)
+        assert ("job-1", "task-2") in renewed_calls[0]
+        assert executed == ["task-1"]
+        release_task1.set()
+        await asyncio.wait_for(runner, timeout=2.0)
+    finally:
+        release_task1.set()
+        worker.shutdown_event.set()
+        if not runner.done():
+            runner.cancel()
+            await asyncio.gather(runner, return_exceptions=True)
+
+    assert executed == ["task-1", "task-2"]

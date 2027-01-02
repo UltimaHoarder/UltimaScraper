@@ -1,69 +1,121 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { APIRequestsTool } from '../../../../features/tools/components/APIRequestsTool';
 import { DuplicateMediaTool } from '../../../../features/tools/components/DuplicateMediaTool';
 import { MPSTool } from '../../../../features/tools/components/MPSTool';
 import { SplitPerformersTool } from '../../../../features/tools/components/SplitPerformersTool';
 import { UploadTool } from '../../../../features/tools/components/UploadTool';
+import { WorkspacePageHeader } from '../../../../shared/ui/WorkspacePageHeader';
 import './ToolsPage.css';
 
+interface ToolEntry {
+  id: string;
+  name: string;
+  kicker: string;
+  description: string;
+  /** Shown under the name in the open tool's dialog, for tools without a header of their own. */
+  subtitle?: string;
+  icon: string;
+  Component: ComponentType;
+}
+
+const TOOLS: readonly ToolEntry[] = [
+  {
+    id: 'mps',
+    name: 'Mass Profile Scraper',
+    kicker: 'Discovery',
+    description: 'Analyze profile ID ranges, preview candidates, then create a bounded job.',
+    icon: '◎',
+    Component: MPSTool,
+  },
+  {
+    id: 'api',
+    name: 'API Requests',
+    kicker: 'Developer',
+    description: 'Execute API methods on an authenticated session and inspect the response.',
+    icon: '{ }',
+    Component: APIRequestsTool,
+  },
+  {
+    id: 'split',
+    name: 'Merge Performers',
+    kicker: 'Storage',
+    description: 'Find performers with folders on several drives or under old usernames, and merge them into one.',
+    subtitle:
+      'Performers with folders on several drives or under old usernames. Ticked ones merge in order, each onto its best drive with room.',
+    icon: '⇄',
+    Component: SplitPerformersTool,
+  },
+  {
+    id: 'dedupe',
+    name: 'Duplicate Media',
+    kicker: 'Storage',
+    description: 'Find media saved under more than one path and hardlink the copies to free their space.',
+    icon: '⧉',
+    Component: DuplicateMediaTool,
+  },
+  {
+    id: 'upload',
+    name: 'Upload',
+    kicker: 'Storage',
+    description: 'Upload a performer to Mega or Gofile, split into parts across accounts, optionally re-encoded.',
+    icon: '⇪',
+    Component: UploadTool,
+  },
+];
+
 export function ToolsPage() {
-  const [activeTab, setActiveTab] = useState<'mps' | 'api' | 'split' | 'dedupe' | 'upload'>('mps');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [toolSearch, setToolSearch] = useState('');
-  const toolsNavRef = useRef<HTMLElement>(null);
-  const activeToolRef = useRef<HTMLButtonElement>(null);
-  const tools = [
-    { id: 'mps', label: 'Mass Profile Scraper', icon: '◎' },
-    { id: 'api', label: 'API Requests', icon: '{ }' },
-    { id: 'split', label: 'Merge Performers', icon: '⇄' },
-    { id: 'dedupe', label: 'Duplicate Media', icon: '⧉' },
-    { id: 'upload', label: 'Upload', icon: '⇪' },
-  ] as const;
-  const visibleTools = tools.filter((tool) =>
-    `${tool.label} ${tool.id}`.toLowerCase().includes(toolSearch.trim().toLowerCase())
+  const openTool = TOOLS.find((tool) => tool.id === searchParams.get('tool')) ?? null;
+
+  const query = toolSearch.trim().toLowerCase();
+  const visibleTools = TOOLS.filter((tool) =>
+    `${tool.name} ${tool.id} ${tool.kicker} ${tool.description}`.toLowerCase().includes(query)
   );
 
-  useEffect(() => {
-    const revealActiveTool = () => {
-      const nav = toolsNavRef.current;
-      const activeTool = activeToolRef.current;
-      if (!nav || !activeTool) return;
+  const open = (id: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tool', id);
+    setSearchParams(next);
+  };
+  const close = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('tool');
+    setSearchParams(next);
+  };
 
-      const navRect = nav.getBoundingClientRect();
-      const toolRect = activeTool.getBoundingClientRect();
-      const toolLeft = toolRect.left - navRect.left;
-      const toolRight = toolRect.right - navRect.left;
-      if (toolLeft < 0 || toolRight > nav.clientWidth) {
-        const centeredOffset = toolLeft - (nav.clientWidth - toolRect.width) / 2;
-        nav.scrollTo({ left: nav.scrollLeft + centeredOffset, behavior: 'smooth' });
-      }
+  // Escape closes the tool, unless a dialog the tool opened is on top. Tools
+  // use both ARIA dialogs and native <dialog> elements, which carry no aria-modal.
+  useEffect(() => {
+    if (!openTool) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open]').length > 1) return;
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete('tool');
+        return next;
+      });
     };
-    revealActiveTool();
-    window.addEventListener('resize', revealActiveTool);
-    return () => window.removeEventListener('resize', revealActiveTool);
-  }, [activeTab, toolSearch]);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openTool, setSearchParams]);
+
+  const OpenComponent = openTool?.Component;
 
   return (
     <div className="tools-page">
-      <section className="tools-workspace-stage" aria-label="Tools workspace">
-        <header className="tools-workspace-header">
-          <div className="tools-workspace-title">
-            <span className="tools-workspace-symbol" aria-hidden="true">⛭</span>
-            <div className="tools-workspace-copy">
-              <span className="tools-workspace-kicker">Platform</span>
-              <h1 className="tools-workspace-heading">Tools</h1>
-              <p className="tools-workspace-subtitle">Platform utilities</p>
-            </div>
-          </div>
-          <div className="tools-workspace-meta">
-            <span className="tools-active-tool">
-              <span className="ultimur-topbar__dot" />
-              <span className="tools-active-label">
-                {activeTab === 'mps' ? 'MPS' : tools.find((tool) => tool.id === activeTab)?.label}
-              </span>
-            </span>
-          </div>
-        </header>
+      <section className="tools-catalog" aria-labelledby="tools-heading">
+        <WorkspacePageHeader
+          eyebrow="Platform"
+          title="Tools"
+          subtitle="Utilities for discovery, inspection and storage. Open one to start."
+          icon="⛭"
+          headingId="tools-heading"
+          meta={<div className="tools-stamp"><strong>{String(TOOLS.length).padStart(2, '0')}</strong><span>TOOLS<br />AVAILABLE</span></div>}
+        />
 
         <div className="tools-search-row">
           <label className="tools-search" title="Search available tools">
@@ -71,50 +123,65 @@ export function ToolsPage() {
             <input
               type="text"
               aria-label="Search tools"
-              aria-controls="tools-selector-list"
+              aria-controls="tools-card-list"
               placeholder="Search tools"
               value={toolSearch}
               onChange={(event) => setToolSearch(event.target.value)}
             />
             {toolSearch ? (
-              <button
-                type="button"
-                className="tools-search-clear"
-                aria-label="Clear tool search"
-                onClick={() => setToolSearch('')}
-              >
+              <button type="button" className="tools-search-clear" aria-label="Clear tool search" onClick={() => setToolSearch('')}>
                 ×
               </button>
             ) : null}
           </label>
         </div>
 
-        <nav ref={toolsNavRef} id="tools-selector-list" className="tools-selector" aria-label="Tools" tabIndex={0}>
-          {visibleTools.length > 0 ? <div className="tools-tabs">
+        {visibleTools.length > 0 ? (
+          <ul id="tools-card-list" className="tools-card-grid" aria-label="Tools">
             {visibleTools.map((tool) => (
-              <button
-                key={tool.id}
-                type="button"
-                ref={activeTab === tool.id ? activeToolRef : undefined}
-                className={`tools-tab ${activeTab === tool.id ? 'active' : ''}`}
-                aria-current={activeTab === tool.id ? 'page' : undefined}
-                onClick={() => setActiveTab(tool.id)}
-              >
-                <span className="tools-tab-icon" aria-hidden="true">{tool.icon}</span>
-                <span className="tools-tab-label">{tool.label}</span>
-              </button>
+              <li key={tool.id}>
+                <button type="button" className="tools-card" aria-label={tool.name} onClick={() => open(tool.id)}>
+                  <span className="tools-card-top">
+                    <span className="tools-card-icon" aria-hidden="true">{tool.icon}</span>
+                    <span className="tools-card-kicker">{tool.kicker}</span>
+                  </span>
+                  <span className="tools-card-name">{tool.name}</span>
+                  <span className="tools-card-description">{tool.description}</span>
+                  <span className="tools-card-open" aria-hidden="true">Open ↗</span>
+                </button>
+              </li>
             ))}
-          </div> : <p className="tools-no-results" role="status">No tools match “{toolSearch.trim()}”.</p>}
-        </nav>
+          </ul>
+        ) : (
+          <p id="tools-card-list" className="tools-no-results" role="status">No tools match “{toolSearch.trim()}”.</p>
+        )}
       </section>
 
-      <main className="tools-content" id="tools-content" tabIndex={-1}>
-        {activeTab === 'mps' && <MPSTool />}
-        {activeTab === 'api' && <APIRequestsTool />}
-        {activeTab === 'split' && <SplitPerformersTool />}
-        {activeTab === 'dedupe' && <DuplicateMediaTool />}
-        {activeTab === 'upload' && <UploadTool />}
-      </main>
+      {openTool && OpenComponent ? (
+        <div className="modal-overlay tools-modal-overlay" onClick={close}>
+          <section
+            className="modal-content modal-content--wide tools-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tools-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <span className="tools-modal-kicker">Tools · {openTool.kicker}</span>
+                <h3 id="tools-modal-title">{openTool.name}</h3>
+                {openTool.subtitle && <p className="tools-modal-subtitle">{openTool.subtitle}</p>}
+              </div>
+              <button type="button" className="modal-close" aria-label={`Close ${openTool.name}`} onClick={close}>
+                ×
+              </button>
+            </div>
+            <div className="modal-body tools-modal-body">
+              <OpenComponent />
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

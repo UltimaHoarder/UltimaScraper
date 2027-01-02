@@ -7,6 +7,7 @@ import type {
 } from '../../../../api/types/jobs';
 import type { AuthCredential } from '../../../../api/types/auths';
 import type { SubscriptionInfo } from '../../../../api/types/subscriptions';
+import { useI18n } from '../../../../i18n/i18n';
 
 interface JobCreatorTemplateBuilderSectionProps {
   selectedTemplateId: string;
@@ -75,21 +76,22 @@ export function JobCreatorTemplateBuilderSection({
   templateParamToTaskParam,
   renderParamInput,
 }: JobCreatorTemplateBuilderSectionProps) {
+  const { t } = useI18n();
   return (
     <div className="creator-section">
       <h3 className="section-title">
         <span className="section-icon">📋</span>
-        Template
+        {t('jobs.creator.template.title')}
       </h3>
 
       <div className="form-field">
-        <label className="field-label">Template</label>
+        <label className="field-label">{t('jobs.creator.template.title')}</label>
         <select
           value={selectedTemplateId}
           onChange={(event) => onTemplateSelect(event.target.value)}
           className="field-select"
         >
-          <option value="">Select a template...</option>
+          <option value="">{t('jobs.creator.template.select')}</option>
           {templates.map((template) => (
             <option key={template.template_id} value={template.template_id}>
               {template.name}
@@ -109,7 +111,7 @@ export function JobCreatorTemplateBuilderSection({
 
           {taskSupportsAuth && (
             <div className="form-field">
-              <label className="field-label">Auth Account</label>
+              <label className="field-label">{t('jobs.creator.taskBuilder.authAccount')}</label>
               <select
                 value={String(selectedAuthId)}
                 onChange={(event) => {
@@ -119,21 +121,21 @@ export function JobCreatorTemplateBuilderSection({
                 className="field-select"
                 disabled={loadingAuths}
               >
-                <option value="all">All active auths ({activeAuths.length})</option>
+                <option value="all">{t('jobs.creator.taskBuilder.allAuths', { count: activeAuths.length })}</option>
                 {activeAuths.map((auth) => (
                   <option key={`${auth.site}-${auth.id}`} value={auth.id}>
-                    {auth.username || `Auth ${auth.user_id}`} (ID {auth.user_id})
+                    {auth.username || t('jobs.creator.taskBuilder.authFallback', { id: auth.user_id })} {t('jobs.creator.taskBuilder.authId', { id: auth.user_id })}
                   </option>
                 ))}
               </select>
               <span className="field-hint">
                 {loadingAuths
-                  ? 'Loading active auth accounts...'
+                  ? t('jobs.creator.taskBuilder.loadingAuths')
                   : activeAuths.length === 0
-                    ? `No active auths found for ${currentSite}.`
+                    ? t('jobs.creator.taskBuilder.noAuths', { site: currentSite })
                     : selectedAuthId === 'all'
-                      ? 'Creates jobs only for auths that have subscription data for the performer (including expired). Auths with no prior relationship are skipped.'
-                      : 'Username search is filtered to show only users linked to this auth.'}
+                      ? t('jobs.creator.template.subscriptionOnly')
+                      : t('jobs.creator.taskBuilder.filteredByAuth')}
               </span>
             </div>
           )}
@@ -141,7 +143,7 @@ export function JobCreatorTemplateBuilderSection({
           {templateUsesUsernameParam && (
             <div className="form-field">
               <label className="field-label">
-                Usernames <span className="field-required">*</span>
+                {t('jobs.creator.template.usernames')} <span className="field-required">*</span>
               </label>
               {templateUsernames.length > 0 && (
                 <div className="username-chips">
@@ -152,7 +154,7 @@ export function JobCreatorTemplateBuilderSection({
                         type="button"
                         className="username-chip-remove"
                         onClick={() => onRemoveTemplateUsername(username)}
-                        title={`Remove ${username}`}
+                        title={t('jobs.creator.template.removeUsername', { name: username })}
                       >
                         ×
                       </button>
@@ -165,7 +167,7 @@ export function JobCreatorTemplateBuilderSection({
                   ref={usernameInputRef}
                   type="text"
                   value={usernameSearch}
-                  placeholder="Type to search and add usernames..."
+                  placeholder={t('jobs.creator.template.usernamesPlaceholder')}
                   className="field-input"
                   autoComplete="off"
                   onChange={(event) => onUsernameSearchChange(event.target.value)}
@@ -175,7 +177,7 @@ export function JobCreatorTemplateBuilderSection({
                 {showUsernameSuggestions && (usernameSearch.length >= 2 || loadingUsernames) && (
                   <div className="username-suggestions" ref={suggestionsRef}>
                     {loadingUsernames ? (
-                      <div className="suggestion-loading">Searching...</div>
+                      <div className="suggestion-loading">{t('jobs.creator.searching')}</div>
                     ) : usernameSuggestions.length > 0 ? (
                       usernameSuggestions.map((subscription) => (
                         <div
@@ -194,12 +196,12 @@ export function JobCreatorTemplateBuilderSection({
                         </div>
                       ))
                     ) : debouncedSearch.length >= 2 ? (
-                      <div className="suggestion-empty">No matches. Press Enter to add anyway.</div>
+                      <div className="suggestion-empty">{t('jobs.creator.template.noMatchesEnter')}</div>
                     ) : null}
                   </div>
                 )}
               </div>
-              <span className="field-hint">Each username creates a separate job.</span>
+              <span className="field-hint">{t('jobs.creator.template.perUsername')}</span>
             </div>
           )}
 

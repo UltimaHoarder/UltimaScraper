@@ -335,6 +335,11 @@
   gap: var(--space-4);
 }
 
+.content-library-grid > :nth-child(n + 10) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 380px;
+}
+
 /* Empty state */
 .content-library-empty {
   display: flex;

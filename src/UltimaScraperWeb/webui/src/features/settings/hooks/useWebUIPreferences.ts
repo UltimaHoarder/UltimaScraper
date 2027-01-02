@@ -9,6 +9,8 @@ export interface WebUIPreferences {
   enableSoundCues: boolean;
   // Turns on plugins and the design lab mocks.
   devMode: boolean;
+  /** Translate scraped text in another language, in this browser only. */
+  translateContent: boolean;
 }
 
 export const DEFAULT_PREFERENCES: WebUIPreferences = {
@@ -19,6 +21,7 @@ export const DEFAULT_PREFERENCES: WebUIPreferences = {
   confirmDestructiveActions: true,
   enableSoundCues: false,
   devMode: false,
+  translateContent: true,
 };
 
 const STORAGE_KEY = 'usr_webui_preferences';
@@ -68,6 +71,10 @@ function subscribe(listener: () => void) {
 
 export function useDevMode(): boolean {
   return useSyncExternalStore(subscribe, () => getPreferences().devMode);
+}
+
+export function useTranslateContent(): boolean {
+  return useSyncExternalStore(subscribe, () => getPreferences().translateContent);
 }
 
 export function useWebUIPreferences() {

@@ -17,6 +17,12 @@ const networkApi = vi.hoisted(() => ({
 }));
 const systemApi = vi.hoisted(() => ({
   getBackendStatus: vi.fn(),
+  getAllBackends: vi.fn(),
+  getDatabaseOverview: vi.fn(),
+}));
+const webuiApi = vi.hoisted(() => ({
+  listClusters: vi.fn(),
+  listWebUIClients: vi.fn(),
 }));
 const webSocketHarness = vi.hoisted(() => ({
   options: undefined as unknown,
@@ -25,6 +31,7 @@ const webSocketHarness = vi.hoisted(() => ({
 vi.mock('../../src/api/jobs', () => jobsApi);
 vi.mock('../../src/api/network', () => networkApi);
 vi.mock('../../src/api/system', () => systemApi);
+vi.mock('../../src/api/webui', () => webuiApi);
 vi.mock('../../src/hooks/useWebSocket', () => ({
   useWebSocket: (options: unknown) => {
     webSocketHarness.options = options;
@@ -38,6 +45,8 @@ vi.mock('../../src/hooks/useWebSocket', () => ({
   },
 }));
 vi.mock('../../src/themes/ultima-atlas/views/dashboard/InfrastructureScene', () => ({ default: () => null }));
+// jsdom has no WebGL; the schematic's data and inspector still render.
+vi.mock('../../src/features/dashboard/schematic/DatacenterSchematic', () => ({ DatacenterSchematic: () => null }));
 
 const runningJob: Job = {
   job_id: 'job-running-pulse',
@@ -76,6 +85,10 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.clearAllMocks();
   webSocketHarness.options = undefined;
+  systemApi.getAllBackends.mockRejectedValue(new Error('Unavailable'));
+  systemApi.getDatabaseOverview.mockRejectedValue(new Error('Unavailable'));
+  webuiApi.listClusters.mockRejectedValue(new Error('Unavailable'));
+  webuiApi.listWebUIClients.mockRejectedValue(new Error('Unavailable'));
   jobsApi.getQueueStats.mockResolvedValue({
     instance_id: 'backend-pulse',
     distributed_mode: true,
@@ -203,7 +216,7 @@ describe('SystemPulseDashboard', () => {
     expect(within(dossier).getByText(runningJob.job_id)).toBeInTheDocument();
     expect(within(dossier).getByText('12')).toBeInTheDocument();
     expect(screen.queryByText('Awaiting operations')).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Acquisition pipeline' })).toHaveTextContent('2 units');
+    expect(screen.getByRole('region', { name: 'Acquisition pipeline' })).toHaveTextContent(/\/2 workers busy/);
     expect(screen.getByText('Systems nominal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close worker details' }));
     expect(screen.queryByRole('region', { name: 'Worker unit details' })).not.toBeInTheDocument();
@@ -357,9 +370,9 @@ describe('SystemPulseDashboard', () => {
       'data-pulse-range',
       '15 min',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
+    // Picking a range remembers it; there is no separate save step.
     expect(window.localStorage.getItem('usr_system_pulse_range')).toBe('15 min');
-    expect(screen.getByRole('button', { name: 'View saved' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save view' })).not.toBeInTheDocument();
 
     const options = webSocketHarness.options as {
       onMessage?: (event: Record<string, unknown>) => void;

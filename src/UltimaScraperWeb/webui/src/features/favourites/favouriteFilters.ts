@@ -7,15 +7,15 @@ const identity = {
 };
 export const ranges = ['price', 'post_count', 'image_count', 'video_count'] as const;
 export const availability: FavouriteItem['availability'][] = ['available', 'inactive', 'deleted', 'expired', 'unavailable'];
-export const noUserFilters: UserFilterMap = { performer: 'none', subscribed: 'none' };
-export const keys = ['availability', 'active_only', 'performer', 'subscribed', ...Object.keys(identity), ...ranges.flatMap(name => ['min_' + name, 'max_' + name])];
+export const noUserFilters: UserFilterMap = { performer: 'none', subscribed: 'none', downloaded: 'none' };
+export const keys = ['availability', 'active_only', 'performer', 'subscribed', 'downloaded', ...Object.keys(identity), ...ranges.flatMap(name => ['min_' + name, 'max_' + name])];
 
 export function parseFavouriteFilters(params: URLSearchParams): FavouriteAdvancedFilters {
   const result: Record<string, unknown> = {};
   const status = params.get('availability');
   if (availability.includes(status as FavouriteItem['availability'])) result.availability = status;
   if (params.get('active_only') === 'true') result.active_only = true;
-  for (const key of ['performer', 'subscribed']) {
+  for (const key of ['performer', 'subscribed', 'downloaded']) {
     const value = params.get(key);
     if (value === 'include' || value === 'exclude') result[key] = value;
   }

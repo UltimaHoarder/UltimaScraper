@@ -3398,3 +3398,135 @@
   color: #64748b;
   font-style: italic;
 }
+
+/* ── Replace Proxy Hosts Modal ── */
+
+.proxy-replace {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.proxy-replace__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.proxy-replace__options legend {
+  width: 100%;
+  margin-bottom: 6px;
+  color: #aaa;
+  font-size: 0.9rem;
+}
+
+.proxy-replace__options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.proxy-replace__options input {
+  width: auto;
+  margin: 0;
+}
+
+.proxy-replace__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 12px;
+}
+
+.proxy-replace__fields .form-group {
+  margin-bottom: 0;
+}
+
+.proxy-replace__fields input {
+  font-family: 'Monaco', 'Menlo', monospace;
+}
+
+.proxy-replace__preview {
+  margin-top: 16px;
+}
+
+.proxy-replace__list {
+  max-height: 280px;
+  margin: 0;
+  list-style: none;
+}
+
+.proxy-replace__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 0;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.proxy-replace__row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e0e0e0;
+}
+
+.proxy-replace__status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--network-good, #54d7a0);
+}
+
+.proxy-replace__row--invalid .proxy-replace__status,
+.proxy-replace__row--conflict .proxy-replace__status {
+  color: var(--network-danger, #f07878);
+}
+
+.proxy-replace__row--managed .proxy-replace__status {
+  color: var(--network-warn, #e5b95f);
+}
+
+.proxy-replace__row:not(.proxy-replace__row--changed) .proxy-replace__after {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.proxy-replace__message {
+  grid-column: 2 / -1;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.proxy-replace__empty {
+  margin: 0;
+  padding: 12px;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.proxy-replace__error,
+.proxy-replace__errors {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  color: var(--network-danger, #f07878);
+}
+
+@media (max-width: 560px) {
+  .proxy-replace__row {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .proxy-replace__row > [aria-hidden='true'] {
+    display: none;
+  }
+
+  .proxy-replace__after {
+    grid-column: 2;
+  }
+}

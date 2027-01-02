@@ -1,6 +1,10 @@
+import type { en } from '../../../i18n/catalogs/en';
+import { t } from '../../../i18n/i18n';
+
 /** Download-failure reasons grouped into the recovery categories shown in job details. */
 export const ERROR_CATEGORIES: Record<string, string[]> = {
-  url_expired: ['url_expired', 'url_expired_runtime', 'no_url'],
+  url_expired: ['url_expired', 'url_expired_runtime'],
+  no_url: ['no_url'],
   ip_mismatch: ['ip_mismatch'],
   download_error: ['download_error', 'network_error'],
   content_issues: ['content_expired', 'content_deleted_runtime'],
@@ -20,112 +24,38 @@ export interface RecoveryCauseDefinition {
   prerequisite: string;
 }
 
-export const RECOVERY_CAUSES: Record<string, RecoveryCauseDefinition> = {
-  all: {
-    label: 'All failures',
-    code: 'JOB_FAILURE_SET',
-    tone: 'review',
-    posture: 'Inspect',
-    signal:
-      'This view combines every task issue and download failure found in the loaded task history. Select a cause group to narrow the evidence.',
-    impact:
-      'The job contains recorded failures, but their retry boundaries may differ by cause.',
-    boundary:
-      'Review each cause before creating a retry. The backend retries failed tasks when any exist; otherwise it retries every available task.',
-    prerequisite: 'Review each recorded cause and confirm the resulting retry scope.',
-  },
-  task_issues: {
-    label: 'Task issues',
-    code: 'TASK_FAILURE',
-    tone: 'critical',
-    posture: 'Inspect',
-    signal:
-      'One or more tasks returned an explicit failure state or error message. The task messages below are the source evidence.',
-    impact:
-      'The affected task did not complete cleanly, so dependent work may not have run.',
-    boundary:
-      'Resolve the condition reported by the task, then retry the failed-task scope shown in the recovery plan.',
-    prerequisite: 'Resolve the task error shown in the evidence list.',
-  },
-  url_expired: {
-    label: 'Signed URL expired',
-    code: 'URL_EXPIRED',
-    tone: 'critical',
-    posture: 'Refresh first',
-    signal:
-      'A download result reported an expired or missing source URL. Item-level messages below retain the backend detail.',
-    impact:
-      'Affected media did not produce a successful download result; other recorded outputs are unchanged.',
-    boundary:
-      'Refresh source metadata or otherwise restore a usable media URL before creating a retry job.',
-    prerequisite: 'Refresh the affected source URLs.',
-  },
-  ip_mismatch: {
-    label: 'Route identity changed',
-    code: 'IP_MISMATCH',
-    tone: 'critical',
-    posture: 'Route fix',
-    signal:
-      'A request reported that its network route no longer matched the route used by the authenticated session.',
-    impact:
-      'The provider rejected affected requests before their downloads could complete.',
-    boundary:
-      'Restore a matching auth and route pairing before retrying the affected task scope.',
-    prerequisite: 'Restore the authenticated route identity.',
-  },
-  download_error: {
-    label: 'Transfer failure',
-    code: 'DOWNLOAD_ERROR',
-    tone: 'warning',
-    posture: 'Retryable',
-    signal:
-      'The worker recorded a download or network error while transferring media.',
-    impact:
-      'Affected media remains incomplete or absent at the recorded destination.',
-    boundary:
-      'Confirm network and destination health, then create a retry job for the backend-selected task scope.',
-    prerequisite: 'Confirm network and destination availability.',
-  },
-  content_issues: {
-    label: 'Source content unavailable',
-    code: 'CONTENT_UNAVAILABLE',
-    tone: 'warning',
-    posture: 'Review first',
-    signal:
-      'The source reported that affected content expired or was deleted during the run.',
-    impact:
-      'The source may no longer expose these items; existing local files are not evidence that a retry will succeed.',
-    boundary:
-      'Check source availability before retrying. Do not assume deleted content can be recovered by replaying the job.',
-    prerequisite: 'Confirm that the source content is available again.',
-  },
-  data_issues: {
-    label: 'Storage or data guard',
-    code: 'DATA_GUARD',
-    tone: 'critical',
-    posture: 'Blocked',
-    signal:
-      'The worker reported a size mismatch or insufficient destination capacity.',
-    impact:
-      'Affected output is not considered a successful download and may require storage remediation.',
-    boundary:
-      'Resolve capacity or integrity checks before retrying; a replay does not repair the underlying storage condition.',
-    prerequisite: 'Resolve the reported storage or integrity condition.',
-  },
-  other: {
-    label: 'Unclassified',
-    code: 'UNCLASSIFIED',
-    tone: 'review',
-    posture: 'Inspect',
-    signal:
-      'The backend recorded a reason that is not mapped to a known recovery category.',
-    impact:
-      'Automatic recovery guidance would be speculative without inspecting the raw evidence.',
-    boundary:
-      'Review the recorded reason and message before creating a retry job.',
-    prerequisite: 'Classify the raw error and resolve its prerequisite.',
-  },
+type RecoveryCauseId = keyof typeof en.jobs.recovery.causes;
+
+// Wording lives in the catalogues under jobs.recovery.causes, keyed by the same id.
+const CAUSE_META: Record<RecoveryCauseId, { code: string; tone: RecoveryTone }> = {
+  all: { code: 'JOB_FAILURE_SET', tone: 'review' },
+  task_issues: { code: 'TASK_FAILURE', tone: 'critical' },
+  url_expired: { code: 'URL_EXPIRED', tone: 'critical' },
+  no_url: { code: 'NO_URL', tone: 'review' },
+  ip_mismatch: { code: 'IP_MISMATCH', tone: 'critical' },
+  download_error: { code: 'DOWNLOAD_ERROR', tone: 'warning' },
+  content_issues: { code: 'CONTENT_UNAVAILABLE', tone: 'warning' },
+  data_issues: { code: 'DATA_GUARD', tone: 'critical' },
+  other: { code: 'UNCLASSIFIED', tone: 'review' },
 };
+
+export const RECOVERY_CAUSE_IDS = Object.keys(CAUSE_META) as RecoveryCauseId[];
+
+/** A recovery cause in the current language; unknown ids read as Unclassified. */
+export function getRecoveryCause(id: string): RecoveryCauseDefinition {
+  const key = (id in CAUSE_META ? id : 'other') as RecoveryCauseId;
+  const text = (field: 'label' | 'posture' | 'signal' | 'impact' | 'boundary' | 'prerequisite') =>
+    t(`jobs.recovery.causes.${key}.${field}`);
+  return {
+    ...CAUSE_META[key],
+    label: text('label'),
+    posture: text('posture'),
+    signal: text('signal'),
+    impact: text('impact'),
+    boundary: text('boundary'),
+    prerequisite: text('prerequisite'),
+  };
+}
 
 const CATEGORIZED_REASONS = new Set(Object.values(ERROR_CATEGORIES).flat());
 

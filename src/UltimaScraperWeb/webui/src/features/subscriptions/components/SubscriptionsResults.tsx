@@ -10,6 +10,7 @@ interface SubscriptionsResultsProps {
   priceRangeActive: boolean;
   isLoading: boolean;
   error: unknown;
+  loadMoreError?: Error | null;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isActionPending: boolean;
@@ -36,6 +37,7 @@ export function SubscriptionsResults({
   priceRangeActive,
   isLoading,
   error,
+  loadMoreError = null,
   hasNextPage,
   isFetchingNextPage,
   isActionPending,
@@ -135,7 +137,19 @@ export function SubscriptionsResults({
           {isFetchingNextPage && (
             <div className="subscriptions-loading-more">Loading more subscriptions...</div>
           )}
-          {hasNextPage && (
+          {loadMoreError ? (
+            <div className="subscriptions-load-more-wrap subscriptions-load-more-error" role="alert">
+              <span>Failed to load more subscriptions: {loadMoreError.message}</span>
+              <button
+                type="button"
+                className="subscriptions-load-more-btn"
+                onClick={onFetchNextPage}
+                disabled={isFetchingNextPage}
+              >
+                Retry
+              </button>
+            </div>
+          ) : hasNextPage ? (
             <div className="subscriptions-load-more-wrap">
               <button
                 type="button"
@@ -146,7 +160,7 @@ export function SubscriptionsResults({
                 {isFetchingNextPage ? 'Loading...' : 'Load More'}
               </button>
             </div>
-          )}
+          ) : null}
           {!hasNextPage && subscriptionsTotal > 0 && (
             <div className="subscriptions-end">All subscriptions loaded</div>
           )}

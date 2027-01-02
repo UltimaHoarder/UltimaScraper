@@ -24,6 +24,7 @@ export interface FavouriteAdvancedFilters {
   active_only?: boolean;
   performer?: 'include' | 'exclude';
   subscribed?: 'include' | 'exclude';
+  downloaded?: 'include' | 'exclude';
   sex?: number[]; gender?: number[]; profile_type?: number[]; sexual_content?: number[];
   min_price?: number; max_price?: number;
   min_post_count?: number; max_post_count?: number;

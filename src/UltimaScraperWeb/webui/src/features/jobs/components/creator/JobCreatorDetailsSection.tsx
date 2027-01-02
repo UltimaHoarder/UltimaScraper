@@ -1,3 +1,5 @@
+import { useI18n } from '../../../../i18n/i18n';
+
 interface JobCreatorDetailsSectionProps {
   creatorMode: 'tasks' | 'template';
   mode: 'create' | 'edit';
@@ -27,26 +29,27 @@ export function JobCreatorDetailsSection({
   selectedTemplateName,
   templateUsernames,
 }: JobCreatorDetailsSectionProps) {
+  const { t } = useI18n();
   const placeholder =
     creatorMode === 'template' && selectedTemplateName
-      ? `Auto: ${selectedTemplateName}${
+      ? t('jobs.creator.details.autoPlaceholder', { name: `${selectedTemplateName}${
           templateUsernames.length > 0
             ? ` — ${templateUsernames.slice(0, 2).join(', ')}${
                 templateUsernames.length > 2 ? ` +${templateUsernames.length - 2}` : ''
               }`
             : ''
-        }`
-      : 'Enter a descriptive name for this job';
+        }` })
+      : t('jobs.creator.details.namePlaceholder');
 
   return (
     <div className="creator-section">
       <h3 className="section-title">
         <span className="section-icon">📝</span>
-        Job Details
+        {t('jobs.creator.details.title')}
       </h3>
       <div className="form-field">
         <label className="field-label">
-          Job Name{creatorMode === 'tasks' && <span className="field-required"> *</span>}
+          {t('jobs.creator.details.name')}{creatorMode === 'tasks' && <span className="field-required"> *</span>}
         </label>
         <input
           type="text"
@@ -57,8 +60,8 @@ export function JobCreatorDetailsSection({
         />
         <span className="field-hint">
           {creatorMode === 'template'
-            ? 'Auto-generated from template and usernames if left blank.'
-            : 'A unique name to identify this job'}
+            ? t('jobs.creator.details.autoHint')
+            : t('jobs.creator.details.nameHint')}
         </span>
       </div>
 
@@ -72,32 +75,32 @@ export function JobCreatorDetailsSection({
                 onChange={(event) => onSaveAsTemplateChange(event.target.checked)}
                 className="field-checkbox"
               />
-              <span>Save as template</span>
+              <span>{t('jobs.creator.details.saveAsTemplate')}</span>
             </label>
-            <span className="field-hint">Save this configuration for reuse later.</span>
+            <span className="field-hint">{t('jobs.creator.details.saveAsTemplateHint')}</span>
           </div>
 
           {saveAsTemplate && (
             <>
               <div className="form-field">
                 <label className="field-label">
-                  Template Name <span className="field-required">*</span>
+                  {t('jobs.creator.details.templateName')} <span className="field-required">*</span>
                 </label>
                 <input
                   type="text"
                   value={templateName}
                   onChange={(event) => onTemplateNameChange(event.target.value)}
-                  placeholder="Enter a template name"
+                  placeholder={t('jobs.creator.details.templateNamePlaceholder')}
                   className="field-input"
                 />
               </div>
               <div className="form-field">
-                <label className="field-label">Template Description</label>
+                <label className="field-label">{t('jobs.creator.details.templateDescription')}</label>
                 <input
                   type="text"
                   value={templateDescription}
                   onChange={(event) => onTemplateDescriptionChange(event.target.value)}
-                  placeholder="Optional description"
+                  placeholder={t('jobs.creator.details.templateDescriptionPlaceholder')}
                   className="field-input"
                 />
               </div>

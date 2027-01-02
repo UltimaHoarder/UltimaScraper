@@ -172,6 +172,7 @@ export function UsersPage({
               isUpdatePending={controller.updateUserMutation.isPending}
               isLoadingInitialPage={controller.isLoadingInitialPage}
               isLoadingNextPage={controller.isLoadingNextPage}
+              loadMoreError={controller.loadMoreError}
               hasMore={controller.hasMore}
               pageSize={controller.pageSize}
               loadMoreSentinelRef={controller.loadMoreSentinelRef}

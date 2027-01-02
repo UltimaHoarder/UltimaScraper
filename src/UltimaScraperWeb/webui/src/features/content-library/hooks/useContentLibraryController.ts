@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 
 import { browseContentLibrary } from '../../../api/content';
+import { useInfiniteScrollSentinel } from '../../../shared/hooks/useInfiniteScrollSentinel';
 import {
   clearDefaultSearchLoadout,
   deleteSearchLoadout,
@@ -10,24 +12,24 @@ import {
   setDefaultSearchLoadout,
 } from '../../../api/loadouts';
 import type { ContentLibraryItem } from '../../../api/types/content';
-import type { SearchLoadoutItem } from '../../../api/types/loadouts';
+import type { SearchLoadoutItem, SearchLoadoutsResponse } from '../../../api/types/loadouts';
 import {
   applyContentLoadoutState,
   DEFAULT_ADVANCED_FILTERS,
+  EMPTY_VIDEO_DURATION_DRAFT,
   PAGE_SIZE,
+  parseDurationSeconds,
+  videoDurationFromDraft,
+  videoDurationToDraft,
   type AdvancedFilterKey,
   type AdvancedFilterMap,
   type AdvancedFilterState,
+  type VideoDurationDraft,
+  type VideoDurationRange,
 } from '../lib/contentLibraryUtils';
 
 export function useContentLibraryController() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<ContentLibraryItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalIsExact, setTotalIsExact] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const hasUrlState = searchParams.toString().length > 0;
   const [site, setSite] = useState(() => searchParams.get('site') || '');
@@ -52,6 +54,10 @@ export function useContentLibraryController() {
     }
     return next;
   });
+  const [videoDuration, setVideoDuration] = useState<VideoDurationRange>(() => ({
+    min: parseDurationSeconds(searchParams.get('min_duration')),
+    max: parseDurationSeconds(searchParams.get('max_duration')),
+  }));
 
   const mediaType = useMemo(() => {
     if (advancedFilters.has_video === 'include') return 'video';
@@ -70,6 +76,9 @@ export function useContentLibraryController() {
   }, []);
   const [draftAdvancedFilters, setDraftAdvancedFilters] = useState<AdvancedFilterMap>(
     DEFAULT_ADVANCED_FILTERS,
+  );
+  const [draftVideoDuration, setDraftVideoDuration] = useState<VideoDurationDraft>(
+    EMPTY_VIDEO_DURATION_DRAFT,
   );
   const [advancedModalOpen, setAdvancedModalOpen] = useState(false);
   const [loadoutModalOpen, setLoadoutModalOpen] = useState(false);
@@ -91,12 +100,6 @@ export function useContentLibraryController() {
 
   const sentinelRef = useRef<HTMLDivElement>(null);
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeRequest = useRef<AbortController | null>(null);
-  const loadingRef = useRef(false);
-  const hasMoreRef = useRef(true);
-  const nextPageRef = useRef(2);
-  const requestSequence = useRef(0);
-  const failedRequest = useRef<{ page: number; append: boolean } | null>(null);
   const advancedFilterSignature = JSON.stringify(advancedFilters);
   const excludedUserIdsSignature = excludedUserIds.join(',');
 
@@ -114,7 +117,9 @@ export function useContentLibraryController() {
         .map(([key]) => key as AdvancedFilterKey),
     [advancedFilters],
   );
-  const activeAdvancedFilterCount = includeFlags.length + excludeFlags.length;
+  const hasVideoDuration = videoDuration.min !== null || videoDuration.max !== null;
+  const activeAdvancedFilterCount =
+    includeFlags.length + excludeFlags.length + (hasVideoDuration ? 1 : 0);
   const selectedLoadout = loadouts.find((loadout) => loadout.name === selectedLoadoutName);
   const selectedLoadoutIsDefault = Boolean(selectedLoadout?.is_default);
 
@@ -128,11 +133,11 @@ export function useContentLibraryController() {
     setOrder(next.order);
     setAdvancedFilters(next.advancedFilters);
     setDraftAdvancedFilters(next.advancedFilters);
+    setVideoDuration(next.videoDuration);
     setExcludedUserIds(next.excludedUserIds || []);
   }, []);
 
-  const refreshLoadouts = useCallback(async () => {
-    const response = await getSearchLoadouts('content');
+  const applyLoadouts = useCallback((response: SearchLoadoutsResponse) => {
     if (!response.success) {
       return;
     }
@@ -158,9 +163,13 @@ export function useContentLibraryController() {
     }
   }, [applyContentLoadout, defaultLoadoutApplied, hasUrlState]);
 
+  const refreshLoadouts = useCallback(async () => {
+    applyLoadouts(await getSearchLoadouts('content'));
+  }, [applyLoadouts]);
+
   useEffect(() => {
-    void refreshLoadouts();
-  }, [refreshLoadouts]);
+    void getSearchLoadouts('content').then(applyLoadouts);
+  }, [applyLoadouts]);
 
   useEffect(() => {
     if (!defaultLoadoutApplied) {
@@ -177,6 +186,8 @@ export function useContentLibraryController() {
     if (excludedUserIds.length > 0) {
       nextParams.set('exclude_user_ids', excludedUserIds.join(','));
     }
+    if (videoDuration.min !== null) nextParams.set('min_duration', String(videoDuration.min));
+    if (videoDuration.max !== null) nextParams.set('max_duration', String(videoDuration.max));
     for (const key of Object.keys(advancedFilters) as AdvancedFilterKey[]) {
       const value = advancedFilters[key];
       if (value !== 'none') {
@@ -199,150 +210,134 @@ export function useContentLibraryController() {
     setSearchParams,
     site,
     sortBy,
+    videoDuration,
   ]);
 
-  const fetchContent = useCallback(
-    async (pageNum: number, append: boolean) => {
-      // IntersectionObserver may emit more than once before React commits the
-      // loading state. Guard synchronously so a page can only be requested once.
-      if (append && loadingRef.current) {
-        return;
+  const {
+    data: contentPages,
+    isLoading: isInitialLoading,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    error: queryError,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: [
+      'content-library',
+      site,
+      contentType,
+      search,
+      sortBy,
+      order,
+      advancedFilterSignature,
+      excludedUserIdsSignature,
+      videoDuration.min,
+      videoDuration.max,
+    ],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam, signal }) => {
+      const pageNum = typeof pageParam === 'number' ? pageParam : 1;
+      const response = await browseContentLibrary({
+        site: site || undefined,
+        contentType: contentType || undefined,
+        search: search || undefined,
+        sortBy,
+        order,
+        includeFlags: includeFlags.length ? includeFlags : undefined,
+        excludeFlags: excludeFlags.length ? excludeFlags : undefined,
+        excludeUserIds: excludedUserIds.length ? excludedUserIds : undefined,
+        minDuration: videoDuration.min ?? undefined,
+        maxDuration: videoDuration.max ?? undefined,
+        page: pageNum,
+        pageSize: PAGE_SIZE,
+        includeTotal: pageNum === 1,
+        signal,
+      });
+      if (!response.success) {
+        throw new Error(response.error ?? 'Failed to load content');
       }
-
-      activeRequest.current?.abort();
-      const controller = new AbortController();
-      activeRequest.current = controller;
-      const sequence = ++requestSequence.current;
-      loadingRef.current = true;
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await browseContentLibrary({
-          site: site || undefined,
-          contentType: contentType || undefined,
-          search: search || undefined,
-          sortBy,
-          order,
-          includeFlags: includeFlags.length ? includeFlags : undefined,
-          excludeFlags: excludeFlags.length ? excludeFlags : undefined,
-          excludeUserIds: excludedUserIds.length ? excludedUserIds : undefined,
-          page: pageNum,
-          pageSize: PAGE_SIZE,
-          includeTotal: !append,
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted || sequence !== requestSequence.current) {
-          return;
-        }
-
-        if (response.success) {
-          setItems((current) => {
-            if (!append) return response.content;
-
-            // Offset pagination can overlap when new content is inserted while
-            // scrolling. Keep React keys stable and avoid duplicate media cards.
-            const seen = new Set(
-              current.map((item) => `${item.site}:${item.content_type}:${item.id}`),
-            );
-            return [
-              ...current,
-              ...response.content.filter((item) => {
-                const key = `${item.site}:${item.content_type}:${item.id}`;
-                if (seen.has(key)) return false;
-                seen.add(key);
-                return true;
-              }),
-            ];
-          });
-          const loadedCount = (pageNum - 1) * PAGE_SIZE + response.content.length;
-          const moreAvailable = response.has_more ?? (
-            response.content.length === PAGE_SIZE && loadedCount < response.total
-          );
-          const responseTotalIsExact = response.total_is_exact ?? true;
-          if (!append) {
-            setTotal(responseTotalIsExact ? response.total : loadedCount);
-            setTotalIsExact(responseTotalIsExact || !moreAvailable);
-          } else if (!responseTotalIsExact) {
-            setTotal((current) => Math.max(current, loadedCount));
-          }
-          if (!moreAvailable) {
-            setTotal(loadedCount);
-            setTotalIsExact(true);
-          }
-          hasMoreRef.current = moreAvailable;
-          nextPageRef.current = pageNum + 1;
-          failedRequest.current = null;
-          setHasMore(moreAvailable);
-        } else {
-          failedRequest.current = { page: pageNum, append };
-          setError(response.error ?? 'Failed to load content');
-        }
-      } catch (fetchError) {
-        if (controller.signal.aborted || sequence !== requestSequence.current) {
-          return;
-        }
-        failedRequest.current = { page: pageNum, append };
-        setError(fetchError instanceof Error ? fetchError.message : 'Network error');
-      } finally {
-        if (sequence === requestSequence.current) {
-          activeRequest.current = null;
-          loadingRef.current = false;
-          setLoading(false);
-        }
-      }
+      return response;
     },
-    [contentType, excludeFlags, excludedUserIds, includeFlags, order, search, site, sortBy],
-  );
+    getNextPageParam: (lastPage, allPages) => {
+      const pageNum = allPages.length;
+      const loadedCount = (pageNum - 1) * PAGE_SIZE + lastPage.content.length;
+      const moreAvailable =
+        lastPage.has_more ??
+        (lastPage.content.length === PAGE_SIZE && loadedCount < lastPage.total);
+      return moreAvailable ? pageNum + 1 : undefined;
+    },
+    enabled: defaultLoadoutApplied,
+    retry: false,
+  });
 
-  useEffect(() => {
-    if (!defaultLoadoutApplied) {
-      return;
+  const items = useMemo<ContentLibraryItem[]>(() => {
+    if (!contentPages?.pages.length) {
+      return [];
     }
-    activeRequest.current?.abort();
-    loadingRef.current = false;
-    hasMoreRef.current = true;
-    nextPageRef.current = 2;
-    failedRequest.current = null;
-    setHasMore(true);
-    void fetchContent(1, false);
-  }, [
-    advancedFilterSignature,
-    contentType,
-    defaultLoadoutApplied,
-    excludedUserIdsSignature,
-    fetchContent,
-    order,
-    search,
-    site,
-    sortBy,
-  ]);
-
-  useEffect(() => {
-    if (!defaultLoadoutApplied || !sentinelRef.current) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (
-          entries[0]?.isIntersecting &&
-          hasMoreRef.current &&
-          !loadingRef.current
-        ) {
-          void fetchContent(nextPageRef.current, true);
+    const excludedSet = new Set(excludedUserIds);
+    const seen = new Set<string>();
+    const merged: ContentLibraryItem[] = [];
+    for (const pageData of contentPages.pages) {
+      for (const entry of pageData.content) {
+        if (excludedSet.has(entry.user_id)) {
+          continue;
         }
-      },
-      { rootMargin: '300px' },
-    );
+        const key = `${entry.site}:${entry.content_type}:${entry.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(entry);
+        }
+      }
+    }
+    return merged;
+  }, [contentPages, excludedUserIds]);
 
-    observer.observe(sentinelRef.current);
-    return () => observer.disconnect();
-  }, [defaultLoadoutApplied, fetchContent]);
+  const hasMore = Boolean(hasNextPage);
+  const { total, totalIsExact } = useMemo(() => {
+    const pages = contentPages?.pages;
+    if (!pages || pages.length === 0) {
+      return { total: 0, totalIsExact: true };
+    }
+    const firstPage = pages[0];
+    const lastPage = pages[pages.length - 1];
+    const loadedCount = (pages.length - 1) * PAGE_SIZE + lastPage.content.length;
+    if (!hasMore) {
+      return { total: loadedCount, totalIsExact: true };
+    }
+    const firstExact = firstPage.total_is_exact ?? true;
+    return {
+      total: firstExact ? firstPage.total : Math.max(firstPage.total ?? 0, loadedCount),
+      totalIsExact: firstExact,
+    };
+  }, [contentPages, hasMore]);
+
+  const loading = isInitialLoading || isFetchingNextPage;
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Network error'
+    : null;
+
+  const handleLoadMore = useCallback(() => {
+    if (!hasNextPage || isFetchingNextPage || isInitialLoading) {
+      return;
+    }
+    void fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isInitialLoading]);
+
+  useInfiniteScrollSentinel({
+    sentinelRef,
+    enabled: defaultLoadoutApplied && items.length > 0,
+    hasMore,
+    isFetching: isFetchingNextPage,
+    isError: isFetchNextPageError,
+    itemCount: items.length,
+    onLoadMore: handleLoadMore,
+  });
 
   useEffect(
     () => () => {
-      activeRequest.current?.abort();
       if (searchTimeout.current) {
         clearTimeout(searchTimeout.current);
       }
@@ -366,8 +361,9 @@ export function useContentLibraryController() {
 
   const openAdvancedFilters = useCallback(() => {
     setDraftAdvancedFilters(advancedFilters);
+    setDraftVideoDuration(videoDurationToDraft(videoDuration));
     setAdvancedModalOpen(true);
-  }, [advancedFilters]);
+  }, [advancedFilters, videoDuration]);
 
   const openLoadoutModal = useCallback((placeholderName: string) => {
     setLoadoutNameInput(selectedLoadoutName || placeholderName);
@@ -383,11 +379,13 @@ export function useContentLibraryController() {
 
   const applyAdvancedFilters = useCallback(() => {
     setAdvancedFilters(draftAdvancedFilters);
+    setVideoDuration(videoDurationFromDraft(draftVideoDuration));
     setAdvancedModalOpen(false);
-  }, [draftAdvancedFilters]);
+  }, [draftAdvancedFilters, draftVideoDuration]);
 
   const clearDraftAdvancedFilters = useCallback(() => {
     setDraftAdvancedFilters(DEFAULT_ADVANCED_FILTERS);
+    setDraftVideoDuration(EMPTY_VIDEO_DURATION_DRAFT);
   }, []);
 
   const hideUser = useCallback((userId: number, username?: string | null) => {
@@ -396,8 +394,6 @@ export function useContentLibraryController() {
       setExcludedUsernames((prev) => ({ ...prev, [userId]: username }));
     }
     setExcludedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
-    setItems((prev) => prev.filter((item) => item.user_id !== userId));
-    setTotal((prev) => Math.max(0, prev - 1));
   }, []);
 
   const unhideUser = useCallback((userId: number) => {
@@ -419,6 +415,8 @@ export function useContentLibraryController() {
           sort_by: sortBy,
           order,
           advanced_filters: advancedFilters,
+          min_duration: videoDuration.min,
+          max_duration: videoDuration.max,
           exclude_user_ids: excludedUserIds,
         },
       });
@@ -426,7 +424,7 @@ export function useContentLibraryController() {
       setLoadoutNameInput(name);
       await refreshLoadouts();
     },
-    [advancedFilters, contentType, excludedUserIds, order, refreshLoadouts, search, searchInput, site, sortBy],
+    [advancedFilters, contentType, excludedUserIds, order, refreshLoadouts, search, searchInput, site, sortBy, videoDuration],
   );
 
   const setSelectedAsDefaultLoadout = useCallback(async () => {
@@ -453,9 +451,12 @@ export function useContentLibraryController() {
   }, [refreshLoadouts, selectedLoadoutName]);
 
   const retryInitialPage = useCallback(() => {
-    const failed = failedRequest.current;
-    void fetchContent(failed?.page ?? 1, failed?.append ?? false);
-  }, [fetchContent]);
+    if (isFetchNextPageError) {
+      void fetchNextPage();
+      return;
+    }
+    void refetch();
+  }, [fetchNextPage, isFetchNextPageError, refetch]);
 
   return {
     activeAdvancedFilterCount,
@@ -470,10 +471,10 @@ export function useContentLibraryController() {
     defaultLoadoutApplied,
     deleteSelectedLoadout,
     draftAdvancedFilters,
+    draftVideoDuration,
     error,
     excludedUserIds,
     excludedUsernames,
-    fetchContent,
     handleSearchInput,
     hasMore,
     hideUser,
@@ -496,6 +497,7 @@ export function useContentLibraryController() {
     setContentType,
     setMediaType,
     setDraftFilterState,
+    setDraftVideoDuration,
     setLoadoutModalOpen,
     setLoadoutNameInput,
     setOrder,

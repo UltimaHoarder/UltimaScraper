@@ -1,0 +1,30 @@
+.translatable {
+  min-width: 0;
+}
+
+.translatable-note {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--color-text-tertiary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.35rem;
+}
+
+.translatable-note button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--color-accent, var(--color-text-secondary));
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.translatable-note button:hover,
+.translatable-note button:focus-visible {
+  color: var(--color-text-primary);
+}

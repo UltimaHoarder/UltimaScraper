@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { t } from '../i18n/i18n';
 import './AppErrorBoundary.css';
 
 export class AppErrorBoundary extends Component<
@@ -20,18 +21,18 @@ export class AppErrorBoundary extends Component<
     if (!error) return this.props.children;
 
     return (
-      <main className="app-incident" aria-label="Application incident" role="alert">
+      <main className="app-incident" aria-label={t('errorBoundary.label')} role="alert">
         <header className="app-incident__identity">
           <strong>ULTIMASCRAPER</strong>
-          <span>SYSTEM RECORD // US-CT</span>
+          <span>{t('errorBoundary.systemRecord')}</span>
         </header>
         <div className="app-incident__report">
-          <span className="app-incident__status">INTERFACE FAULT</span>
-          <h1>Application unavailable</h1>
+          <span className="app-incident__status">{t('errorBoundary.status')}</span>
+          <h1>{t('errorBoundary.title')}</h1>
           <pre className="app-incident__message">{error.message}</pre>
-          <button type="button" onClick={() => window.location.reload()}>Reload application</button>
+          <button type="button" onClick={() => window.location.reload()}>{t('errorBoundary.reload')}</button>
           <details className="app-incident__details">
-            <summary>Error details</summary>
+            <summary>{t('errorBoundary.details')}</summary>
             <pre>{error.stack ?? error.toString()}</pre>
           </details>
         </div>

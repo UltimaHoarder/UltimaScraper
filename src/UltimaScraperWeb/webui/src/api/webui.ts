@@ -721,3 +721,21 @@ export const revokeClusterClient = (clusterId: string, clientId: string) =>
   request<void>(`${clusterPath(clusterId)}/clients/${encodeURIComponent(clientId)}`, { method: 'DELETE' });
 
 export const isClusterInvite = (value: string) => value.trim().startsWith('usr://cluster/');
+
+/** One file of an offline translation model, served from the WebUI server's mirror. */
+export interface TranslationModelFile {
+  id: string;
+  name: string;
+  size: number;
+  alignment: number;
+}
+
+export interface TranslationRegistry {
+  engine: { id: string; version: string; release: string | null; size: number } | null;
+  models: { source: string; target: string; version: string; files: Record<string, TranslationModelFile> }[];
+}
+
+/** The language pairs the offline translator can load (Firefox's models, mirrored). */
+export const getTranslationRegistry = () => request<TranslationRegistry>('/translations/registry');
+
+export const translationFileUrl = (id: string) => `${BASE}/translations/files/${encodeURIComponent(id)}`;

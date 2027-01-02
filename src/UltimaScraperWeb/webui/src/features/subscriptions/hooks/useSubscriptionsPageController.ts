@@ -23,15 +23,24 @@ import {
   removeFromWatchList,
   updateUser,
 } from '../../../api/users';
+import { useInfiniteScrollSentinel } from '../../../shared/hooks/useInfiniteScrollSentinel';
 import type { TaskPayload } from '../../../api/types/jobs';
 import type {
   SearchLoadoutItem,
   SearchLoadoutsResponse,
 } from '../../../api/types/loadouts';
-import type { SubscriptionInfo } from '../../../api/types/subscriptions';
+import type {
+  SubscriptionActiveFilter,
+  SubscriptionDownloadedFilter,
+  SubscriptionInfo,
+} from '../../../api/types/subscriptions';
 import type { EligibleAuth, UserUpdateRequest } from '../../../api/types/users';
 import { isTypingTarget } from '../../../shared/lib/keyboard';
-import { getSubscriptionKey } from '../lib/subscriptionsUtils';
+import {
+  getSubscriptionKey,
+  parseSubscriptionActiveFilter,
+  parseSubscriptionDownloadedFilter,
+} from '../lib/subscriptionsUtils';
 import { appUrl } from '../../../api/http';
 
 export function useSubscriptionsPageController() {
@@ -47,10 +56,18 @@ export function useSubscriptionsPageController() {
   });
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('identifier') || '');
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('identifier') || '');
-  const [activeOnly, setActiveOnly] = useState(() => {
-    const raw = searchParams.get('active_only');
-    return raw === null ? true : raw === 'true' || raw === '1';
-  });
+  const [searchDescriptionTerm, setSearchDescriptionTerm] = useState(
+    () => searchParams.get('description') || '',
+  );
+  const [searchDescriptionQuery, setSearchDescriptionQuery] = useState(
+    () => searchParams.get('description') || '',
+  );
+  const [activeFilter, setActiveFilter] = useState<SubscriptionActiveFilter>(() =>
+    parseSubscriptionActiveFilter(searchParams.get('active'), searchParams.get('active_only')),
+  );
+  const [downloadedFilter, setDownloadedFilter] = useState<SubscriptionDownloadedFilter>(() =>
+    parseSubscriptionDownloadedFilter(searchParams.get('downloaded')),
+  );
   const [minPrice, setMinPrice] = useState(() => {
     const raw = searchParams.get('min_price');
     if (raw !== null) {
@@ -69,7 +86,9 @@ export function useSubscriptionsPageController() {
       .filter((value) => Number.isInteger(value) && [0, 1, 2].includes(value));
   });
   const [filtersModalOpen, setFiltersModalOpen] = useState(false);
-  const [draftActiveOnly, setDraftActiveOnly] = useState(true);
+  const [draftActiveFilter, setDraftActiveFilter] = useState<SubscriptionActiveFilter>('none');
+  const [draftDownloadedFilter, setDraftDownloadedFilter] =
+    useState<SubscriptionDownloadedFilter>('none');
   const [draftMinPrice, setDraftMinPrice] = useState('');
   const [draftMaxPrice, setDraftMaxPrice] = useState('');
   const [draftSexFilter, setDraftSexFilter] = useState<number[]>([]);
@@ -142,12 +161,15 @@ export function useSubscriptionsPageController() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useInfiniteQuery({
     queryKey: [
       'subscriptions',
       selectedSite,
       searchQuery,
-      activeOnly,
+      searchDescriptionQuery,
+      activeFilter,
+      downloadedFilter,
       sexFilter.join(','),
       selectedAuthId,
       orderBy,
@@ -159,13 +181,15 @@ export function useSubscriptionsPageController() {
       getSubscriptions(
         selectedSite || undefined,
         searchQuery || undefined,
-        activeOnly,
+        activeFilter,
         selectedAuthId === '' ? undefined : selectedAuthId,
         pageSize,
         typeof pageParam === 'number' ? pageParam : 0,
         orderBy,
         orderDir,
         sexFilter.length ? sexFilter : undefined,
+        searchDescriptionQuery || undefined,
+        downloadedFilter,
       ),
     getNextPageParam: (lastPage, allPages) => {
       const loaded = allPages.reduce((sum, page) => sum + page.subscriptions.length, 0);
@@ -195,31 +219,26 @@ export function useSubscriptionsPageController() {
     });
   }, [normalizedMaxPrice, normalizedMinPrice, subscriptions]);
 
-  useEffect(() => {
-    const mainContent = document.querySelector('.main-content');
-    const isScrollable =
-      mainContent instanceof HTMLElement &&
-      ['auto', 'scroll'].includes(getComputedStyle(mainContent).overflowY);
-    const scrollEl = isScrollable ? (mainContent as HTMLElement) : document.documentElement;
-    const eventTarget: EventTarget = isScrollable ? scrollEl : window;
+  const rawError = error instanceof Error ? error : error ? new Error('Failed to load subscriptions') : null;
+  const initialError = subscriptions.length === 0 ? rawError : null;
+  const loadMoreError = isFetchNextPageError ? rawError : null;
 
-    const handleScroll = () => {
-      const { scrollTop, scrollHeight, clientHeight } = scrollEl;
-      const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
-
-      if (
-        scrollTop > 0 &&
-        distanceFromBottom <= 350 &&
-        hasNextPage &&
-        !isFetchingNextPage
-      ) {
-        void fetchNextPage();
-      }
-    };
-
-    eventTarget.addEventListener('scroll', handleScroll, { passive: true } as AddEventListenerOptions);
-    return () => eventTarget.removeEventListener('scroll', handleScroll);
+  const handleFetchNextPage = useCallback(() => {
+    if (!hasNextPage || isFetchingNextPage) {
+      return;
+    }
+    void fetchNextPage();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+
+  useInfiniteScrollSentinel({
+    sentinelRef: loadMoreSentinelRef,
+    enabled: subscriptions.length > 0,
+    hasMore: Boolean(hasNextPage),
+    isFetching: isFetchingNextPage,
+    isError: isFetchNextPageError,
+    itemCount: subscriptions.length,
+    onLoadMore: handleFetchNextPage,
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -227,21 +246,27 @@ export function useSubscriptionsPageController() {
       if (trimmedSearch || searchQuery) {
         setSearchQuery(trimmedSearch);
       }
+      const trimmedDescription = searchDescriptionTerm.trim();
+      if (trimmedDescription || searchDescriptionQuery) {
+        setSearchDescriptionQuery(trimmedDescription);
+      }
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [searchTerm, searchQuery]);
+  }, [searchTerm, searchQuery, searchDescriptionTerm, searchDescriptionQuery]);
 
   useEffect(() => {
     if (!defaultLoadoutApplied) return;
     const nextParams = new URLSearchParams();
-    nextParams.set('active_only', String(activeOnly));
+    nextParams.set('active', activeFilter);
+    if (downloadedFilter !== 'none') nextParams.set('downloaded', downloadedFilter);
     nextParams.set('sort_by', orderBy);
     nextParams.set('sort_order', orderDir);
     if (selectedSite) nextParams.set('site', selectedSite);
     if (selectedAuthId !== '') nextParams.set('auth_id', String(selectedAuthId));
     if (selectedLoadoutName) nextParams.set('loadout', selectedLoadoutName);
     if (searchQuery) nextParams.set('identifier', searchQuery);
+    if (searchDescriptionQuery) nextParams.set('description', searchDescriptionQuery);
     if (minPrice.trim()) nextParams.set('min_price', minPrice.trim());
     if (maxPrice.trim()) nextParams.set('max_price', maxPrice.trim());
     if (sexFilter.length) nextParams.set('sex', sexFilter.join(','));
@@ -249,12 +274,14 @@ export function useSubscriptionsPageController() {
       setSearchParams(nextParams, { replace: true });
     }
   }, [
-    activeOnly,
+    activeFilter,
     defaultLoadoutApplied,
+    downloadedFilter,
     maxPrice,
     minPrice,
     orderBy,
     orderDir,
+    searchDescriptionQuery,
     searchParams,
     searchQuery,
     selectedAuthId,
@@ -265,7 +292,10 @@ export function useSubscriptionsPageController() {
   ]);
 
   const activeFilterCount =
-    (activeOnly ? 1 : 0) + ((minPrice.trim() || maxPrice.trim()) ? 1 : 0) + (sexFilter.length ? 1 : 0);
+    (activeFilter !== 'none' ? 1 : 0) +
+    (downloadedFilter !== 'none' ? 1 : 0) +
+    ((minPrice.trim() || maxPrice.trim()) ? 1 : 0) +
+    (sexFilter.length ? 1 : 0);
 
   const createJobMutation = useMutation({
     mutationFn: createJob,
@@ -438,6 +468,9 @@ export function useSubscriptionsPageController() {
       showToast(`Added @${variables.site} user to watch list`, 'success');
       queryClient.invalidateQueries({ queryKey: ['watchList'] });
       queryClient.invalidateQueries({ queryKey: ['watchStats'] });
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      queryClient.invalidateQueries({ queryKey: ['user-watch-status'] });
       setWatchedKeys((previous) => new Set(previous).add(`${variables.site}-${variables.userId}`));
     },
     onError: (error: Error) => {
@@ -452,6 +485,9 @@ export function useSubscriptionsPageController() {
       showToast('Removed from watch list', 'success');
       queryClient.invalidateQueries({ queryKey: ['watchList'] });
       queryClient.invalidateQueries({ queryKey: ['watchStats'] });
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      queryClient.invalidateQueries({ queryKey: ['user-watch-status'] });
       setWatchedKeys((previous) => {
         const next = new Set(previous);
         next.delete(`${variables.site}-${variables.userId}`);
@@ -669,7 +705,8 @@ export function useSubscriptionsPageController() {
   };
 
   const openFiltersModal = () => {
-    setDraftActiveOnly(activeOnly);
+    setDraftActiveFilter(activeFilter);
+    setDraftDownloadedFilter(downloadedFilter);
     setDraftMinPrice(minPrice);
     setDraftMaxPrice(maxPrice);
     setDraftSexFilter([...sexFilter]);
@@ -677,7 +714,8 @@ export function useSubscriptionsPageController() {
   };
 
   const applyFilters = () => {
-    setActiveOnly(draftActiveOnly);
+    setActiveFilter(draftActiveFilter);
+    setDownloadedFilter(draftDownloadedFilter);
     setMinPrice(draftMinPrice.trim());
     setMaxPrice(draftMaxPrice.trim());
     setSexFilter([...draftSexFilter]);
@@ -685,7 +723,8 @@ export function useSubscriptionsPageController() {
   };
 
   const clearFilters = () => {
-    setDraftActiveOnly(true);
+    setDraftActiveFilter('none');
+    setDraftDownloadedFilter('none');
     setDraftMinPrice('');
     setDraftMaxPrice('');
     setDraftSexFilter([]);
@@ -699,6 +738,8 @@ export function useSubscriptionsPageController() {
     const identifierValue = normalize(searchQuery || searchTerm, 36);
     const parts = [`site:${siteValue}`];
     if (identifierValue) parts.push(`identifier:${identifierValue}`);
+    const descriptionValue = normalize(searchDescriptionQuery || searchDescriptionTerm, 36);
+    if (descriptionValue) parts.push(`description:${descriptionValue}`);
     if (minPrice.trim() || maxPrice.trim()) {
       parts.push(`price:${minPrice.trim() || 'any'}-${maxPrice.trim() || 'any'}`);
     }
@@ -716,6 +757,7 @@ export function useSubscriptionsPageController() {
 
   const applySubscriptionsLoadout = useCallback((loadout: SearchLoadoutItem) => {
     const identifier = loadout.identifier || '';
+    const description = loadout.description || '';
     const siteValue = loadout.site || '';
     const filters = loadout.filters || {};
     const nextSex = Array.isArray(filters.sex)
@@ -746,8 +788,11 @@ export function useSubscriptionsPageController() {
 
     setSearchTerm(identifier);
     setSearchQuery(identifier);
+    setSearchDescriptionTerm(description);
+    setSearchDescriptionQuery(description);
     setSelectedSite(siteValue);
-    setActiveOnly(typeof filters.active_only === 'boolean' ? filters.active_only : true);
+    setActiveFilter(parseSubscriptionActiveFilter(filters.active, filters.active_only));
+    setDownloadedFilter(parseSubscriptionDownloadedFilter(filters.downloaded));
     setMinPrice(nextMinPrice);
     setMaxPrice(nextMaxPrice);
     setSexFilter(nextSex);
@@ -787,10 +832,13 @@ export function useSubscriptionsPageController() {
 
     await saveSearchLoadout('subscriptions', name, {
       identifier: searchQuery || searchTerm.trim(),
-      description: '',
+      description: searchDescriptionQuery || searchDescriptionTerm.trim(),
       site: selectedSite,
       filters: {
-        active_only: activeOnly,
+        active: activeFilter,
+        // Older readers of this loadout only know the boolean.
+        active_only: activeFilter === 'include',
+        downloaded: downloadedFilter,
         min_price: minPrice.trim() || null,
         max_price: maxPrice.trim() || null,
         sex: sexFilter,
@@ -845,6 +893,9 @@ export function useSubscriptionsPageController() {
     searchTerm,
     setSearchTerm,
     setSearchQuery,
+    searchDescriptionTerm,
+    setSearchDescriptionTerm,
+    setSearchDescriptionQuery,
     orderBy,
     setOrderBy,
     orderDir,
@@ -904,8 +955,10 @@ export function useSubscriptionsPageController() {
     handleSelectLoadout,
     filtersModalOpen,
     setFiltersModalOpen,
-    draftActiveOnly,
-    setDraftActiveOnly,
+    draftActiveFilter,
+    setDraftActiveFilter,
+    draftDownloadedFilter,
+    setDraftDownloadedFilter,
     draftMinPrice,
     setDraftMinPrice,
     draftMaxPrice,
@@ -917,7 +970,8 @@ export function useSubscriptionsPageController() {
     visibleSubscriptions,
     subscriptionsTotal,
     isLoading,
-    error,
+    error: initialError,
+    loadMoreError,
     hasNextPage,
     isFetchingNextPage,
     watchedKeys,

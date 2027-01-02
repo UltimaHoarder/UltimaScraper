@@ -61,13 +61,22 @@ import type {
 } from '../../../api/types/content';
 import type { SearchLoadoutItem } from '../../../api/types/loadouts';
 import type { OrderedPerformerCreateResponse } from '../../../api/types/orders';
-import type { SubscriptionInfo } from '../../../api/types/subscriptions';
+import type {
+  SubscriptionActiveFilter,
+  SubscriptionDownloadedFilter,
+  SubscriptionInfo,
+} from '../../../api/types/subscriptions';
+import {
+  parseSubscriptionActiveFilter,
+  parseSubscriptionDownloadedFilter,
+} from '../../subscriptions/lib/subscriptionsUtils';
 import {
   CONTENT_TYPES,
   DEFAULT_ADVANCED_FILTERS,
   PAGE_SIZE,
   PAID_CONTENT_TYPES,
   decodeHtmlEntities,
+  formatBytes,
   formatNumber,
   getSubscriptionCountdown,
   type AdvancedFilterKey,
@@ -94,7 +103,7 @@ function filtersFromSearchParams(searchParams: URLSearchParams): AdvancedFilterM
 
 export function useUserProfileController() {
   type ScrapeDispatchMode = 'local' | 'delegate';
-  type UserProfileTab = 'overview' | 'content' | 'paid' | 'subscriptions';
+  type UserProfileTab = 'overview' | 'content' | 'paid' | 'subscriptions' | 'statistics';
 
   const { userId } = useParams<{ userId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -107,17 +116,19 @@ export function useUserProfileController() {
   const backTarget = rawReturnTo && rawReturnTo.startsWith('/') ? rawReturnTo : '/users';
   const tabParam = searchParams.get('tab')?.toLowerCase();
   const requestedTab: UserProfileTab =
-    tabParam === 'subscriptions'
-      ? 'subscriptions'
-      : tabParam === 'paid'
-        ? 'paid'
-        : tabParam === 'content'
-          ? 'content'
-          : source === 'paid'
-            ? 'paid'
-            : source === 'content'
-              ? 'content'
-              : 'overview';
+    tabParam === 'statistics'
+      ? 'statistics'
+      : tabParam === 'subscriptions'
+        ? 'subscriptions'
+        : tabParam === 'paid'
+          ? 'paid'
+          : tabParam === 'content'
+            ? 'content'
+            : source === 'paid'
+              ? 'paid'
+              : source === 'content'
+                ? 'content'
+                : 'overview';
   const userIdentifier = (userId || '').trim();
   const normalizedIdentifier = userIdentifier.replace(/^@/, '').toLowerCase();
   const conflictParam = (searchParams.get('conflict') || '').replace(/^@/, '').trim().toLowerCase();
@@ -197,7 +208,10 @@ export function useUserProfileController() {
   const [selectedProfileAuthId, setSelectedProfileAuthId] = useState<number | ''>('');
   const [profileSubscriptionsSearchTerm, setProfileSubscriptionsSearchTerm] = useState('');
   const [profileSubscriptionsSearchQuery, setProfileSubscriptionsSearchQuery] = useState('');
-  const [profileSubscriptionsActiveOnly, setProfileSubscriptionsActiveOnly] = useState(true);
+  const [profileSubscriptionsActiveFilter, setProfileSubscriptionsActiveFilter] =
+    useState<SubscriptionActiveFilter>('none');
+  const [profileSubscriptionsDownloadedFilter, setProfileSubscriptionsDownloadedFilter] =
+    useState<SubscriptionDownloadedFilter>('none');
   const [profileSubscriptionsMinPrice, setProfileSubscriptionsMinPrice] = useState('');
   const [profileSubscriptionsMaxPrice, setProfileSubscriptionsMaxPrice] = useState('');
   const [profileSubscriptionsSexFilter, setProfileSubscriptionsSexFilter] =
@@ -207,8 +221,10 @@ export function useUserProfileController() {
     useState<'asc' | 'desc'>('asc');
   const [profileSubscriptionsFiltersModalOpen, setProfileSubscriptionsFiltersModalOpen] =
     useState(false);
-  const [profileSubscriptionsDraftActiveOnly, setProfileSubscriptionsDraftActiveOnly] =
-    useState(true);
+  const [profileSubscriptionsDraftActiveFilter, setProfileSubscriptionsDraftActiveFilter] =
+    useState<SubscriptionActiveFilter>('none');
+  const [profileSubscriptionsDraftDownloadedFilter, setProfileSubscriptionsDraftDownloadedFilter] =
+    useState<SubscriptionDownloadedFilter>('none');
   const [profileSubscriptionsDraftMinPrice, setProfileSubscriptionsDraftMinPrice] = useState('');
   const [profileSubscriptionsDraftMaxPrice, setProfileSubscriptionsDraftMaxPrice] = useState('');
   const [profileSubscriptionsDraftSexFilter, setProfileSubscriptionsDraftSexFilter] =
@@ -273,9 +289,9 @@ export function useUserProfileController() {
       } else if (tab === 'paid') {
         next.set('source', 'paid');
         next.set('tab', 'paid');
-      } else if (tab === 'subscriptions') {
+      } else if (tab === 'subscriptions' || tab === 'statistics') {
         next.delete('source');
-        next.set('tab', 'subscriptions');
+        next.set('tab', tab);
       } else {
         next.delete('source');
         next.delete('tab');
@@ -701,8 +717,11 @@ export function useUserProfileController() {
 
       setProfileSubscriptionsSearchTerm(identifier);
       setProfileSubscriptionsSearchQuery(identifier);
-      setProfileSubscriptionsActiveOnly(
-        typeof filters.active_only === 'boolean' ? filters.active_only : true
+      setProfileSubscriptionsActiveFilter(
+        parseSubscriptionActiveFilter(filters.active, filters.active_only)
+      );
+      setProfileSubscriptionsDownloadedFilter(
+        parseSubscriptionDownloadedFilter(filters.downloaded)
       );
       setProfileSubscriptionsMinPrice(nextMinPrice);
       setProfileSubscriptionsMaxPrice(nextMaxPrice);
@@ -889,7 +908,8 @@ export function useUserProfileController() {
       user?.site,
       selectedProfileAuthId,
       profileSubscriptionsSearchQuery,
-      profileSubscriptionsActiveOnly,
+      profileSubscriptionsActiveFilter,
+      profileSubscriptionsDownloadedFilter,
       profileSubscriptionsSexFilter.join(','),
       profileSubscriptionsOrderBy,
       profileSubscriptionsOrderDir,
@@ -900,13 +920,15 @@ export function useUserProfileController() {
       getSubscriptions(
         user?.site || undefined,
         profileSubscriptionsSearchQuery || undefined,
-        profileSubscriptionsActiveOnly,
+        profileSubscriptionsActiveFilter,
         selectedProfileAuthId === '' ? undefined : selectedProfileAuthId,
         100,
         typeof pageParam === 'number' ? pageParam : 0,
         profileSubscriptionsOrderBy,
         profileSubscriptionsOrderDir,
         profileSubscriptionsSexFilter.length ? profileSubscriptionsSexFilter : undefined,
+        undefined,
+        profileSubscriptionsDownloadedFilter,
       ),
     getNextPageParam: (lastPage, allPages) => {
       const loaded = allPages.reduce((sum, page) => sum + page.subscriptions.length, 0);
@@ -952,7 +974,8 @@ export function useUserProfileController() {
     ]
   );
   const profileSubscriptionsActiveFilterCount =
-    (profileSubscriptionsActiveOnly ? 1 : 0) +
+    (profileSubscriptionsActiveFilter !== 'none' ? 1 : 0) +
+    (profileSubscriptionsDownloadedFilter !== 'none' ? 1 : 0) +
     ((profileSubscriptionsMinPrice.trim() || profileSubscriptionsMaxPrice.trim()) ? 1 : 0) +
     (profileSubscriptionsSexFilter.length ? 1 : 0);
 
@@ -1100,6 +1123,8 @@ export function useUserProfileController() {
       );
       queryClient.invalidateQueries({ queryKey: ['watchList'] });
       queryClient.invalidateQueries({ queryKey: ['watchStats'] });
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] });
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
     },
     onError: (error: Error) => {
       showToast(`Failed to update watch status: ${error.message}`, 'error');
@@ -1421,7 +1446,8 @@ export function useUserProfileController() {
   }, [setTabInQuery]);
 
   const openProfileSubscriptionsFilters = () => {
-    setProfileSubscriptionsDraftActiveOnly(profileSubscriptionsActiveOnly);
+    setProfileSubscriptionsDraftActiveFilter(profileSubscriptionsActiveFilter);
+    setProfileSubscriptionsDraftDownloadedFilter(profileSubscriptionsDownloadedFilter);
     setProfileSubscriptionsDraftMinPrice(profileSubscriptionsMinPrice);
     setProfileSubscriptionsDraftMaxPrice(profileSubscriptionsMaxPrice);
     setProfileSubscriptionsDraftSexFilter([...profileSubscriptionsSexFilter]);
@@ -1433,7 +1459,8 @@ export function useUserProfileController() {
   };
 
   const applyProfileSubscriptionsFilters = () => {
-    setProfileSubscriptionsActiveOnly(profileSubscriptionsDraftActiveOnly);
+    setProfileSubscriptionsActiveFilter(profileSubscriptionsDraftActiveFilter);
+    setProfileSubscriptionsDownloadedFilter(profileSubscriptionsDraftDownloadedFilter);
     setProfileSubscriptionsMinPrice(profileSubscriptionsDraftMinPrice.trim());
     setProfileSubscriptionsMaxPrice(profileSubscriptionsDraftMaxPrice.trim());
     setProfileSubscriptionsSexFilter([...profileSubscriptionsDraftSexFilter]);
@@ -1441,7 +1468,8 @@ export function useUserProfileController() {
   };
 
   const clearProfileSubscriptionsFilters = () => {
-    setProfileSubscriptionsDraftActiveOnly(true);
+    setProfileSubscriptionsDraftActiveFilter('none');
+    setProfileSubscriptionsDraftDownloadedFilter('none');
     setProfileSubscriptionsDraftMinPrice('');
     setProfileSubscriptionsDraftMaxPrice('');
     setProfileSubscriptionsDraftSexFilter([]);
@@ -1497,7 +1525,9 @@ export function useUserProfileController() {
       description: '',
       site: user?.site || '',
       filters: {
-        active_only: profileSubscriptionsActiveOnly,
+        active: profileSubscriptionsActiveFilter,
+        active_only: profileSubscriptionsActiveFilter === 'include',
+        downloaded: profileSubscriptionsDownloadedFilter,
         min_price: profileSubscriptionsMinPrice.trim() || null,
         max_price: profileSubscriptionsMaxPrice.trim() || null,
         sex: profileSubscriptionsSexFilter,
@@ -1512,7 +1542,8 @@ export function useUserProfileController() {
     showToast(`Saved loadout "${name}"`, 'success');
   }, [
     buildProfileSubscriptionsLoadoutName,
-    profileSubscriptionsActiveOnly,
+    profileSubscriptionsActiveFilter,
+    profileSubscriptionsDownloadedFilter,
     profileSubscriptionsLoadoutNameInput,
     profileSubscriptionsMaxPrice,
     profileSubscriptionsMinPrice,
@@ -1576,7 +1607,15 @@ export function useUserProfileController() {
     ? decodeHtmlEntities(user.name || user.username)
     : '';
   const confirmedProfileSize = user?.size ?? 0;
-  const estimatedProfileSize = Math.max(user?.estimated_size ?? 0, confirmedProfileSize);
+  const fallbackProjectedSize =
+    ((user?.image_count ?? 0) * 2.5 +
+      (user?.video_count ?? 0) * 35 +
+      (user?.audio_count ?? 0) * 5) *
+    1024 *
+    1024;
+  const rawEstimatedSize =
+    user?.estimated_size ?? (fallbackProjectedSize > 0 ? fallbackProjectedSize : null);
+  const estimatedProfileSize = Math.max(rawEstimatedSize ?? 0, confirmedProfileSize);
   const resolvedProfileSize =
     user ? (confirmedProfileSize > 0 ? confirmedProfileSize : user.display_size || estimatedProfileSize) : 0;
   const sizeLabel = confirmedProfileSize > 0 ? 'Size' : user?.size_source === 'estimated' ? 'Est. Size' : 'Size';
@@ -1592,8 +1631,22 @@ export function useUserProfileController() {
     !showEstimatedProfileSize
       ? 'No expanded estimate available yet'
       : confirmedProfileSize > 0
-        ? `Confirmed bytes + ${user?.statistics_bucket_date ?? 'daily'} estimate`
-        : `Estimated from ${user?.statistics_bucket_date ?? 'daily'} averages`;
+        ? (user?.estimated_size != null
+          ? `Confirmed bytes + ${user?.statistics_bucket_date ?? 'daily'} estimate`
+          : 'Confirmed bytes + projected estimate from media count')
+        : (user?.estimated_size != null
+          ? `Estimated from ${user?.statistics_bucket_date ?? 'daily'} averages`
+          : 'Projected estimate from media count');
+  const sizeTooltip =
+    estimatedProfileSize > 0
+      ? showEstimatedProfileSize
+        ? `Estimated: ${formatBytes(estimatedProfileSize)}${confirmedProfileSize > 0 ? ` (Measured: ${formatBytes(confirmedProfileSize)})` : ''} · ${estimatedSizeMeta}`
+        : confirmedProfileSize > 0
+          ? `Estimated: ${formatBytes(estimatedProfileSize)} · Measured from saved media bytes`
+          : `Estimated: ${formatBytes(estimatedProfileSize)} · ${sizeMeta}`
+      : sizeMeta;
+  const sizeDataTooltip =
+    estimatedProfileSize > 0 ? `Est. Size: ${formatBytes(estimatedProfileSize)}` : undefined;
 
   return {
     navigate,
@@ -1667,7 +1720,11 @@ export function useUserProfileController() {
     resolvedProfileSize,
     sizeLabel,
     sizeMeta,
+    sizeTooltip,
+    sizeDataTooltip,
+    resolvedNumericUserId,
     historySnapshots,
+    historyTotal: historyData?.success ? historyData.total : 0,
     historyLoading,
     activeOverviewVersion,
     activeOverviewData,
@@ -1724,8 +1781,10 @@ export function useUserProfileController() {
     setProfileSubscriptionsOrderDir,
     profileSubscriptionsActiveFilterCount,
     profileSubscriptionsFiltersModalOpen,
-    profileSubscriptionsDraftActiveOnly,
-    setProfileSubscriptionsDraftActiveOnly,
+    profileSubscriptionsDraftActiveFilter,
+    setProfileSubscriptionsDraftActiveFilter,
+    profileSubscriptionsDraftDownloadedFilter,
+    setProfileSubscriptionsDraftDownloadedFilter,
     profileSubscriptionsDraftMinPrice,
     setProfileSubscriptionsDraftMinPrice,
     profileSubscriptionsDraftMaxPrice,

@@ -20,6 +20,7 @@ import {
   bytesFor,
   driveSpaces,
   driveUsage,
+  mergeTarget,
   performerFit,
   tickWhereTheyFit,
   type PerformerFit,
@@ -36,23 +37,36 @@ function percent(done: number, total: number): number {
   return total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
 }
 
-/** A warning (reserve) or error (no space) for a performer with a target, if any. */
-function spaceNote(fit: PerformerFit | null, isSelected: boolean): { tone: 'warning' | 'error'; text: string } | null {
-  if (!fit?.space || fit.fit === 'ok') return null;
-  const { root, needed, committed, space } = fit;
-  const others = committed > 0 ? ' with the other ticked performers' : '';
+/**
+ * A warning (reserve, or room that only merges run first make) or error (no
+ * space) for a performer with a target, if any. `shortToday`: the drive lacks
+ * the room now, so the merge waits on those ticked before it.
+ */
+function spaceNote(
+  fit: PerformerFit | null,
+  isSelected: boolean,
+  shortToday = false,
+): { tone: 'warning' | 'error'; text: string } | null {
+  if (!fit?.space) return null;
+  const { root, needed, committed, freed, space } = fit;
+  const others = committed > 0 ? ' with the performers ticked before it' : '';
+  const left = space.free - committed + freed;
   if (fit.fit === 'no_space' && !isSelected) {
     return {
       tone: 'error',
-      text: `Not enough space on ${root}${others}: needs ${formatBytes(needed)}, ${formatBytes(
-        Math.max(space.free - committed, 0),
-      )} left.`,
+      text: `Not enough space on ${root}${others}: needs ${formatBytes(needed)}, ${formatBytes(Math.max(left, 0))} ${
+        freed > 0 ? 'free once the performers ticked before it move off' : 'left'
+      }.`,
     };
   }
-  const dip = Math.min(committed + needed - (space.free - space.reserve), space.reserve);
+  const waits = shortToday
+    ? `Fits on ${root} only after the performers ticked before it move ${formatBytes(freed)} off it; they merge first.`
+    : '';
+  if (fit.fit === 'ok') return waits ? { tone: 'warning', text: waits } : null;
+  const dip = Math.min(committed + needed - freed - (space.free - space.reserve), space.reserve);
   return {
     tone: 'warning',
-    text: `Uses ${formatBytes(dip)} of the ${formatBytes(space.reserve)} reserve on ${root}${others}.`,
+    text: `${waits ? `${waits} ` : ''}Uses ${formatBytes(dip)} of the ${formatBytes(space.reserve)} reserve on ${root}${others}.`,
   };
 }
 
@@ -72,12 +86,32 @@ function refusalNote(
       )} free.`,
     };
   }
-  return { tone: 'error', text: 'Not enough free space on any drive holding this performer.' };
+  return {
+    tone: 'error',
+    text: 'Not enough free space on any drive holding this performer.',
+  };
 }
 
 /** The last segment of a folder path: the username it is saved under. */
 function folderName(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
+}
+
+/** The site folder a performer's folder is under, such as OnlyFans or OnlyFansImages. */
+function siteFolderOf(folder: { root: string; path: string; relative_path?: string | null }): string {
+  const relative = folder.relative_path ?? folder.path.slice(folder.root.replace(/\/+$/, '').length + 1);
+  return relative.split('/').find(Boolean) ?? '';
+}
+
+const HIDDEN_SITE_FOLDERS_KEY = 'ultima.mergePerformers.hiddenSiteFolders';
+
+function loadHiddenSiteFolders(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(HIDDEN_SITE_FOLDERS_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((name): name is string => typeof name === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Usernames, other than the current one, that the performer's folders are saved under. */
@@ -144,6 +178,11 @@ export function SplitPerformersTool() {
   const [selected, setSelected] = useState<string[]>([]);
   // Previews that asked to be ticked; ticked once they fit beside the others.
   const [pendingTicks, setPendingTicks] = useState<string[]>([]);
+  // Paused, only performers given a target drive are previewed.
+  const [previewsPaused, setPreviewsPaused] = useState(false);
+  const [view, setView] = useState<'all' | 'ticked'>('all');
+  // Site folders whose performers are hidden, and not previewed, under All.
+  const [hiddenSiteFolders, setHiddenSiteFolders] = useState<string[]>(loadHiddenSiteFolders);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -206,7 +245,9 @@ export function SplitPerformersTool() {
       // needs moving and consolidating only tidies up the other copies.
       const chosenAndValid = Boolean(targetRoot) && result.target_root === targetRoot;
       const nothingToMove = Boolean(result.target_root) && result.move_files === 0;
-      if (chosenAndValid || nothingToMove) {
+      // Short of space today: ticked only if merges ticked before it free enough.
+      const chosenButShort = Boolean(targetRoot) && !result.target_root && result.no_space;
+      if (chosenAndValid || nothingToMove || chosenButShort) {
         setPendingTicks((current) => (current.includes(relativePath) ? current : [...current, relativePath]));
       }
     } catch (previewError) {
@@ -232,20 +273,53 @@ export function SplitPerformersTool() {
     wasRunning.current = Boolean(status.running);
   }, [status.running]);
 
-  const performers = scan?.performers ?? [];
+  const allPerformers = useMemo(() => scan?.performers ?? [], [scan?.performers]);
+  // Each site folder and how many performers have a folder there.
+  const siteFolders = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const performer of allPerformers) {
+      for (const name of new Set(performer.folders.map(siteFolderOf))) counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+  }, [allPerformers]);
+  // Shown under All: performers with no folder in a hidden site folder.
+  const performers = useMemo(
+    () =>
+      hiddenSiteFolders.length === 0
+        ? allPerformers
+        : allPerformers.filter((performer) =>
+            performer.folders.every((folder) => !hiddenSiteFolders.includes(siteFolderOf(folder))),
+          ),
+    [allPerformers, hiddenSiteFolders],
+  );
+  const toggleSiteFolder = (name: string) => {
+    const next = hiddenSiteFolders.includes(name)
+      ? hiddenSiteFolders.filter((value) => value !== name)
+      : [...hiddenSiteFolders, name];
+    setHiddenSiteFolders(next);
+    try {
+      localStorage.setItem(HIDDEN_SITE_FOLDERS_KEY, JSON.stringify(next));
+    } catch {
+      // Not remembered, but still applied.
+    }
+  };
   const spaces = useMemo(() => driveSpaces(Object.values(previews)), [previews]);
-  const fitOf = (path: string, within: readonly string[] = selected) => performerFit(path, previews, within, spaces);
+  const fitOf = (path: string, within: readonly string[] = selected) =>
+    performerFit(path, previews, within, spaces, targets);
 
   // Auto-ticks never overfill a drive: each is counted against those ticked before it.
   useEffect(() => {
     if (pendingTicks.length === 0) return;
-    setSelected((current) => tickWhereTheyFit(pendingTicks, previews, current, spaces));
+    setSelected((current) => tickWhereTheyFit(pendingTicks, previews, current, spaces, targets));
     setPendingTicks([]);
-  }, [pendingTicks, previews, spaces]);
+  }, [pendingTicks, previews, spaces, targets]);
 
   // Preview one performer at a time: each one walks its folders on the network drives.
   const nextToPreview = performers.find(
-    (performer) => !previews[performer.relative_path] && !previewErrors[performer.relative_path],
+    (performer) =>
+      !previews[performer.relative_path] &&
+      !previewErrors[performer.relative_path] &&
+      (!previewsPaused || targets[performer.relative_path]),
   )?.relative_path;
   useEffect(() => {
     if (busy || previewing !== null || !nextToPreview) return;
@@ -262,15 +336,34 @@ export function SplitPerformersTool() {
     setTargets((current) => (root ? { ...current, [relativePath]: root } : without(current)));
     setPreviews(without);
     setPreviewErrors(without);
-    setSelected((current) => current.filter((value) => value !== relativePath));
+    // Those ticked after it may have counted on the space its merge freed.
+    setSelected((current) =>
+      tickWhereTheyFit(
+        current.filter((value) => value !== relativePath),
+        previews,
+        [],
+        spaces,
+        targets,
+      ),
+    );
     setPendingTicks((current) => current.filter((value) => value !== relativePath));
   };
 
+  // Ticked performers merge in the order they were ticked, so space one frees
+  // counts for those ticked after it; unticking it drops any that relied on it.
   const toggle = (relativePath: string) =>
     setSelected((current) => {
-      if (current.includes(relativePath)) return current.filter((value) => value !== relativePath);
+      if (current.includes(relativePath)) {
+        return tickWhereTheyFit(
+          current.filter((value) => value !== relativePath),
+          previews,
+          [],
+          spaces,
+          targets,
+        );
+      }
       // A performer that no longer fits beside the ticked ones stays unticked.
-      return performerFit(relativePath, previews, current, spaces)?.fit === 'no_space'
+      return performerFit(relativePath, previews, current, spaces, targets)?.fit === 'no_space'
         ? current
         : [...current, relativePath];
     });
@@ -290,27 +383,26 @@ export function SplitPerformersTool() {
   };
 
   const previewedCount = performers.filter((performer) => previews[performer.relative_path]).length;
-  const selectedBytes = selected.reduce((sum, path) => sum + (previews[path]?.move_bytes ?? 0), 0);
-  const usage = driveUsage(previews, selected, spaces);
+  const byPath = new Map(allPerformers.map((performer) => [performer.relative_path, performer]));
+  // Ticked ones in the order they merge.
+  const ticked = selected.flatMap((path) => byPath.get(path) ?? []);
+  const shown = view === 'ticked' ? ticked : performers;
+  const selectedBytes = selected.reduce(
+    (sum, path) =>
+      sum +
+      (previews[path]?.target_root
+        ? previews[path].move_bytes
+        : (mergeTarget(previews[path], targets[path])?.needed ?? 0)),
+    0,
+  );
+  const usage = driveUsage(previews, selected, spaces, targets);
   const scanCancelled =
     !scan?.scanning && !scan?.interrupted && scan?.cancelled_at && (scan.scanned_at ?? 0) < scan.cancelled_at;
   const lastRun = !status.running ? status.performers ?? [] : [];
 
   return (
     <div className="tools-panel split-tool">
-      <div className="tools-panel-head">
-        <span className="tools-step">FS</span>
-        <div>
-          <h2>Merge Performers</h2>
-          <p>
-            Performers with more than one folder: on several drives, or under usernames they had before. Each is
-            previewed in turn to show where their files would go: the folder named after their current username, on
-            the highest-priority drive that already holds them and keeps its reserve. A move may use a drive's reserve,
-            with a warning, but never more than its free space.
-          </p>
-        </div>
-      </div>
-
+      {/* Its name and summary are in the Tools dialog's header. */}
       <div className="split-layout">
         <div className="split-main">
           {scan?.scanning && (
@@ -323,7 +415,11 @@ export function SplitPerformersTool() {
                 {scan.current_root && <code>{scan.current_root}</code>}
               </div>
               <div className="split-progress__track">
-                <span style={{ width: `${percent(scan.roots_done ?? 0, scan.roots_total ?? 0)}%` }} />
+                <span
+                  style={{
+                    width: `${percent(scan.roots_done ?? 0, scan.roots_total ?? 0)}%`,
+                  }}
+                />
               </div>
               {scan.paused && <p className="split-muted">Resume carries on from this drive.</p>}
             </div>
@@ -337,7 +433,11 @@ export function SplitPerformersTool() {
                 {status.current && <code>{status.current}</code>}
               </div>
               <div className="split-progress__track">
-                <span style={{ width: `${percent(status.done ?? 0, status.total ?? 0)}%` }} />
+                <span
+                  style={{
+                    width: `${percent(status.done ?? 0, status.total ?? 0)}%`,
+                  }}
+                />
               </div>
             </div>
           )}
@@ -362,7 +462,46 @@ export function SplitPerformersTool() {
             </div>
           )}
 
-          {performers.length === 0 ? (
+          {siteFolders.length > 1 && (
+            <fieldset className="split-site-folders">
+              <legend>Site folders</legend>
+              {siteFolders.map(([name, count]) => (
+                <label key={name}>
+                  <input
+                    type="checkbox"
+                    checked={!hiddenSiteFolders.includes(name)}
+                    onChange={() => toggleSiteFolder(name)}
+                  />
+                  <span>
+                    {name} ({count.toLocaleString()})
+                  </span>
+                </label>
+              ))}
+              <p className="split-muted">Unticked: performers with a folder there are hidden and not previewed.</p>
+            </fieldset>
+          )}
+          {allPerformers.length > 0 && (
+            <div className="split-tabs" role="tablist" aria-label="Performers shown">
+              {(
+                [
+                  ['all', 'All', performers.length],
+                  ['ticked', 'Ticked', ticked.length],
+                ] as const
+              ).map(([value, label, count]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === value}
+                  className={`tools-btn ${view === value ? 'tools-btn-primary' : 'tools-btn-secondary'}`}
+                  onClick={() => setView(value)}
+                >
+                  {label} ({count.toLocaleString()})
+                </button>
+              ))}
+            </div>
+          )}
+          {allPerformers.length === 0 ? (
             <div className="split-empty">
               <strong>{scan?.scanned_at ? 'No performer has more than one folder.' : 'No scan yet'}</strong>
               <span>
@@ -371,9 +510,23 @@ export function SplitPerformersTool() {
                   : 'Scan the drives to find performers with folders on several drives or under old usernames.'}
               </span>
             </div>
+          ) : shown.length === 0 ? (
+            <div className="split-empty">
+              {view === 'ticked' ? (
+                <>
+                  <strong>No performers ticked</strong>
+                  <span>Tick performers under All; they merge in the order they were ticked.</span>
+                </>
+              ) : (
+                <>
+                  <strong>No performers in the ticked site folders</strong>
+                  <span>Tick more site folders to see them.</span>
+                </>
+              )}
+            </div>
           ) : (
             <ul className="split-list" aria-label="Performers to merge">
-              {performers.map((performer) => {
+              {shown.map((performer) => {
                 const result = previews[performer.relative_path];
                 const renamedFrom = oldNames(performer);
                 const folders = result?.folders ?? performer.folders;
@@ -381,13 +534,14 @@ export function SplitPerformersTool() {
                   Boolean(result?.target_path) && !folders.some((folder) => folder.path === result?.target_path);
                 const isSelected = selected.includes(performer.relative_path);
                 const fit = fitOf(performer.relative_path);
+                const target = mergeTarget(result, targets[performer.relative_path]);
                 const blocked = !isSelected && fit?.fit === 'no_space';
-                const note = result?.target_root
-                  ? spaceNote(fit, isSelected)
+                const note = target
+                  ? spaceNote(fit, isSelected, !result?.target_root)
                   : result
                     ? refusalNote(result, targets[performer.relative_path])
                     : null;
-                const tone = note?.tone ?? (result?.target_root ? 'ready' : null);
+                const tone = note?.tone ?? (target ? 'ready' : null);
                 return (
                   <li
                     key={performer.relative_path}
@@ -395,14 +549,14 @@ export function SplitPerformersTool() {
                   >
                     <label
                       className="split-row__select"
-                      title={!result?.target_root ? 'No target drive' : blocked ? 'Not enough space' : undefined}
+                      title={!target ? 'No target drive' : blocked ? 'Not enough space' : undefined}
                     >
                       <input
                         type="checkbox"
                         aria-label={`Select ${performer.relative_path}`}
                         checked={isSelected}
                         onChange={() => toggle(performer.relative_path)}
-                        disabled={!result?.target_root || busy || blocked}
+                        disabled={!target || busy || blocked}
                       />
                     </label>
                     <div className="split-row__body">
@@ -515,8 +669,8 @@ export function SplitPerformersTool() {
           {lastRun.length > 0 && (
             <details className="split-results">
               <summary>
-                Last run · {lastRun.length} performer{lastRun.length === 1 ? '' : 's'} · finished{' '}
-                {formatTime(status.finished_at)}
+                Last run · {lastRun.length} performer
+                {lastRun.length === 1 ? '' : 's'} · finished {formatTime(status.finished_at)}
               </summary>
               <ul>
                 {lastRun.map((entry) => (
@@ -570,13 +724,15 @@ export function SplitPerformersTool() {
               {usage.map((drive) => {
                 const tone =
                   drive.used > drive.free ? 'error' : drive.used > drive.free - drive.reserve ? 'warning' : 'ok';
+                // The bar shows the most the drive holds at once, as the merges run in order.
                 const reserveAt = drive.free > 0 ? Math.max(0, (drive.free - drive.reserve) / drive.free) * 100 : 0;
                 return (
                   <li key={drive.root} className={`split-run__drive is-${tone}`}>
                     <div className="split-run__drive-label">
                       <CopyPath path={drive.root} />
                       <span>
-                        {formatBytes(drive.used)} of {formatBytes(Math.max(drive.free, 0))} free
+                        {formatBytes(drive.added)} of {formatBytes(Math.max(drive.free, 0))} free
+                        {drive.freed > 0 && ` · ${formatBytes(drive.freed)} moved off`}
                       </span>
                     </div>
                     <div className="split-run__drive-track" title={`Reserve: ${formatBytes(drive.reserve)}`}>
@@ -621,10 +777,21 @@ export function SplitPerformersTool() {
             >
               Merge {selected.length} selected
             </button>
+            {previewedCount < performers.length && !busy && (
+              <button
+                type="button"
+                className="tools-btn tools-btn-secondary"
+                onClick={() => setPreviewsPaused((paused) => !paused)}
+              >
+                {previewsPaused ? 'Resume previews' : 'Pause previews'}
+              </button>
+            )}
             <p className="split-muted" role="status">
-              {previewing
-                ? `Previewing ${previewedCount + 1} of ${performers.length}…`
-                : 'Click a drive to make it the target. Only performers with a target can be selected.'}
+              {previewsPaused && previewedCount < performers.length
+                ? `Previews paused at ${previewedCount.toLocaleString()} of ${performers.length.toLocaleString()}. A drive you pick is still previewed.`
+                : previewing
+                  ? `Previewing ${previewedCount + 1} of ${performers.length}…`
+                  : 'Click a drive to make it the target. Only performers with a target can be selected.'}
             </p>
           </div>
         </aside>

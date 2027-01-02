@@ -71,6 +71,17 @@ export const STAGING_USAGES = ['downloads', 'merge', 'drm'] as const;
 
 export type StagingUsage = (typeof STAGING_USAGES)[number];
 
+/**
+ * What each usage lets a staging directory hold. An item only goes to a
+ * directory that allows every step it needs; with none, it works in its
+ * download folder instead.
+ */
+export const STAGING_USAGE_HINTS: Record<StagingUsage, string> = {
+  downloads: 'Files are downloaded here first, then moved to their download directory. Every staged file needs this.',
+  merge: 'Media downloaded in several parts is joined here. Without it, multi-part media uses another staging directory.',
+  drm: 'DRM-protected media is decrypted here. Without it, DRM media uses another staging directory.',
+};
+
 export const STAGING_POLICIES = ['drm_only', 'prefer'] as const;
 
 export type StagingPolicy = (typeof STAGING_POLICIES)[number];

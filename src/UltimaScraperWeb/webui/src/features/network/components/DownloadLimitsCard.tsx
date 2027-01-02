@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 
 import type { DownloadLimits } from '../hooks/useNetworkDownloadLimits';
 import {
@@ -42,10 +42,55 @@ export function DownloadLimitsCard({
   saveError,
   onSave,
 }: DownloadLimitsCardProps) {
+  const baseId = useId();
+  const [openTipId, setOpenTipId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DownloadLimitsDraft | null>(
     limits ? toDownloadLimitsDraft(limits) : null,
   );
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!('interestForElement' in HTMLButtonElement.prototype)) {
+      void import('interestfor').catch(() => {});
+    }
+
+    const probe = document.createElement('div');
+    probe.popover = 'hint';
+    const needsHintFallback = probe.popover !== 'hint';
+
+    const handleBeforeToggle = (event: Event) => {
+      const toggleEvent = event as ToggleEvent;
+      const target = toggleEvent.target;
+      if (!(target instanceof HTMLElement)) return;
+      const isToggletip =
+        target.getAttribute('popover') === 'hint' &&
+        Boolean(target.id && document.querySelector(`[popovertarget="${CSS.escape(target.id)}"]`));
+      if (toggleEvent.newState === 'open' && isToggletip) {
+        target.popover = 'auto';
+      }
+    };
+
+    const handleToggle = (event: Event) => {
+      const toggleEvent = event as ToggleEvent;
+      const target = toggleEvent.target;
+      if (!(target instanceof HTMLElement) || !target.id.startsWith(baseId)) return;
+      setOpenTipId((current) => {
+        if (toggleEvent.newState === 'open') return target.id;
+        return current === target.id ? null : current;
+      });
+    };
+
+    if (needsHintFallback) {
+      document.addEventListener('beforetoggle', handleBeforeToggle, true);
+    }
+    document.addEventListener('toggle', handleToggle, true);
+    return () => {
+      if (needsHintFallback) {
+        document.removeEventListener('beforetoggle', handleBeforeToggle, true);
+      }
+      document.removeEventListener('toggle', handleToggle, true);
+    };
+  }, [baseId]);
 
   // Start again from the saved values whenever they change.
   const savedKey = limits ? JSON.stringify(limits) : '';
@@ -85,26 +130,50 @@ export function DownloadLimitsCard({
       {draft ? (
         <form className="network-download-limits__form" onSubmit={handleSubmit}>
           <div className="network-download-limits__fields">
-            {FIELDS.map(({ key, label, help }) => (
-              <label key={key} className="network-download-limits__field">
-                <span>{label}</span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  value={draft[key]}
-                  onChange={(event) => {
-                    setSaved(false);
-                    setDraft({ ...draft, [key]: event.target.value });
-                  }}
-                />
-                <small>{help}</small>
-              </label>
-            ))}
+            {FIELDS.map(({ key, label, help }) => {
+              const inputId = `${baseId}-${key}`;
+              const tipId = `${baseId}-${key}-tip`;
+              return (
+                <div key={key} className="network-download-limits__field">
+                  <div className="network-download-limits__label-row">
+                    <label htmlFor={inputId}>{label}</label>
+                    <button
+                      type="button"
+                      className="network-download-limits__tip-trigger"
+                      aria-label="More information"
+                      aria-expanded={openTipId === tipId}
+                      popoverTarget={tipId}
+                      popoverTargetAction="show"
+                      {...({ interestfor: tipId } as Record<string, string>)}
+                    >
+                      ?
+                    </button>
+                    <div
+                      id={tipId}
+                      role="tooltip"
+                      className="network-download-limits__tip-popover"
+                      {...({ popover: 'hint' } as Record<string, string>)}
+                    >
+                      {help}
+                    </div>
+                  </div>
+                  <input
+                    id={inputId}
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={draft[key]}
+                    onChange={(event) => {
+                      setSaved(false);
+                      setDraft({ ...draft, [key]: event.target.value });
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
           <div className="network-download-limits__footer">
-            <p>New downloads use these; ones already running keep their limits.</p>
             <button
               type="submit"
               className="network-button network-button--primary"

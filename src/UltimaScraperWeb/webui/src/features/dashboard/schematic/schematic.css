@@ -1,0 +1,36 @@
+/* Shared schematic stage, legend and inspector: solid Atlas surfaces. */
+.scm-stage { position: relative; margin: 0; min-width: 0; background: var(--atlas-surface, var(--color-bg-secondary)); border: 1px solid var(--atlas-line, var(--color-border-primary)); }
+.scm-canvas { position: relative; height: 520px; overflow: hidden; }
+.scm-canvas canvas { display: block; width: 100%; height: 100%; }
+.scm-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; color: var(--color-accent-primary); font: 11px var(--font-mono); text-align: center; background: var(--atlas-surface, var(--color-bg-secondary)); }
+.scm-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--color-text-tertiary); font: 10px var(--font-mono); }
+.scm-legend i, .scm-links i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 2px; background: var(--color-text-tertiary); }
+.scm-legend i.is-task, .scm-links i.is-task { background: var(--color-accent-primary); }
+.scm-legend i.is-media, .scm-links i.is-media { background: var(--color-text-primary); }
+.scm-legend i.is-write, .scm-links i.is-write { background: #8fd6a0; }
+.scm-legend i.is-telemetry, .scm-links i.is-telemetry { background: var(--color-text-tertiary); }
+.scm-legend i.is-control, .scm-links i.is-control { background: #596566; }
+.scm-legend i.is-warning { height: 8px; width: 8px; vertical-align: -1px; background: var(--color-warning); }
+.scm-legend i.is-offline { height: 8px; width: 8px; vertical-align: -1px; background: #46524f; }
+.scm-inspector { display: grid; gap: 12px; padding: 14px; min-width: 0; background: var(--color-bg-primary); border: 1px solid var(--atlas-line, var(--color-border-primary)); }
+.scm-jump { display: grid; gap: 6px; font: 10px var(--font-mono); color: var(--color-text-tertiary); text-transform: uppercase; }
+.scm-jump select { min-height: 34px; padding: 6px 8px; font: 12px var(--font-sans); text-transform: none; }
+.scm-inspector-body { display: grid; gap: 10px; min-width: 0; }
+.scm-inspector-body h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.scm-inspector-body h4 { margin: 4px 0 0; color: var(--color-text-tertiary); font: 10px var(--font-mono); text-transform: uppercase; }
+.scm-inspector dl { display: grid; gap: 0; margin: 0; border-top: 1px solid var(--atlas-line, var(--color-border-primary)); }
+.scm-inspector dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--atlas-line, var(--color-border-primary)); font-size: 12px; }
+.scm-inspector dt { color: var(--color-text-tertiary); }
+.scm-inspector dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 11px; }
+.scm-health { width: max-content; padding: 3px 6px; font: 9px var(--font-mono); text-transform: uppercase; border: 1px solid currentColor; }
+.scm-health.is-active { color: var(--color-accent-primary); }
+.scm-health.is-idle { color: var(--color-text-secondary); }
+.scm-health.is-warning { color: var(--color-warning); }
+.scm-health.is-offline { color: var(--color-text-tertiary); }
+.scm-links { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.scm-links li { display: grid; gap: 2px; }
+.scm-links button { padding: 0; color: var(--color-text-secondary); font-size: 12px; text-align: left; background: none; border: 0; cursor: pointer; overflow-wrap: anywhere; }
+.scm-links button:hover { color: var(--color-accent-primary); }
+.scm-links small { padding-left: 16px; color: var(--color-text-tertiary); font: 10px var(--font-mono); }
+.scm-clear { justify-self: start; min-height: 30px; padding: 4px 10px; color: var(--color-text-secondary); font-size: 11px; background: var(--color-bg-tertiary); border: 1px solid var(--atlas-line, var(--color-border-primary)); cursor: pointer; }
+.scm-hint { margin: 0; color: var(--color-text-tertiary); font-size: 12px; }

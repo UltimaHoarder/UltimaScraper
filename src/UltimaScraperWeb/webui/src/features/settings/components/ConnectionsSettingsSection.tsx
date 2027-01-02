@@ -17,6 +17,7 @@ import {
 import { parseTicketString } from '../../connections/lib/ticket';
 import { useWebUIPreferences } from '../hooks/useWebUIPreferences';
 import { copyText } from '../../../utils/clipboard';
+import { t, useI18n } from '../../../i18n/i18n';
 
 type TestState = BackendConnectionTest | 'testing' | undefined;
 
@@ -24,6 +25,8 @@ const EMPTY_FORM = { name: '', base_url: '', token: '', tls_verify: true };
 
 export function ConnectionsSettingsSection() {
   const { preferences, updatePreferences } = useWebUIPreferences();
+  // Re-renders on a language change; `t` is the module function so loadData stays stable.
+  useI18n();
   const [connections, setConnections] = useState<BackendConnection[] | null>(null);
   const [clusters, setClusters] = useState<BackendClusters | null>(null);
   const [tests, setTests] = useState<Record<string, TestState>>({});
@@ -34,7 +37,7 @@ export function ConnectionsSettingsSection() {
   const [success, setSuccess] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [ticketInput, setTicketInput] = useState('');
-  const [ticketMessage, setTicketMessage] = useState<string | null>(null);
+  const [ticketMessage, setTicketMessage] = useState<{ text: string; imported: boolean } | null>(null);
 
   const copyTicket = async (id: string) => {
     try {
@@ -43,7 +46,7 @@ export function ConnectionsSettingsSection() {
       setCopiedId(id);
       setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export connection ticket.');
+      setError(err instanceof Error ? err.message : t('settings.connections.ticketExportFailed'));
     }
   };
 
@@ -62,9 +65,9 @@ export function ConnectionsSettingsSection() {
         token: parsed.token ?? '',
         tls_verify: parsed.tls_verify,
       }));
-      setTicketMessage(`Imported settings for "${parsed.name}".`);
+      setTicketMessage({ text: t('settings.connections.ticketImported', { name: parsed.name }), imported: true });
     } else {
-      setTicketMessage('Unrecognized ticket format.');
+      setTicketMessage({ text: t('settings.connections.ticketUnrecognized'), imported: false });
     }
   };
 
@@ -81,7 +84,7 @@ export function ConnectionsSettingsSection() {
         // cluster discovery optional
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load backend connections.');
+      setError(err instanceof Error ? err.message : t('settings.connections.loadFailed'));
     }
   };
 
@@ -100,7 +103,7 @@ export function ConnectionsSettingsSection() {
         [id]: {
           reachable: false,
           authenticated: false,
-          message: testError instanceof Error ? testError.message : 'Test failed',
+          message: testError instanceof Error ? testError.message : t('settings.connections.testFailed'),
           latency_ms: null,
         },
       }));
@@ -110,7 +113,7 @@ export function ConnectionsSettingsSection() {
   const handleAddSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!form.name.trim() || !form.base_url.trim()) {
-      setError('Connection name and URL are required.');
+      setError(t('settings.connections.nameAndUrlRequired'));
       return;
     }
 
@@ -128,48 +131,48 @@ export function ConnectionsSettingsSection() {
       setConnections((prev) => (prev ? [...prev, created] : [created]));
       setForm(EMPTY_FORM);
       setShowAddForm(false);
-      setSuccess(`Connection "${created.name}" successfully registered.`);
+      setSuccess(t('settings.connections.added', { name: created.name }));
       void runTest(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add backend connection.');
+      setError(err instanceof Error ? err.message : t('settings.connections.addFailed'));
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleRemove = async (conn: BackendConnection) => {
-    if (!window.confirm(`Remove backend connection "${conn.name}"? The scraper backend itself will not be modified.`)) {
+    if (!window.confirm(t('settings.connections.removeConfirm', { name: conn.name }))) {
       return;
     }
 
     try {
       await removeConnection(conn.id);
       setConnections((prev) => prev?.filter((c) => c.id !== conn.id) ?? []);
-      setSuccess(`Removed connection "${conn.name}".`);
+      setSuccess(t('settings.connections.removed', { name: conn.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove connection.');
+      setError(err instanceof Error ? err.message : t('settings.connections.removeFailed'));
     }
   };
 
   const handleTrustChange = async (conn: BackendConnection, trusted: boolean) => {
-    if (trusted && !window.confirm(`Permit ${conn.name}'s native plugins to execute within this WebUI? Only trust backends you control.`)) {
+    if (trusted && !window.confirm(t('settings.connections.trustConfirm', { name: conn.name }))) {
       return;
     }
 
     try {
       const updated = await setPluginTrust(conn.id, trusted);
       setConnections((prev) => prev?.map((c) => (c.id === updated.id ? updated : c)) ?? []);
-      setSuccess(`Plugin trust updated for "${conn.name}".`);
+      setSuccess(t('settings.connections.trustUpdated', { name: conn.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update plugin trust.');
+      setError(err instanceof Error ? err.message : t('settings.connections.trustFailed'));
     }
   };
 
   return (
     <div className="settings-section" data-testid="connections-settings-section">
-      <h2>Fleet Connections</h2>
+      <h2>{t('settings.connections.title')}</h2>
       <p className="section-description">
-        Manage API endpoint connections to UltimaScraper scraper backends, cluster failover rules, and plugin execution trust.
+        {t('settings.connections.description')}
       </p>
 
       {/* Notice Banner to Fleet */}
@@ -187,10 +190,10 @@ export function ConnectionsSettingsSection() {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
           <strong style={{ fontSize: '0.85rem', color: 'var(--color-text-primary)' }}>
-            Configuring Scraper Runtime Options?
+            {t('settings.connections.runtimeNoticeTitle')}
           </strong>
           <span style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
-            Storage directories, worker pools, redis queues, and site scraping configurations are managed per node in System Fleet.
+            {t('settings.connections.runtimeNoticeBody')}
           </span>
         </div>
         <NavLink
@@ -198,7 +201,7 @@ export function ConnectionsSettingsSection() {
           className="btn-save"
           style={{ textDecoration: 'none', display: 'inline-block', whiteSpace: 'nowrap' }}
         >
-          Open System Fleet →
+          {t('settings.connections.openSystemFleet')}
         </NavLink>
       </div>
 
@@ -216,9 +219,9 @@ export function ConnectionsSettingsSection() {
 
       {/* Connection & Failover Policies */}
       <div className="setting-item" style={{ gap: '0.75rem' }}>
-        <h3 style={{ margin: 0 }}>Cluster Connection & Failover Policies</h3>
+        <h3 style={{ margin: 0 }}>{t('settings.connections.failoverTitle')}</h3>
         <span className="setting-description">
-          Configure how the WebUI communicates with the cluster and handles node interruptions.
+          {t('settings.connections.failoverDescription')}
         </span>
 
         <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', marginTop: '0.25rem' }}>
@@ -228,9 +231,9 @@ export function ConnectionsSettingsSection() {
             onChange={(e) => updatePreferences({ autoFailover: e.target.checked })}
           />
           <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Enable Automated Cluster Failover</div>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{t('settings.connections.failoverToggle')}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--color-text-tertiary)' }}>
-              Automatically reconnect to another healthy node in the same cluster if the active backend becomes unreachable.
+              {t('settings.connections.failoverToggleDescription')}
             </div>
           </div>
         </label>
@@ -240,9 +243,9 @@ export function ConnectionsSettingsSection() {
       <div className="setting-item" style={{ gap: '0.85rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: 0 }}>Registered Scraper Backends</h3>
+            <h3 style={{ margin: 0 }}>{t('settings.connections.backendsTitle')}</h3>
             <span className="setting-description">
-              Endpoints currently configured to service this WebUI instance.
+              {t('settings.connections.backendsDescription')}
             </span>
           </div>
           <button
@@ -250,7 +253,7 @@ export function ConnectionsSettingsSection() {
             className="btn-save"
             onClick={() => setShowAddForm(!showAddForm)}
           >
-            {showAddForm ? 'Cancel' : '+ Connect a backend'}
+            {showAddForm ? t('common.cancel') : t('settings.connections.connectBackend')}
           </button>
         </div>
 
@@ -267,12 +270,12 @@ export function ConnectionsSettingsSection() {
             }}
           >
             <h4 style={{ margin: 0, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.05em' }}>
-              Add New Scraper Connection
+              {t('settings.connections.addTitle')}
             </h4>
 
             <div>
               <label htmlFor="conn-ticket" style={{ display: 'block', marginBottom: '0.2rem' }}>
-                Import from Ticket
+                {t('settings.connections.importTicket')}
               </label>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <input
@@ -280,7 +283,7 @@ export function ConnectionsSettingsSection() {
                   type="text"
                   value={ticketInput}
                   onChange={(e) => handleTicketInput(e.target.value)}
-                  placeholder="Paste usr://ticket/... or usr://token@host:port"
+                  placeholder={t('settings.connections.ticketPlaceholder')}
                   style={{ flex: 1 }}
                 />
                 {ticketInput && (
@@ -290,38 +293,38 @@ export function ConnectionsSettingsSection() {
                     onClick={() => handleTicketInput('')}
                     style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem' }}
                   >
-                    Clear
+                    {t('settings.connections.clear')}
                   </button>
                 )}
               </div>
               {ticketMessage ? (
-                <small style={{ color: ticketMessage.startsWith('Imported') ? 'var(--color-success)' : 'var(--color-error)', fontSize: '0.75rem', display: 'block', marginTop: '0.25rem' }}>
-                  {ticketMessage}
+                <small style={{ color: ticketMessage.imported ? 'var(--color-success)' : 'var(--color-error)', fontSize: '0.75rem', display: 'block', marginTop: '0.25rem' }}>
+                  {ticketMessage.text}
                 </small>
               ) : (
                 <small style={{ color: 'var(--color-text-tertiary)', fontSize: '0.75rem', display: 'block', marginTop: '0.25rem' }}>
-                  Paste a ticket to automatically fill the fields below.
+                  {t('settings.connections.ticketHint')}
                 </small>
               )}
             </div>
 
             <div>
               <label htmlFor="conn-name" style={{ display: 'block', marginBottom: '0.2rem' }}>
-                Connection Name
+                {t('settings.connections.name')}
               </label>
               <input
                 id="conn-name"
                 type="text"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Scraper Worker Alpha"
+                placeholder={t('settings.connections.namePlaceholder')}
                 required
               />
             </div>
 
             <div>
               <label htmlFor="conn-url" style={{ display: 'block', marginBottom: '0.2rem' }}>
-                Backend Base URL
+                {t('settings.connections.baseUrl')}
               </label>
               <input
                 id="conn-url"
@@ -335,14 +338,14 @@ export function ConnectionsSettingsSection() {
 
             <div>
               <label htmlFor="conn-token" style={{ display: 'block', marginBottom: '0.2rem' }}>
-                Admin Token (Optional)
+                {t('settings.connections.token')}
               </label>
               <input
                 id="conn-token"
                 type="password"
                 value={form.token}
                 onChange={(e) => setForm({ ...form, token: e.target.value })}
-                placeholder="Leave blank if no admin token required"
+                placeholder={t('settings.connections.tokenPlaceholder')}
               />
             </div>
 
@@ -352,7 +355,7 @@ export function ConnectionsSettingsSection() {
                 checked={form.tls_verify}
                 onChange={(e) => setForm({ ...form, tls_verify: e.target.checked })}
               />
-              <span style={{ fontSize: '0.78rem' }}>Verify TLS / SSL certificates</span>
+              <span style={{ fontSize: '0.78rem' }}>{t('settings.connections.verifyTls')}</span>
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
@@ -361,14 +364,14 @@ export function ConnectionsSettingsSection() {
                 className="btn-reset"
                 onClick={() => setShowAddForm(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 className="btn-save"
                 disabled={isSaving}
               >
-                {isSaving ? 'Connecting…' : 'Connect'}
+                {isSaving ? t('settings.connections.connecting') : t('settings.connections.connect')}
               </button>
             </div>
           </form>
@@ -376,9 +379,9 @@ export function ConnectionsSettingsSection() {
 
         {/* Backends Cards / Table */}
         {connections === null ? (
-          <div style={{ padding: '1rem', color: 'var(--color-text-tertiary)' }}>Loading connections…</div>
+          <div style={{ padding: '1rem', color: 'var(--color-text-tertiary)' }}>{t('settings.connections.loading')}</div>
         ) : connections.length === 0 ? (
-          <div style={{ padding: '1rem', color: 'var(--color-text-tertiary)' }}>No backend connections configured.</div>
+          <div style={{ padding: '1rem', color: 'var(--color-text-tertiary)' }}>{t('settings.connections.empty')}</div>
         ) : (
           <div style={{ display: 'grid', gap: '0.65rem' }}>
             {connections.map((conn) => {
@@ -421,7 +424,7 @@ export function ConnectionsSettingsSection() {
                             textTransform: 'uppercase',
                           }}
                         >
-                          Active
+                          {t('settings.connections.active')}
                         </span>
                       )}
                       {clusterId && (
@@ -435,7 +438,7 @@ export function ConnectionsSettingsSection() {
                             textTransform: 'uppercase',
                           }}
                         >
-                          Cluster: {clusterId.slice(0, 8)}
+                          {t('settings.connections.cluster', { id: clusterId.slice(0, 8) })}
                         </span>
                       )}
                       {memberVersion && (
@@ -460,7 +463,7 @@ export function ConnectionsSettingsSection() {
                             textTransform: 'uppercase',
                           }}
                         >
-                          Deployment
+                          {t('settings.connections.deployment')}
                         </span>
                       )}
                     </div>
@@ -474,8 +477,8 @@ export function ConnectionsSettingsSection() {
                           color: testResult.reachable ? 'var(--color-success)' : 'var(--color-error)',
                         }}
                       >
-                        {testResult.reachable ? '✓ Reachable' : '✗ Unreachable'}
-                        {testResult.latency_ms !== null && ` (${testResult.latency_ms} ms)`}
+                        {testResult.reachable ? t('settings.connections.reachable') : t('settings.connections.unreachable')}
+                        {testResult.latency_ms !== null && ` (${t('settings.connections.latency', { ms: testResult.latency_ms })})`}
                         {' · '}
                         {testResult.message}
                       </div>
@@ -490,17 +493,17 @@ export function ConnectionsSettingsSection() {
                       disabled={isTesting}
                       style={{ padding: '0.4rem 0.75rem', fontSize: '0.72rem' }}
                     >
-                      {isTesting ? 'Testing…' : 'Test'}
+                      {isTesting ? t('settings.connections.testing') : t('settings.connections.test')}
                     </button>
 
                     <button
                       type="button"
                       className="btn-reset"
-                      title="Copy connection ticket to clipboard"
+                      title={t('settings.connections.copyTicketHint')}
                       onClick={() => void copyTicket(conn.id)}
                       style={{ padding: '0.4rem 0.75rem', fontSize: '0.72rem' }}
                     >
-                      {copiedId === conn.id ? 'Copied!' : 'Copy Ticket'}
+                      {copiedId === conn.id ? t('settings.connections.copied') : t('settings.connections.copyTicket')}
                     </button>
 
                     {!isActive ? (
@@ -509,16 +512,16 @@ export function ConnectionsSettingsSection() {
                         className="btn-save"
                         style={{ padding: '0.4rem 0.75rem', fontSize: '0.72rem', textDecoration: 'none' }}
                       >
-                        Switch
+                        {t('settings.connections.switch')}
                       </a>
                     ) : (
                       <span style={{ fontSize: '0.72rem', color: 'var(--color-success)', fontWeight: 700 }}>
-                        ● Connected
+                        {t('settings.connections.connected')}
                       </span>
                     )}
 
                     <label
-                      title="Allow backend native plugins to execute code in WebUI"
+                      title={t('settings.connections.trustHint')}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -534,7 +537,7 @@ export function ConnectionsSettingsSection() {
                         checked={conn.trust_plugins}
                         onChange={(e) => void handleTrustChange(conn, e.target.checked)}
                       />
-                      Trust Plugins
+                      {t('settings.connections.trustPlugins')}
                     </label>
 
                     {!conn.managed && !isActive && (
@@ -544,7 +547,7 @@ export function ConnectionsSettingsSection() {
                         onClick={() => void handleRemove(conn)}
                         style={{ padding: '0.4rem 0.75rem', fontSize: '0.72rem' }}
                       >
-                        Remove
+                        {t('settings.connections.remove')}
                       </button>
                     )}
                   </div>

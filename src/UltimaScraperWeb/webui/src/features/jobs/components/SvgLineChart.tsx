@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
+import { useI18n } from '../../../i18n/i18n';
 import {
   MAX_CHART_LINE_GAP_MS,
   formatChartClock,
@@ -117,8 +118,9 @@ export const SvgLineChart = memo(function SvgLineChart({
   timeMarkers = [],
   timeScaleMode = 'live',
   totalDurationFormatted,
-  emptyMessage = 'Waiting for a second timestamped observation...',
+  emptyMessage,
 }: SvgLineChartProps) {
+  const { t } = useI18n();
   const isExpanded = expandedChartId === chartId;
   const isHidden = expandedChartGroup === chartGroup && !isExpanded;
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -274,11 +276,7 @@ export const SvgLineChart = memo(function SvgLineChart({
       const color = resolveColor(s.color);
       const isPrimaryArea =
         !s.isDashed &&
-        (s.name.includes('Throughput') ||
-          s.name.includes('Tasks/sec') ||
-          s.name.includes('Items/sec') ||
-          s.name.includes('Inflight') ||
-          s.name.includes('Errors'));
+        Boolean(s.area);
 
       return {
         name: s.name,
@@ -413,7 +411,7 @@ export const SvgLineChart = memo(function SvgLineChart({
               return formatChartClock(val);
             } else {
               const nowDiffSec = Math.round((domainEnd - val) / 1000);
-              if (nowDiffSec <= 5) return 'Now';
+              if (nowDiffSec <= 5) return t('jobs.chart.now');
               if (Math.abs(nowDiffSec - 90) <= 10) return '-90s';
               if (Math.abs(nowDiffSec - 180) <= 10) return '-3m';
               return formatChartClock(val);
@@ -463,6 +461,7 @@ export const SvgLineChart = memo(function SvgLineChart({
       series: eSeries,
     };
   }, [
+    t,
     domainEnd,
     domainSpan,
     domainStart,
@@ -595,19 +594,19 @@ export const SvgLineChart = memo(function SvgLineChart({
       <button
         type="button"
         className="jdr-chart-expand"
-        aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${title}`}
+        aria-label={`${isExpanded ? t('jobs.chart.collapse') : t('jobs.chart.expand')} ${title}`}
         aria-expanded={isExpanded}
         aria-controls={`${chartId}-plot`}
-        title={`${isExpanded ? 'Collapse' : 'Expand'} ${title}`}
+        title={`${isExpanded ? t('jobs.chart.collapse') : t('jobs.chart.expand')} ${title}`}
         onClick={() => onToggleExpand(chartId, chartGroup)}
       >
         <span aria-hidden="true">{isExpanded ? '↙' : '↗'}</span>
-        {isExpanded ? 'Collapse' : 'Expand'}
+        {isExpanded ? t('jobs.chart.collapse') : t('jobs.chart.expand')}
       </button>
 
       <div className="jdr-chart-body" id={`${chartId}-plot`}>
         {!hasAnyData ? (
-          <div className="jdr-chart-empty">{emptyMessage}</div>
+          <div className="jdr-chart-empty">{emptyMessage ?? t('jobs.chart.waitingObservation')}</div>
         ) : (
           <>
             {/* Apache ECharts Container */}
@@ -708,7 +707,7 @@ export const SvgLineChart = memo(function SvgLineChart({
                 <div className="jdr-tooltip-header">
                   {hoverTimestamp !== null
                     ? formatChartClock(hoverTimestamp)
-                    : `Sample #${hoverIdx + 1}`}
+                    : t('jobs.chart.sample', { number: hoverIdx + 1 })}
                   {timeScaleMode === 'full' && hoverTimestamp !== null && (
                     <span style={{ marginLeft: 6, opacity: 0.8 }}>
                       · {Math.round(((hoverTimestamp - domainStart) / domainSpan) * 100)}% progress

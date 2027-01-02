@@ -374,6 +374,7 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
 
         # Downloads read the drive reserve settings from here.
         config = SimpleNamespace(settings=SimpleNamespace(download_setup=None))
+        resource_manager = SimpleNamespace(get_file_concurrency=lambda: 2)
 
         def __init__(self, **kwargs):
             pass
@@ -454,6 +455,7 @@ async def test_paid_downloader_pages_authors_reuses_pool_and_persists_complete_e
         job=SimpleNamespace(job_id="job"),
         user_manager=None,
         database_writes=SimpleNamespace(submit=write),
+        context={},
         storage=SimpleNamespace(
             persist_task=persist_task,
             get_task_output=AsyncMock(return_value={"media_selection": plan}),

@@ -2,15 +2,16 @@ import { useState } from 'react';
 
 import { BulkProxyModal } from '../../../../features/network/components/BulkProxyModal';
 import { BulkEditConnectionsModal } from '../../../../features/network/components/BulkEditConnectionsModal';
-import { DirectConnectionCard } from '../../../../features/network/components/DirectConnectionCard';
 import { DownloadLimitsModal } from '../../../../features/network/components/DownloadLimitsModal';
 import { ErrorDetailModal } from '../../../../features/network/components/ErrorDetailModal';
 import { ProxyAnalyzerModal } from '../../../../features/network/components/ProxyAnalyzerModal';
 import { ProxyFormModal } from '../../../../features/network/components/ProxyFormModal';
 import { ProxyListSection } from '../../../../features/network/components/ProxyListSection';
+import { ReplaceProxyHostsModal } from '../../../../features/network/components/ReplaceProxyHostsModal';
 import { useGroupLookupTimeouts } from '../../../../features/network/hooks/useGroupLookupTimeouts';
 import { useNetworkDownloadLimits } from '../../../../features/network/hooks/useNetworkDownloadLimits';
 import { useNetworkPageController } from '../../../../features/network/hooks/useNetworkPageController';
+import { bulkReplaceProxies } from '../../../../api/network';
 import {
   DIRECT_CONNECTION_PROXY,
   type NetworkProxy,
@@ -67,6 +68,7 @@ const NetworkPage = () => {
     handleBulkDisableSelected,
     handleBulkEditSelected,
     handleBulkEnableSelected,
+    handleProxyReplaceApplied,
     handleBulkTest,
     handleBulkTestSelected,
     handleClearSelectedProxies,
@@ -114,11 +116,13 @@ const NetworkPage = () => {
     setSelectedGroupFilter,
     setShowAnalyzerModal,
     setShowBulkEditModal,
+    setShowReplaceHostsModal,
     setUseLiveCdn,
     showAddModal,
     showAnalyzerModal,
     showBulkModal,
     showBulkEditModal,
+    showReplaceHostsModal,
     startAnalysis,
     stopAnalysis,
     testLatencyMs,
@@ -186,6 +190,14 @@ const NetworkPage = () => {
             <button type="button" className="ultimur-topbar__btn ultimur-topbar__btn--secondary" onClick={openBulkEditProxiesModal}>
               Bulk Edit
             </button>
+            <button
+              type="button"
+              className="ultimur-topbar__btn ultimur-topbar__btn--secondary"
+              onClick={() => setShowReplaceHostsModal(true)}
+              disabled={proxies.length === 0}
+            >
+              Replace Hosts
+            </button>
             <button type="button" className="ultimur-topbar__btn ultimur-topbar__btn--secondary" onClick={openBulkModal}>
               Bulk Import
             </button>
@@ -226,32 +238,6 @@ const NetworkPage = () => {
         </OperationsNotice>
       ) : null}
 
-      <section className="network-command" aria-labelledby="route-strategy-title">
-        <div className="network-section-head">
-          <div>
-            <span className="network-kicker">Traffic strategy</span>
-            <h2 id="route-strategy-title">Route control</h2>
-            <p>Benchmark the server exit, then compare it with regional proxy capacity.</p>
-          </div>
-        </div>
-        <div className="network-command__grid">
-          <DirectConnectionCard
-            proxy={DIRECT_CONNECTION_PROXY}
-            isAnalyzing={Boolean(analyzerLoading[DIRECT_CONNECTION_PROXY.id])}
-            onOpenAnalyzer={openAnalyzerModal}
-          />
-          <article className="network-pool-card">
-            <div><span className="network-kicker">Fallback capacity</span><h3>Proxy pool</h3></div>
-            <div className="network-pool-card__metrics">
-              <div><strong>{enabledCount}</strong><span>Enabled</span></div>
-              <div className={disabledCount > 0 ? 'is-warning' : ''}><strong>{disabledCount}</strong><span>Disabled</span></div>
-              <div className={unassignedCount > 0 ? 'is-warning' : ''}><strong>{unassignedCount}</strong><span>Idle</span></div>
-            </div>
-            <p>Guest resolution can rotate through up to three configured proxy exits after the direct route.</p>
-          </article>
-        </div>
-      </section>
-
       {showDownloadLimits ? (
         <DownloadLimitsModal
           limits={downloadLimits.limits}
@@ -266,6 +252,7 @@ const NetworkPage = () => {
 
       <div className="network-section network-section--inventory">
         <ProxyListSection
+          directProxy={DIRECT_CONNECTION_PROXY}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           proxies={proxies}
@@ -393,6 +380,17 @@ const NetworkPage = () => {
         onClose={() => setShowBulkEditModal(false)}
         onSave={handleBulkEditSelected}
       />
+
+      {showReplaceHostsModal ? (
+        <ReplaceProxyHostsModal
+          proxies={proxies}
+          filteredProxies={filteredProxies}
+          selectedProxyUrls={Array.from(selectedProxyIds)}
+          runReplace={bulkReplaceProxies}
+          onApplied={handleProxyReplaceApplied}
+          onClose={() => setShowReplaceHostsModal(false)}
+        />
+      ) : null}
 
       <ProxyAnalyzerModal
         isOpen={showAnalyzerModal}

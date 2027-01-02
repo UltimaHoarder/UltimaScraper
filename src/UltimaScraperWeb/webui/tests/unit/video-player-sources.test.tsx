@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type Player from 'video.js/dist/types/player';
 
 import * as mediaApi from '../../src/api/media';
+import type { MediaRefreshStatus } from '../../src/api/types/media';
 import { VideoPlayer } from '../../src/components/VideoPlayer';
 import { renderWithProviders } from './testUtils';
 
@@ -92,9 +93,14 @@ describe('VideoPlayer sources', () => {
   });
 
   it.each([
-    ['locked', /none of your accounts can open the posts and messages/],
+    ['locked', /none of your accounts has access to it/],
+    ['deleted', /no longer has the post or message it was in\. It was probably deleted/],
+    ['signed_out', /refused your account's login/],
+    ['unclear', /didn't say why/],
+    ['failed', /asking the site for it again failed\. Try again/],
+    ['a status from a newer backend' as MediaRefreshStatus, /didn't say why/],
     ['no_account', /none of your accounts can fetch it/],
-  ] as const)('says why when the refresh answers %s', async (status, message) => {
+  ] satisfies [MediaRefreshStatus, RegExp][])('says why when the refresh answers %s', async (status, message) => {
     refreshMedia.mockResolvedValue({ status, playable: false });
     const { player, onError, sources, breakPlayback } = await renderPlayer();
     breakPlayback();

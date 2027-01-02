@@ -90,7 +90,13 @@
 .fleet-staging-field input:not([type='checkbox']) { width: 100%; }
 .fleet-staging-usage { display: flex; flex-wrap: wrap; gap: 10px; }
 .fleet-staging-usage label, .fleet-staging-policy { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font-size: 11px; }
+.fleet-staging-usage label { cursor: help; }
+.fleet-staging-usage label span { text-decoration: underline dotted; text-underline-offset: 3px; }
 .fleet-staging-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.fleet-consolidation-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; margin-top: 12px; }
+.fleet-consolidation-folders { margin: 0; padding-left: 16px; color: var(--color-text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.fleet-consolidation-results { margin-top: 12px; font-size: 12px; overflow-wrap: anywhere; }
+.fleet-consolidation-results h4 { font-size: 13px; margin: 0 0 6px; }
 .fleet-staging-actions p { color: var(--color-text-secondary); font-size: 12px; }
 .fleet-staging-actions p[role='alert'] { color: var(--color-error); }
 .fleet-find-only-site { display: flex; flex-direction: column; gap: 8px; }
@@ -98,6 +104,9 @@
 .fleet-find-only-site h4 { color: var(--color-text-secondary); font-size: 12px; text-transform: capitalize; }
 .fleet-find-only-list { display: flex; flex-direction: column; gap: 6px; }
 .fleet-find-only-list label { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font: 12px var(--font-mono); overflow-wrap: anywhere; }
+.fleet-site-alias-list { display: flex; flex-direction: column; gap: 6px; }
+.fleet-site-alias-row { display: flex; align-items: center; gap: 8px; }
+.fleet-site-alias-row input { flex: 1 1 auto; max-width: 320px; min-width: 0; font: 12px var(--font-mono); }
 .fleet-register-comparison-table { min-width: 620px; }
 .fleet-register-comparison-table th:first-child { width: 180px; }
 .fleet-register-comparison-table tbody th { color: var(--color-text-secondary); font: 11px var(--font-mono); }

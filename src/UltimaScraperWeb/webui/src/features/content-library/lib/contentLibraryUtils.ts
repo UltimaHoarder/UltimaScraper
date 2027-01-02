@@ -54,6 +54,42 @@ export const DEFAULT_ADVANCED_FILTERS: AdvancedFilterMap = {
   text: 'none',
 };
 
+/** Video length limits in seconds; null means no limit. */
+export interface VideoDurationRange {
+  min: number | null;
+  max: number | null;
+}
+
+/** The same limits as typed into the filter dialog, in minutes. */
+export interface VideoDurationDraft {
+  min: string;
+  max: string;
+}
+
+export const EMPTY_VIDEO_DURATION_DRAFT: VideoDurationDraft = { min: '', max: '' };
+
+/** Read a stored limit in seconds; anything unusable means no limit. */
+export function parseDurationSeconds(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+export function videoDurationToDraft(range: VideoDurationRange): VideoDurationDraft {
+  const toMinutes = (seconds: number | null) =>
+    seconds === null ? '' : String(Number((seconds / 60).toFixed(2)));
+  return { min: toMinutes(range.min), max: toMinutes(range.max) };
+}
+
+export function videoDurationFromDraft(draft: VideoDurationDraft): VideoDurationRange {
+  const toSeconds = (minutes: string) =>
+    parseDurationSeconds(minutes.trim() === '' ? null : Math.round(Number(minutes) * 60));
+  const min = toSeconds(draft.min);
+  const max = toSeconds(draft.max);
+  // Limits typed the wrong way round still describe the same range.
+  return min !== null && max !== null && min > max ? { min: max, max: min } : { min, max };
+}
+
 export function applyContentLoadoutState(loadout: SearchLoadoutItem) {
   const identifier = loadout.identifier || '';
   const filters = loadout.filters || {};
@@ -87,6 +123,10 @@ export function applyContentLoadoutState(loadout: SearchLoadoutItem) {
     sortBy: typeof filters.sort_by === 'string' ? filters.sort_by : 'created_at',
     order: filters.order === 'asc' ? ('asc' as const) : ('desc' as const),
     advancedFilters: nextAdvanced,
+    videoDuration: {
+      min: parseDurationSeconds(filters.min_duration),
+      max: parseDurationSeconds(filters.max_duration),
+    },
     excludedUserIds,
   };
 }

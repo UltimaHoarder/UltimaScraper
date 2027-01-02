@@ -100,6 +100,14 @@ def test_task_detail_search_covers_display_alias_and_result() -> None:
     )
 
 
+def test_task_detail_says_which_tasks_it_waits_for() -> None:
+    # The job page names the scrape a download is waiting for.
+    detail = jobs_module.task_to_detail(_task(depends_on=["task-scrape-posts"]))
+
+    assert detail.depends_on == ["task-scrape-posts"]
+    assert jobs_module.task_to_detail(_task()).depends_on == []
+
+
 def test_redis_task_filter_applies_search() -> None:
     storage = JobStorage.__new__(JobStorage)
     task = _task(state=TaskState.FAILED)

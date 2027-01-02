@@ -8,7 +8,7 @@ test('Atlas integrates telemetry, workers, job details, and responsive navigatio
   await installApiMocks(page);
   await page.routeWebSocket(/\/ws\//, () => {});
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'DATA AT SCALE.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'System telemetry' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'ultima-atlas');
   await expect(page.locator('.atlas-acquisition')).toHaveCount(0);
   await expect(page.getByText('Awaiting operations', { exact: true })).toHaveCount(0);
@@ -27,14 +27,12 @@ test('Atlas integrates telemetry, workers, job details, and responsive navigatio
   await page.getByRole('button', { name: 'Close worker details' }).click();
   await expect(page.getByRole('region', { name: 'Worker unit details' })).toHaveCount(0);
   await page.getByRole('button', { name: '15 min', exact: true }).click();
-  await page.getByRole('button', { name: 'Save view', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'View saved', exact: true })).toBeVisible();
   await page.locator('.system-pulse__job').filter({ hasText: 'Running Smoke Job' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.atlas-scene canvas')).toBeVisible();
-  const scene = page.locator('.atlas-scene canvas');
+  await expect(page.locator('.scm-canvas canvas')).toBeVisible();
+  const scene = page.locator('.scm-canvas canvas');
   const firstFrame = await scene.screenshot();
   const cyanPixels = await page.evaluate(async (base64) => {
     const img = new Image();
@@ -66,7 +64,7 @@ test('Atlas integrates telemetry, workers, job details, and responsive navigatio
   expect(geometry).toEqual({ overflow: false, overlaps: false });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath('ultima-atlas-dashboard.png'), fullPage: true });
-  await page.locator('.atlas-scene canvas').screenshot({ path: testInfo.outputPath('ultima-atlas-infrastructure.png') });
+  await page.locator('.scm-canvas canvas').screenshot({ path: testInfo.outputPath('ultima-atlas-infrastructure.png') });
   await page.locator('.system-pulse__grid').screenshot({ path: testInfo.outputPath('ultima-atlas-telemetry.png') });
   if (testInfo.project.name === 'mobile') {
     await page.getByRole('button', { name: 'Open menu' }).click();
@@ -94,7 +92,7 @@ test('Atlas retains readable telemetry with reduced motion and unavailable WebGL
     } as typeof original;
   });
   await page.goto('/');
-  await expect(page.locator('.atlas-scene-fallback')).toBeVisible();
+  await expect(page.getByTestId('schematic-fallback')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'System telemetry' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'worker-1: busy', exact: true })).toBeAttached();
 });

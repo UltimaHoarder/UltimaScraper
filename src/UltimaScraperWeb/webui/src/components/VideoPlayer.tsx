@@ -93,8 +93,12 @@ const SOURCE_MS = 1_000;
 /** The end of a sentence that starts with describeFile(). */
 const REFRESH_FAILURES: Record<MediaRefreshStatus, string> = {
   refreshed: 'and it did not play from the site either.',
-  locked: 'and none of your accounts can open the posts and messages it is known from. '
+  locked: 'and none of your accounts has access to it on the site. '
     + 'If it was reposted for free, scrape the creator and try again.',
+  deleted: 'and the site no longer has the post or message it was in. It was probably deleted.',
+  signed_out: 'and the site refused your account\'s login. '
+    + 'Sign in to the account again, then try again in a few minutes.',
+  unclear: 'and the site didn\'t say why it can\'t be opened.',
   no_account: 'and none of your accounts can fetch it from the site.',
   unsupported: 'and this site can\'t be asked for it again.',
   failed: 'and asking the site for it again failed. Try again in a few minutes.',
@@ -380,7 +384,7 @@ export function VideoPlayer({
           nextSourceRef.current = null;
           setPlayerError(player, {
             code: MEDIA_ERR_SRC_NOT_SUPPORTED,
-            message: `${describeFile(file)}, ${REFRESH_FAILURES[status]}`,
+            message: `${describeFile(file)}, ${REFRESH_FAILURES[status] ?? REFRESH_FAILURES.unclear}`,
           });
         };
         const playDamagedFile = () => {

@@ -13,6 +13,7 @@ import {
   userIdentityLabel,
 } from '../lib/usersUtils';
 import { appUrl } from '../../../api/http';
+import { TranslatableText } from '../../content-translation/TranslatableText';
 
 interface UsersResultsProps {
   favoriteOnly: boolean;
@@ -34,6 +35,7 @@ interface UsersResultsProps {
   isUpdatePending: boolean;
   isLoadingInitialPage: boolean;
   isLoadingNextPage: boolean;
+  loadMoreError?: Error | null;
   hasMore: boolean;
   pageSize: number;
   loadMoreSentinelRef: React.RefObject<HTMLDivElement | null>;
@@ -68,6 +70,7 @@ export function UsersResults({
   isUpdatePending,
   isLoadingInitialPage,
   isLoadingNextPage,
+  loadMoreError = null,
   hasMore,
   pageSize,
   loadMoreSentinelRef,
@@ -208,12 +211,22 @@ export function UsersResults({
                         })()}
                       </td>
                       <td className="col-bio">
-                        <span
-                          className="bio-text"
-                          title={user.description ? stripHtml(user.description) : ''}
-                        >
-                          {getUserDescription(user) || <span className="no-bio">—</span>}
-                        </span>
+                        {getUserDescription(user) ? (
+                          <TranslatableText text={getUserDescription(user)}>
+                            {(translated) => (
+                              <span
+                                className="bio-text"
+                                title={translated ?? stripHtml(user.description)}
+                              >
+                                {translated ?? getUserDescription(user)}
+                              </span>
+                            )}
+                          </TranslatableText>
+                        ) : (
+                          <span className="bio-text">
+                            <span className="no-bio">—</span>
+                          </span>
+                        )}
                       </td>
                       <td className="col-stats">{formatUserNumber(user.post_count)}</td>
                       <td className="col-stats">{formatUserNumber(user.image_count)}</td>
@@ -305,9 +318,22 @@ export function UsersResults({
 
           <div ref={loadMoreSentinelRef} className="users-scroll-sentinel" />
 
-          {hasMore && (
+          {loadMoreError ? (
+            <div className="load-more-container load-more-error" role="alert">
+              <span>Failed to load more users: {loadMoreError.message}</span>
+              <button
+                type="button"
+                className="load-more-btn"
+                onClick={onLoadMore}
+                disabled={isLoadingNextPage}
+              >
+                Retry
+              </button>
+            </div>
+          ) : hasMore ? (
             <div className="load-more-container">
               <button
+                type="button"
                 className="load-more-btn"
                 onClick={onLoadMore}
                 disabled={isLoadingNextPage}
@@ -315,7 +341,7 @@ export function UsersResults({
                 {isLoadingNextPage ? 'Loading...' : `Load More (${pageSize})`}
               </button>
             </div>
-          )}
+          ) : null}
 
           {!hasMore && loadedCount > 0 && (
             <div className="users-end">All users loaded</div>

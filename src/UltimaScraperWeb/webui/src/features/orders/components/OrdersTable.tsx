@@ -39,6 +39,10 @@ interface OrdersTableProps {
   onDeleteItem: (item: OrderItemInfo) => void;
   onDeleteOrder: (order: OrderSummary) => void;
   onExecuteOrder: (orderId: number) => void;
+  /** A null order moves the item into a new order. */
+  onMoveItem: (item: OrderItemInfo, targetOrderId: number | null) => void;
+  movePending: boolean;
+  moveTargets: OrderSummary[];
   onFormPriceChange: (value: string) => void;
   onFormSiteChange: (value: string) => void;
   onFormUserIdChange: (value: string) => void;
@@ -75,6 +79,9 @@ export function OrdersTable({
   onDeleteItem,
   onDeleteOrder,
   onExecuteOrder,
+  onMoveItem,
+  movePending,
+  moveTargets,
   onFormPriceChange,
   onFormSiteChange,
   onFormUserIdChange,
@@ -108,18 +115,42 @@ export function OrdersTable({
             const orderCanBuy = isCurrentOrder
               ? selectedOrder?.status === 'pending' || selectedOrder?.status === 'incomplete'
               : false;
+
+            const completedItems = orderItems.filter((item) => item.status === 'completed');
+            const remainingItems = orderItems.filter((item) => item.status !== 'completed');
+
+            const itemSpentPrice = completedItems.reduce(
+              (sum, item) => sum + (typeof item.price === 'number' ? item.price : 0),
+              0,
+            );
+            const itemRemainingPrice = remainingItems.reduce(
+              (sum, item) => sum + (typeof item.price === 'number' ? item.price : 0),
+              0,
+            );
+
+            const spentPrice =
+              isCurrentOrder && orderItems.length > 0
+                ? itemSpentPrice
+                : (order.spent_price ?? null);
+
+            const remainingPrice =
+              isCurrentOrder && orderItems.length > 0
+                ? itemRemainingPrice
+                : (order.remaining_price ?? null);
+
             const hasCalculatedSpenders = isCurrentOrder && calcData !== null;
             const hasAvailableSpenders =
               hasCalculatedSpenders &&
-              orderItems.some(
-                (item) => item.status !== 'completed' && item.spender_user_id !== null,
-              );
+              calcData !== null &&
+              remainingItems.length > calcData.unassigned_count;
             const buyDisabledReason = calculatePending
               ? 'Calculating spender availability'
               : !hasCalculatedSpenders
                 ? 'Calculate spender availability before buying'
                 : !hasAvailableSpenders
-                  ? 'No available spenders for this order'
+                  ? remainingPrice !== null
+                    ? `No available spenders to cover remaining ${formatPrice(remainingPrice)}`
+                    : 'No available spenders for this order'
                   : undefined;
 
             return (
@@ -158,14 +189,32 @@ export function OrdersTable({
                             <span className={`status-pill status-${order.status}`}>
                               {order.status}
                             </span>
+                            {order.status === 'incomplete' ? (
+                              <>
+                                {spentPrice !== null && (
+                                  <span className="header-chip neutral" title="Amount already completed">
+                                    Spent: {formatPrice(spentPrice)}
+                                  </span>
+                                )}
+                                {remainingPrice !== null && (
+                                  <span className="header-chip highlight" title="Amount remaining to spend to fulfill this incomplete order">
+                                    To Spend: {formatPrice(remainingPrice)}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="header-chip neutral">
+                                Total: {formatPrice(order.total_price)}
+                              </span>
+                            )}
                             {calcData && (
-                              <span className="header-chip accent">
-                                Cost: {formatPrice(calcData.total_cost)}
+                              <span className="header-chip accent" title="Amount ready to be purchased with currently assigned spenders">
+                                Ready: {formatPrice(calcData.total_cost)}
                               </span>
                             )}
                             {calcData && calcData.unassigned_count > 0 && (
-                              <span className="header-chip warn">
-                                {calcData.unassigned_count} unassigned
+                              <span className="header-chip warn" title="Items unassigned due to insufficient spender balance">
+                                {calcData.unassigned_count} unassigned{calcData.shortfall > 0 && ` (${formatPrice(calcData.shortfall)} short)`}
                               </span>
                             )}
                           </div>
@@ -219,7 +268,7 @@ export function OrdersTable({
 
                         {orderSpenders.length > 0 && (
                           <div className="spenders-panel">
-                            <h3>Spender Assignments</h3>
+                            <h3>Spenders</h3>
                             <div className="spenders-grid">
                               {orderSpenders.map((spender) => (
                                 <div key={spender.auth_id} className="spender-card">
@@ -233,7 +282,7 @@ export function OrdersTable({
                                   </div>
                                   <div className="spender-stats">
                                     <span>Balance: {formatPrice(spender.balance)}</span>
-                                    <span>Assigned: {spender.assigned_count} items</span>
+                                    <span>{spender.assigned_count} {spender.assigned_count === 1 ? 'item' : 'items'}</span>
                                     <span>Cost: {formatPrice(spender.assigned_cost)}</span>
                                   </div>
                                 </div>
@@ -320,7 +369,32 @@ export function OrdersTable({
                                   <td className="cell-error" data-label="Error">
                                     {item.error_message || '—'}
                                   </td>
-                                  <td data-label="Actions">
+                                  <td className="cell-actions" data-label="Actions">
+                                    {item.status !== 'completed' &&
+                                      item.status !== 'processing' && (
+                                        <select
+                                          className="move-select"
+                                          aria-label={`Move @${item.username || item.user_id} to another order`}
+                                          value=""
+                                          disabled={movePending}
+                                          onChange={(event) => {
+                                            const value = event.target.value;
+                                            if (value === 'new') {
+                                              onMoveItem(item, null);
+                                            } else if (value) {
+                                              onMoveItem(item, Number(value));
+                                            }
+                                          }}
+                                        >
+                                          <option value="">Move to…</option>
+                                          <option value="new">New order</option>
+                                          {moveTargets.map((target) => (
+                                            <option key={target.id} value={target.id}>
+                                              #{target.id} ({target.status})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
                                     {item.status !== 'completed' && (
                                       <button
                                         type="button"
@@ -336,6 +410,46 @@ export function OrdersTable({
                                 </tr>
                               ))}
                             </tbody>
+                            {orderItems.length > 0 && (
+                              <tfoot>
+                                <tr className="items-table-summary-row">
+                                  <td colSpan={2} className="summary-title">Summary</td>
+                                  <td data-label="Total Price" className="summary-price">
+                                    {formatPrice(order.total_price)}
+                                  </td>
+                                  <td
+                                    data-label="Est. size"
+                                    className="summary-price"
+                                    title={sizeEstimateHint(order.size_status)}
+                                  >
+                                    {formatSizeEstimate(order.estimated_size, order.size_status)}
+                                  </td>
+                                  <td colSpan={calcData ? 4 : 3} className="summary-details">
+                                    {order.status === 'incomplete' ? (
+                                      <div className="items-table-summary-breakdown">
+                                        <span>
+                                          Spent: <strong>{formatPrice(spentPrice)}</strong> ({completedItems.length})
+                                        </span>
+                                        <span className="summary-sep">•</span>
+                                        <span className="summary-remaining">
+                                          To spend: <strong>{formatPrice(remainingPrice)}</strong> ({remainingItems.length})
+                                        </span>
+                                        {calcData && calcData.shortfall > 0 && (
+                                          <>
+                                            <span className="summary-sep">•</span>
+                                            <span className="summary-shortfall">
+                                              Shortfall: <strong>{formatPrice(calcData.shortfall)}</strong> ({calcData.unassigned_count} unassigned)
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span>{orderItems.length} {orderItems.length === 1 ? 'user' : 'users'}</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              </tfoot>
+                            )}
                           </table>
                         </div>
 
@@ -347,7 +461,7 @@ export function OrdersTable({
                               onClick={() => onCheckOrder(order.id)}
                               disabled={checkPending}
                             >
-                              {checkPending ? 'Refreshing…' : 'Refresh Prices'}
+                              {checkPending ? 'Refreshing…' : 'Refresh Prices & Balances'}
                             </button>
                             <button
                               type="button"
@@ -361,22 +475,33 @@ export function OrdersTable({
 
                           <div className="action-bar-center">
                             {orderCanBuy && (
-                              <button
-                                type="button"
-                                className="btn btn-buy"
-                                title={buyDisabledReason}
-                                onClick={() => onExecuteOrder(order.id)}
-                                disabled={
-                                  executePending ||
-                                  calculatePending ||
-                                  !hasCalculatedSpenders ||
-                                  !hasAvailableSpenders
-                                }
-                              >
-                                {executePending
-                                  ? 'Buying…'
-                                  : `Buy Order${calcData ? ` — ${formatPrice(calcData.total_cost)}` : ''}`}
-                              </button>
+                              <div className="buy-button-wrapper">
+                                <button
+                                  type="button"
+                                  className="btn btn-buy"
+                                  title={buyDisabledReason}
+                                  onClick={() => onExecuteOrder(order.id)}
+                                  disabled={
+                                    executePending ||
+                                    calculatePending ||
+                                    !hasCalculatedSpenders ||
+                                    !hasAvailableSpenders
+                                  }
+                                >
+                                  {executePending
+                                    ? 'Buying…'
+                                    : `Buy Order${calcData ? ` — ${formatPrice(calcData.total_cost)}` : ''}`}
+                                </button>
+                                {order.status === 'incomplete' &&
+                                  calcData &&
+                                  remainingPrice !== null &&
+                                  calcData.total_cost < remainingPrice &&
+                                  calcData.total_cost > 0 && (
+                                    <span className="buy-partial-note">
+                                      Partial buy: {formatPrice(calcData.total_cost)} of {formatPrice(remainingPrice)} remaining
+                                    </span>
+                                  )}
+                              </div>
                             )}
                           </div>
 

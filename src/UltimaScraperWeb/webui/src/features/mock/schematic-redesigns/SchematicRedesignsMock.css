@@ -1,0 +1,55 @@
+/* System schematic concepts: solid Atlas surfaces, mono labels, cyan as the active colour. */
+.scm-lab { --scm-line: var(--atlas-line, var(--color-border-primary)); --scm-surface: var(--atlas-surface, var(--color-bg-secondary));
+  display: grid; gap: 16px; min-width: 0; color: var(--color-text-primary); }
+.scm-controls { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.scm-concepts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.scm-concepts button,
+.scm-group button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px; min-width: 0;
+  color: var(--color-text-secondary); font: inherit; font-size: 12px; text-align: left;
+  background: var(--color-bg-primary); border: 1px solid var(--scm-line); border-radius: 0; cursor: pointer;
+}
+.scm-concepts button span { color: var(--color-text-tertiary); font: 10px var(--font-mono); }
+.scm-concepts button em { margin-left: auto; color: var(--color-text-tertiary); font: normal 9px var(--font-mono); }
+.scm-concepts button:hover,
+.scm-group button:hover { color: var(--color-text-primary); background: var(--color-bg-hover); }
+.scm-concepts button[aria-pressed='true'],
+.scm-group button[aria-pressed='true'] { color: var(--color-text-primary); background: var(--color-bg-hover); border-color: var(--color-accent-primary); box-shadow: inset 0 -2px 0 var(--color-accent-primary); }
+.scm-concept-select { display: none; gap: 8px; align-items: center; font: 10px var(--font-mono); color: var(--color-text-tertiary); text-transform: uppercase; }
+.scm-concept-select select { min-height: 36px; padding: 6px 8px; font-size: 13px; }
+
+.scm-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--scm-surface); border: 1px solid var(--scm-line); }
+.scm-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scm-group-label { margin-right: 4px; color: var(--color-text-tertiary); font: 10px var(--font-mono); text-transform: uppercase; }
+
+.scm-card { display: grid; gap: 14px; min-width: 0; padding: 20px 24px; background: var(--scm-surface); border: 1px solid var(--scm-line); border-top: 2px solid var(--color-accent-primary); }
+.scm-card-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.scm-card-header span { color: var(--color-text-tertiary); font: 10px var(--font-mono); text-transform: uppercase; }
+.scm-card-header h2 { margin: 6px 0 0; font-size: 24px; line-height: 1.2; text-transform: uppercase; }
+.scm-readout { display: grid; grid-template-columns: repeat(4, auto); margin: 0; border: 1px solid var(--scm-line); }
+.scm-readout div { padding: 8px 14px; background: var(--color-bg-primary); border-right: 1px solid var(--scm-line); }
+.scm-readout div:last-child { border-right: 0; }
+.scm-readout dt { color: var(--color-text-tertiary); font: 9px var(--font-mono); text-transform: uppercase; }
+.scm-readout dd { margin: 4px 0 0; font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; }
+.scm-represents { margin: 0; max-width: 110ch; color: var(--color-text-secondary); font-size: 13px; line-height: 1.5; }
+
+.scm-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; min-width: 0; }
+.scm-concept { display: grid; gap: 10px; min-width: 0; }
+
+
+
+@media (max-width: 1280px) { .scm-concepts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .scm-workspace { grid-template-columns: minmax(0, 1fr); } .scm-canvas { height: 440px; } }
+@media (max-width: 900px) {
+  .scm-concepts { display: none; }
+  .scm-concept-select { display: flex; width: 100%; }
+  .scm-concept-select select { flex: 1; }
+}
+@media (max-width: 600px) {
+  .scm-card { padding: 16px; }
+  .scm-card-header h2 { font-size: 20px; }
+  .scm-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .scm-readout div:nth-child(2) { border-right: 0; }
+  .scm-readout div:nth-child(-n + 2) { border-bottom: 1px solid var(--scm-line); }
+  .scm-canvas { height: 340px; }
+}

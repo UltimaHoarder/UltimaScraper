@@ -277,6 +277,40 @@ export interface BulkProxyEditResponse {
   guest_lookup_timeout?: number | null;
 }
 
+export interface BulkProxyReplaceRequest {
+  /** Omit to replace across every configured proxy. */
+  proxy_urls?: string[];
+  find: string;
+  replace: string;
+  /** host: only the hostname/IP. url: scheme://host:port/path, never credentials. */
+  target: 'host' | 'url';
+  regex: boolean;
+  dry_run: boolean;
+}
+
+/** One proxy a replace touches. Nothing here holds credentials. */
+export interface BulkProxyReplaceItem {
+  /** Credential-free URL before the replace. */
+  before: string;
+  /** Credential-free URL after the replace. */
+  after?: string | null;
+  status: 'changed' | 'invalid' | 'conflict' | 'managed';
+  message?: string | null;
+}
+
+export interface BulkProxyReplaceResponse {
+  status: string;
+  dry_run: boolean;
+  message: string;
+  scanned_count: number;
+  matched_count: number;
+  changed_count: number;
+  skipped_count: number;
+  moved_auth_count: number;
+  items: BulkProxyReplaceItem[];
+  errors: string[];
+}
+
 export interface ProxyAssignmentRequest {
   auth_id: number;
   proxy_url: string | null;

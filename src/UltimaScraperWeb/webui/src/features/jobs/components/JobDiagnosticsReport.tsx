@@ -34,9 +34,13 @@ import {
   isSimilarTaskCount,
   isTaskCountTolerancePreset,
 } from '../lib/historicalComparison';
+import type { JobDownloadRate } from '../lib/jobDownloadRate';
+import { formatRate, formatTransferBytes } from '../lib/runbookModel';
 import { SvgLineChart } from './SvgLineChart';
 import './JobDiagnosticsReport.css';
 import { copyText } from '../../../utils/clipboard';
+import { getFormatLocale, t as translate, useI18n } from '../../../i18n/i18n';
+import { jobStatusLabel } from '../../../i18n/statusLabels';
 
 function TelemetryBar({ value, limit, label, tone, description: detail, markers = [] }: {
   value: number;
@@ -75,7 +79,7 @@ type ProxySortKey = 'anomalyScore' | 'failures' | 'rateLimits429' | 'timeouts' |
 const STORAGE_KEY_TOLERANCE = 'usr:job-diagnostics:task-tolerance-percent';
 
 function formatComparisonRate(value: number, unit: string): string {
-  return `${value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`;
+  return `${value.toLocaleString(getFormatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`;
 }
 
 function formatSignedPercent(value: number): string {
@@ -84,8 +88,8 @@ function formatSignedPercent(value: number): string {
 }
 
 function formatSignedPercentagePoints(value: number): string {
-  if (value === 0) return '0.0 pp';
-  return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)} pp`;
+  if (value === 0) return translate('jobs.diagnostics.percentagePoints', { value: '0.0' });
+  return translate('jobs.diagnostics.percentagePoints', { value: `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}` });
 }
 
 function formatSignedDuration(value: number): string {
@@ -96,7 +100,7 @@ function formatSignedDuration(value: number): string {
 function formatSignedTaskCount(value: number): string {
   const absolute = Math.abs(value);
   const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-  return `${sign}${absolute.toLocaleString()} ${absolute === 1 ? 'task' : 'tasks'}`;
+  return translate('jobs.diagnostics.signedTasks', { sign, count: absolute });
 }
 
 function comparisonDeltaTone(value: number, positiveIsGood: boolean): 'is-positive' | 'is-negative' | 'is-neutral' {
@@ -115,7 +119,7 @@ interface HistoricalRunReference {
 function HistoricalRunCell({
   run,
   metric,
-  throughputUnit = 'tasks/s',
+  throughputUnit = translate('jobs.diagnostics.unitTasks'),
 }: {
   run: HistoricalRunReference | null;
   metric: 'throughput' | 'duration' | 'failureRate' | 'completedTasks';
@@ -129,7 +133,7 @@ function HistoricalRunCell({
       ? formatDuration(run.durationSeconds)
       : metric === 'failureRate'
         ? `${run.failureRatePercent.toFixed(1)}%`
-        : run.completedTasks.toLocaleString();
+        : run.completedTasks.toLocaleString(getFormatLocale());
   const label = run.job.job_name || run.job.job_id;
 
   return (
@@ -160,7 +164,7 @@ function DiagnosticGlyph({ name, children, iconClassName }: { name: NavIconName;
 
 function InfoTooltip({
   content,
-  ariaLabel = 'Information',
+  ariaLabel,
 }: {
   content: ReactNode;
   ariaLabel?: string;
@@ -234,7 +238,7 @@ function InfoTooltip({
       <button
         type="button"
         className="jdr-info-icon-btn"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? translate('jobs.diagnostics.information')}
         aria-expanded={isOpen}
         onClick={(e) => {
           e.stopPropagation();
@@ -284,6 +288,8 @@ export interface JobDiagnosticsReportProps {
   historicalJobs?: Job[];
   currentJob?: Job | JobDetail | null;
   chartNow?: number;
+  /** The whole job's download rate; absent for jobs with no download tasks. */
+  downloadRate?: JobDownloadRate | null;
   initialBaselineJobId?: string | null;
   baselineJobDetail?: JobDetail | null;
   defaultTaskCountTolerancePercent?: number;
@@ -303,6 +309,7 @@ export function JobDiagnosticsReport({
   historicalJobs = [],
   currentJob,
   chartNow,
+  downloadRate,
   initialBaselineJobId,
   baselineJobDetail,
   defaultTaskCountTolerancePercent,
@@ -310,6 +317,7 @@ export function JobDiagnosticsReport({
   onTaskCountToleranceChange,
   onBaselineJobChange,
 }: JobDiagnosticsReportProps) {
+  const { t } = useI18n();
   const resolvedJobName = jobName || currentJob?.job_name || 'Job Run';
   const resolvedJobId = jobId || currentJob?.job_id || 'job';
   const resolvedSite = site || currentJob?.site || 'OnlyFans';
@@ -516,7 +524,7 @@ export function JobDiagnosticsReport({
     finalSummary.throughputUnit ??
     throughput.throughputUnit ??
     'items';
-  const throughputShortLabel = throughputUnit === 'items' ? 'items/s' : 'tasks/s';
+  const throughputShortLabel = throughputUnit === 'items' ? t('jobs.diagnostics.unitItems') : t('jobs.diagnostics.unitTasks');
   const comparisonCurrentThroughput = comparison
     ? throughputUnit === 'items'
       ? finalSummary.overallAvgItemsPerSec || throughput.currentItemsPerSec || comparison.currentRun.completedTasks / (comparison.currentRun.elapsedSec || comparison.currentRun.durationSec)
@@ -687,6 +695,10 @@ export function JobDiagnosticsReport({
   const chartThroughputLabel = hasJobRuntimeHistory
     ? 'Tasks/sec'
     : throughputUnit === 'items' ? 'Items/sec' : 'Tasks/sec';
+  // The label above is also compared against; this is its wording on screen.
+  const chartThroughputDisplayLabel = chartThroughputLabel === 'Tasks/sec'
+    ? t('jobs.diagnostics.tasksPerSec')
+    : t('jobs.diagnostics.itemsPerSec');
   const throughputItemsSeries = useMemo(
     () => snapshots.map((snapshot) =>
       throughputUnit === 'items'
@@ -794,7 +806,7 @@ export function JobDiagnosticsReport({
       ...(throughputDeltaAvailable
         ? [{
           value: baselineThroughput,
-          label: 'Baseline avg',
+          label: t('jobs.diagnostics.baselineAvg'),
           color: 'var(--jdr-chart-baseline, #a371f7)',
         }]
         : []),
@@ -802,7 +814,7 @@ export function JobDiagnosticsReport({
         !isBaselineThroughputRun(historicalRunExtremes.best)
         ? [{
           value: Number(historicalRunExtremes.best.tasksPerSecond.toFixed(1)),
-          label: 'Best avg',
+          label: t('jobs.diagnostics.bestAvg'),
           color: 'var(--jdr-chart-success, #3fb950)',
         }]
         : []),
@@ -810,7 +822,7 @@ export function JobDiagnosticsReport({
         !isBaselineThroughputRun(historicalRunExtremes.worst)
         ? [{
           value: Number(historicalRunExtremes.worst.tasksPerSecond.toFixed(1)),
-          label: 'Worst avg',
+          label: t('jobs.diagnostics.worstAvg'),
           color: 'var(--jdr-chart-warning, #d29922)',
         }]
         : []),
@@ -877,8 +889,8 @@ export function JobDiagnosticsReport({
     ? finalSummary.activeWindowThroughput
     : finalSummary.overallAvgItemsPerSec;
   const governingCapacityModelLabel = finalSummary.capacityModelBottleneck === 'proxy_routes'
-    ? 'route'
-    : 'worker-slot';
+    ? t('jobs.diagnostics.capacityRoute')
+    : t('jobs.diagnostics.capacityWorkerSlot');
   const workerConcurrencyCapacity = Math.max(
     1,
     telemetry.throughputDiagnostics?.workerConcurrencyDemand
@@ -936,7 +948,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanQueueWaitSec != null && currentDurationValues.meanQueueWaitSec > 0) {
       durationPhases.push({
         id: 'queue',
-        label: 'Queue Wait',
+        label: t('jobs.diagnostics.phases.queue'),
         sec: currentDurationValues.meanQueueWaitSec,
         className: 'jdr-phase-slice-queue',
       });
@@ -944,7 +956,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanSetupSec != null && currentDurationValues.meanSetupSec > 0) {
       durationPhases.push({
         id: 'setup',
-        label: 'Setup',
+        label: t('jobs.diagnostics.phases.setup'),
         sec: currentDurationValues.meanSetupSec,
         className: 'jdr-phase-slice-setup',
       });
@@ -952,7 +964,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanHandlerSec != null && currentDurationValues.meanHandlerSec > 0) {
       durationPhases.push({
         id: 'handler',
-        label: 'Handler',
+        label: t('jobs.diagnostics.phases.handler'),
         sec: currentDurationValues.meanHandlerSec,
         className: 'jdr-phase-slice-handler',
       });
@@ -960,7 +972,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanWriterSec != null && currentDurationValues.meanWriterSec > 0) {
       durationPhases.push({
         id: 'writer',
-        label: 'Writer Wait',
+        label: t('jobs.diagnostics.phases.writer'),
         sec: currentDurationValues.meanWriterSec,
         className: 'jdr-phase-slice-writer',
       });
@@ -968,7 +980,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanPostSec != null && currentDurationValues.meanPostSec > 0) {
       durationPhases.push({
         id: 'post',
-        label: 'Post',
+        label: t('jobs.diagnostics.phases.post'),
         sec: currentDurationValues.meanPostSec,
         className: 'jdr-phase-slice-post',
       });
@@ -976,7 +988,7 @@ export function JobDiagnosticsReport({
     if (currentDurationValues.meanReleaseSec != null && currentDurationValues.meanReleaseSec > 0) {
       durationPhases.push({
         id: 'release',
-        label: 'Release',
+        label: t('jobs.diagnostics.phases.release'),
         sec: currentDurationValues.meanReleaseSec,
         className: 'jdr-phase-slice-release',
       });
@@ -1078,25 +1090,25 @@ export function JobDiagnosticsReport({
             className={`jdr-view-btn ${activeView === 'telemetry' ? 'active' : ''}`}
             onClick={() => setActiveView('telemetry')}
           >
-            <DiagnosticGlyph name="logs">📋</DiagnosticGlyph> Telemetry
+            <DiagnosticGlyph name="logs">📋</DiagnosticGlyph> {t('jobs.diagnostics.viewTelemetry')}
           </button>
           <button
             type="button"
             className={`jdr-view-btn ${activeView === 'compare' ? 'active' : ''}`}
             onClick={() => setActiveView('compare')}
           >
-            <DiagnosticGlyph name="statistics">⚖️</DiagnosticGlyph> Compare
+            <DiagnosticGlyph name="statistics">⚖️</DiagnosticGlyph> {t('jobs.diagnostics.viewCompare')}
           </button>
         </div>
 
         <div className="jdr-export-actions">
-          <div className="jdr-markdown-actions" role="group" aria-label="Markdown report actions">
+          <div className="jdr-markdown-actions" role="group" aria-label={t('jobs.diagnostics.markdownActions')}>
             <button
               type="button"
               className="jdr-action-btn"
               onClick={handleCopyReport}
-              aria-label={copiedReport ? 'Markdown Report copied to clipboard' : 'Copy Markdown Report to clipboard'}
-              title={copiedReport ? 'Markdown Report copied to clipboard' : 'Copy Markdown Report to clipboard'}
+              aria-label={copiedReport ? t('jobs.diagnostics.markdownCopied') : t('jobs.diagnostics.copyMarkdown')}
+              title={copiedReport ? t('jobs.diagnostics.markdownCopied') : t('jobs.diagnostics.copyMarkdown')}
             >
               {copiedReport ? (
                 <span aria-hidden="true">✓</span>
@@ -1106,14 +1118,14 @@ export function JobDiagnosticsReport({
                   <path d="M6 3.25v-1h4v1M6 7h4M6 9.5h4" />
                 </svg>
               )}
-              <span>Markdown Report</span>
+              <span>{t('jobs.diagnostics.markdownReport')}</span>
             </button>
             <button
               type="button"
               className="jdr-action-btn jdr-icon-action-btn"
               onClick={handleDownloadReport}
-              aria-label="Download Markdown Report"
-              title="Download Markdown Report"
+              aria-label={t('jobs.diagnostics.downloadMarkdown')}
+              title={t('jobs.diagnostics.downloadMarkdown')}
             >
               <svg className="jdr-download-icon" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M8 1.75v8m0 0 3-3m-3 3-3-3M2.75 10.5v2.25c0 .55.45 1 1 1h8.5c.55 0 1-.45 1-1V10.5" />
@@ -1126,7 +1138,7 @@ export function JobDiagnosticsReport({
               className="jdr-action-btn jdr-bundle-btn"
               onClick={handleDownloadJsonBundle}
             >
-              <DiagnosticGlyph name="database" iconClassName="jdr-action-icon">📦</DiagnosticGlyph> Diagnostic Bundle (.json)
+              <DiagnosticGlyph name="database" iconClassName="jdr-action-icon">📦</DiagnosticGlyph> {t('jobs.diagnostics.bundle')}
             </button>
           </div>
         </div>
@@ -1139,50 +1151,76 @@ export function JobDiagnosticsReport({
           <div className="jdr-perf-overview" data-testid="performance-overview">
             <div className="jdr-perf-header">
               <div className="jdr-section-title" style={{ margin: 0 }}>
-                <span>Performance Overview</span>
-                <span className="jdr-perf-subtitle">{isTerminal ? 'Whole-run averages · Efficiency · Reliability' : '● Live'}</span>
+                <span>{t('jobs.diagnostics.overviewTitle')}</span>
+                <span className="jdr-perf-subtitle">{isTerminal ? t('jobs.diagnostics.overviewSubtitle') : t('jobs.diagnostics.liveBadge')}</span>
               </div>
             </div>
 
             <div className="jdr-perf-grid">
+              {downloadRate ? (
+                <div className="jdr-perf-card" data-testid="download-speed">
+                  <div className="jdr-perf-card-header">
+                    <span className="jdr-perf-card-label">{t('jobs.diagnostics.downloadSpeed')}</span>
+                    <span className="jdr-perf-card-sub">
+                      {downloadRate.currentBps !== null ? t('jobs.diagnostics.live') : t('jobs.diagnostics.average')}
+                    </span>
+                  </div>
+                  <div className="jdr-perf-card-metric">
+                    <span className="jdr-perf-card-value">
+                      {formatRate(downloadRate.currentBps ?? downloadRate.averageBps)}
+                    </span>
+                    <span className="jdr-perf-card-sub">
+                      {downloadRate.currentBps !== null
+                        ? t('jobs.diagnostics.downloadSpeedTasks', { count: downloadRate.downloadingTasks })
+                        : t('jobs.diagnostics.downloadSpeedDone')}
+                    </span>
+                  </div>
+                  <span className="jdr-perf-card-caption">
+                    {t('jobs.diagnostics.downloadSpeedCaption', {
+                      average: formatRate(downloadRate.averageBps),
+                      written: formatTransferBytes(downloadRate.totalBytes),
+                    })}
+                  </span>
+                </div>
+              ) : null}
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
-                  <span className="jdr-perf-card-label">Throughput</span>
-                  <span className="jdr-perf-card-sub">{isTerminal ? 'Average' : 'Live'}</span>
+                  <span className="jdr-perf-card-label">{t('jobs.diagnostics.throughput')}</span>
+                  <span className="jdr-perf-card-sub">{isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live')}</span>
                 </div>
                 <div className="jdr-perf-card-metric">
                   <span className="jdr-perf-card-value">{overviewThroughput.toLocaleString()}</span>
                   <span className="jdr-perf-card-sub">{throughputShortLabel}</span>
                 </div>
                 <div className="jdr-segmented-bar" role="meter" tabIndex={0}
-                  aria-label="Throughput and observed burst"
+                  aria-label={t('jobs.diagnostics.throughputLabel')}
                   aria-valuemin={0} aria-valuemax={throughputBarMaximum} aria-valuenow={overviewThroughput}
-                  aria-valuetext={`${isTerminal ? 'Average' : 'Live'}: ${overviewThroughput} ${throughputShortLabel}; observed burst: ${finalSummary.peakItemsPerSec} ${throughputShortLabel}`}>
+                  aria-valuetext={t('jobs.diagnostics.modeValueBurst', { mode: isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live'), value: overviewThroughput, unit: throughputShortLabel, burst: finalSummary.peakItemsPerSec })}>
                   <div className="jdr-segment is-throughput" style={{ width: `${throughputBasePercent}%` }}
-                    title={`${isTerminal ? 'Average' : 'Live'}: ${overviewThroughput} ${throughputShortLabel}`} />
+                    title={t('jobs.diagnostics.modeValue', { mode: isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live'), value: overviewThroughput, unit: throughputShortLabel })} />
                   <div className="jdr-segment is-burst" style={{ width: `${throughputBurstPercent}%` }}
-                    title={`Observed burst: ${finalSummary.peakItemsPerSec} ${throughputShortLabel}`} />
+                    title={t('jobs.diagnostics.observedBurst', { value: finalSummary.peakItemsPerSec, unit: throughputShortLabel })} />
                 </div>
                 <div className="jdr-perf-legend">
-                  <span className="jdr-perf-legend-item"><span className="jdr-legend-dot-mini is-throughput" />{isTerminal ? 'Average' : 'Live'}</span>
-                  <span className="jdr-perf-legend-item"><span className="jdr-legend-dot-mini is-burst" />Burst</span>
+                  <span className="jdr-perf-legend-item"><span className="jdr-legend-dot-mini is-throughput" />{isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live')}</span>
+                  <span className="jdr-perf-legend-item"><span className="jdr-legend-dot-mini is-burst" />{t('jobs.diagnostics.burst')}</span>
                 </div>
               </div>
 
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
-                  <span className="jdr-perf-card-label">In Flight</span>
-                  <span className="jdr-perf-card-sub">{isTerminal ? 'Average' : 'Live'}</span>
+                  <span className="jdr-perf-card-label">{t('jobs.diagnostics.inFlight')}</span>
+                  <span className="jdr-perf-card-sub">{isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live')}</span>
                 </div>
                 <div className="jdr-perf-card-metric">
                   <span className="jdr-perf-card-value">{overviewConcurrency.toLocaleString()}</span>
-                  <span className="jdr-perf-card-sub">active tasks</span>
+                  <span className="jdr-perf-card-sub">{t('jobs.diagnostics.activeTasks')}</span>
                 </div>
                 <TelemetryBar value={overviewConcurrency} limit={proxyCapacity.totalRoutes}
-                  label={`${isTerminal ? 'Average' : 'Live'} in-flight tasks vs route ceiling`} tone="concurrency" />
+                  label={t('jobs.diagnostics.inFlightLabel', { mode: isTerminal ? t('jobs.diagnostics.average') : t('jobs.diagnostics.live') })} tone="concurrency" />
                 <span className="jdr-perf-card-caption">
-                  {workerPoolSize} workers · {(overviewConcurrency / Math.max(1, workerPoolSize)).toFixed(1)}× load
-                  {isTerminal && !finalSummary.runtimeTelemetryComplete && ' · Estimated'}
+                  {t('jobs.diagnostics.workersLoad', { workers: String(workerPoolSize), load: (overviewConcurrency / Math.max(1, workerPoolSize)).toFixed(1) })}
+                  {isTerminal && !finalSummary.runtimeTelemetryComplete && ` · ${t('jobs.diagnostics.estimated')}`}
                 </span>
               </div>
 
@@ -1190,19 +1228,19 @@ export function JobDiagnosticsReport({
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
                   <span className="jdr-perf-card-label">
-                    {!isTerminal ? 'Live Model Efficiency' : finalSummary.runtimeTelemetryComplete ? 'Active-Window Efficiency' : 'Estimated Model Efficiency'}
+                    {!isTerminal ? t('jobs.diagnostics.efficiencyLive') : finalSummary.runtimeTelemetryComplete ? t('jobs.diagnostics.efficiencyActive') : t('jobs.diagnostics.efficiencyEstimated')}
                   </span>
                   <InfoTooltip
-                    ariaLabel="Model efficiency methodology"
+                    ariaLabel={t('jobs.diagnostics.efficiencyMethod')}
                     content={
                       <div>
                         <p style={{ margin: '0 0 0.35rem' }}>
-                          Efficiency is the ratio of achieved throughput ({efficiencyCurrentThroughput} {throughputShortLabel}) against the governing {governingCapacityModelLabel} capacity ceiling ({finalSummary.theoreticalMaxItemsPerSec} {throughputShortLabel}).
+                          {t('jobs.diagnostics.efficiencyRatio', { current: efficiencyCurrentThroughput ?? '—', unit: throughputShortLabel, model: governingCapacityModelLabel, max: finalSummary.theoreticalMaxItemsPerSec })}
                         </p>
                         <p style={{ margin: 0, color: 'var(--color-text-secondary, #8b949e)', fontStyle: 'italic' }}>
                           {finalSummary.runtimeTelemetryComplete
-                            ? 'Full-job runtime aggregates supply timing across the active execution window; the task-list page does not limit this metric.'
-                            : `Job-wide task counters supply throughput. Capacity uses latency from ${telemetry.quality?.loadedTaskCount ?? 0} loaded tasks because complete runtime timing is unavailable. This is a model estimate.`}
+                            ? t('jobs.diagnostics.efficiencyFull')
+                            : t('jobs.diagnostics.efficiencyPartial', { count: telemetry.quality?.loadedTaskCount ?? 0 })}
                         </p>
                       </div>
                     }
@@ -1217,7 +1255,7 @@ export function JobDiagnosticsReport({
                 <div
                   className="jdr-bullet-chart"
                   role="progressbar"
-                  aria-label="Model Efficiency"
+                  aria-label={t('jobs.diagnostics.modelEfficiency')}
                   aria-valuenow={isTerminal ? finalSummary.efficiencyPercent : Number((latestObservedRate / Math.max(1, finalSummary.theoreticalMaxItemsPerSec) * 100).toFixed(1))}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -1229,12 +1267,12 @@ export function JobDiagnosticsReport({
                     />
                     <div
                       className="jdr-bullet-target"
-                      title={`Governing capacity ceiling: ${finalSummary.theoreticalMaxItemsPerSec} ${throughputShortLabel}`}
+                      title={t('jobs.diagnostics.capacityCeiling', { value: finalSummary.theoreticalMaxItemsPerSec, unit: throughputShortLabel })}
                     />
                   </div>
                 </div>
                 <span className="jdr-perf-card-caption">
-                  Governing {finalSummary.capacityModelBottleneck === 'proxy_routes' ? 'route' : 'worker-slot'} model ({finalSummary.runtimeTelemetryComplete ? 'active-window' : 'whole-job rate'})
+                  {t('jobs.diagnostics.governingModel', { model: governingCapacityModelLabel, scope: finalSummary.runtimeTelemetryComplete ? t('jobs.diagnostics.scopeActive') : t('jobs.diagnostics.scopeWholeJob') })}
                 </span>
               </div>
 
@@ -1242,36 +1280,36 @@ export function JobDiagnosticsReport({
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
                   <span className="jdr-perf-card-label">
-                    {!isTerminal ? 'Worker Occupancy' : finalSummary.runtimeTelemetryComplete ? 'Worker Occupancy' : 'Estimated Worker Occupancy'}
+                    {!isTerminal || finalSummary.runtimeTelemetryComplete ? t('jobs.diagnostics.occupancy') : t('jobs.diagnostics.occupancyEstimated')}
                   </span>
                   <InfoTooltip
-                    ariaLabel="Worker occupancy methodology"
+                    ariaLabel={t('jobs.diagnostics.occupancyMethod')}
                     content={
                       <div>
                         <p style={{ margin: '0 0 0.35rem' }}>
-                          {!isTerminal ? `Current task concurrency (${overviewConcurrency}) versus modeled worker capacity (${workerConcurrencyCapacity} concurrent tasks) across ${workerPoolSize} workers.` : finalSummary.runtimeTelemetryComplete
-                            ? `Measured time-weighted task concurrency (${overviewConcurrency}) versus worker capacity (${workerConcurrencyCapacity} concurrent tasks) across ${workerPoolSize} workers.`
-                            : `Estimated ~${overviewConcurrency} concurrent in-flight tasks derived using Little’s Law (L = λ · W) from lifetime throughput and sampled latency.`}
+                          {!isTerminal ? t('jobs.diagnostics.occupancyLive', { concurrency: overviewConcurrency, capacity: workerConcurrencyCapacity, workers: workerPoolSize }) : finalSummary.runtimeTelemetryComplete
+                            ? t('jobs.diagnostics.occupancyMeasured', { concurrency: overviewConcurrency, capacity: workerConcurrencyCapacity, workers: workerPoolSize })
+                            : t('jobs.diagnostics.occupancyModeled', { concurrency: overviewConcurrency })}
                         </p>
                         <p style={{ margin: 0, color: 'var(--color-text-secondary, #8b949e)', fontStyle: 'italic' }}>
-                          {!isTerminal ? 'Current running task count from job telemetry.' : finalSummary.runtimeTelemetryComplete
-                            ? 'Directly measured time-weighted value.'
-                            : 'Modeled estimate derived from sample rates; not a directly measured time-weighted value.'}
+                          {!isTerminal ? t('jobs.diagnostics.occupancyLiveNote') : finalSummary.runtimeTelemetryComplete
+                            ? t('jobs.diagnostics.occupancyMeasuredNote')
+                            : t('jobs.diagnostics.occupancyModeledNote')}
                         </p>
                       </div>
                     }
                   />
                 </div>
                 <div className="jdr-perf-card-metric">
-                  <span className="jdr-perf-card-value">{workerOccupancyPercent}%{isTerminal ? ' Avg' : ''}</span>
+                  <span className="jdr-perf-card-value">{workerOccupancyPercent}%{isTerminal ? ` ${t('jobs.diagnostics.avg')}` : ''}</span>
                   <span className="jdr-perf-card-sub">
-                    ~{overviewConcurrency} in-flight tasks
+                    {t('jobs.diagnostics.inFlightApprox', { count: String(overviewConcurrency) })}
                   </span>
                 </div>
                 <div
                   className="jdr-util-chart"
                   role="progressbar"
-                  aria-label="Worker Occupancy"
+                  aria-label={t('jobs.diagnostics.occupancy')}
                   aria-valuenow={workerOccupancyPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -1284,27 +1322,27 @@ export function JobDiagnosticsReport({
                   </div>
                 </div>
                 <span className="jdr-perf-card-caption">
-                  {!isTerminal ? `${overviewConcurrency} active tasks across ${workerPoolSize} workers` : finalSummary.runtimeTelemetryComplete
-                    ? `${overviewConcurrency} time-weighted tasks across ${workerPoolSize} workers`
-                    : `${overviewConcurrency} estimated concurrent tasks (Little’s Law)`}
+                  {!isTerminal ? t('jobs.diagnostics.occupancyLiveSub', { concurrency: overviewConcurrency, workers: workerPoolSize }) : finalSummary.runtimeTelemetryComplete
+                    ? t('jobs.diagnostics.occupancyMeasuredSub', { concurrency: overviewConcurrency, workers: workerPoolSize })
+                    : t('jobs.diagnostics.occupancyModeledSub', { concurrency: overviewConcurrency })}
                 </span>
               </div>
 
               {/* 3. Proxy Fleet Health: Segmented horizontal bar */}
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
-                  <span className="jdr-perf-card-label">Proxy Fleet Health</span>
+                  <span className="jdr-perf-card-label">{t('jobs.diagnostics.fleetHealth')}</span>
                   <InfoTooltip
-                    ariaLabel="Proxy fleet health distribution"
+                    ariaLabel={t('jobs.diagnostics.fleetDistribution')}
                     content={
                       <div>
                         <p style={{ margin: '0 0 0.35rem' }}>
-                          Distribution across {totalFleetRoutes} configured routes:
+                          {t('jobs.diagnostics.fleetAcross', { count: totalFleetRoutes })}
                         </p>
                         <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.72rem' }}>
-                          <li>Healthy: {finalSummary.healthyProxyCount} ({healthyPct.toFixed(1)}%)</li>
-                          <li>Degraded: {finalSummary.degradedProxyCount} ({degradedPct.toFixed(1)}%)</li>
-                          <li>Critical: {finalSummary.criticalProxyCount} ({criticalPct.toFixed(1)}%)</li>
+                          <li>{t('jobs.diagnostics.healthy')}: {finalSummary.healthyProxyCount} ({healthyPct.toFixed(1)}%)</li>
+                          <li>{t('jobs.diagnostics.degraded')}: {finalSummary.degradedProxyCount} ({degradedPct.toFixed(1)}%)</li>
+                          <li>{t('jobs.diagnostics.critical')}: {finalSummary.criticalProxyCount} ({criticalPct.toFixed(1)}%)</li>
                         </ul>
                       </div>
                     }
@@ -1315,42 +1353,42 @@ export function JobDiagnosticsReport({
                     {finalSummary.healthyProxyCount} / {totalFleetRoutes}
                   </span>
                   <span className="jdr-perf-card-sub">
-                    {healthyPct.toFixed(1)}% Healthy
+                    {t('jobs.diagnostics.healthyPercent', { percent: healthyPct.toFixed(1) })}
                   </span>
                 </div>
-                <div className="jdr-segmented-bar" role="meter" aria-label="Proxy fleet health distribution">
+                <div className="jdr-segmented-bar" role="meter" aria-label={t('jobs.diagnostics.fleetDistribution')}>
                   {healthyPct > 0 && (
                     <div
                       className="jdr-segment is-healthy"
                       style={{ width: `${healthyPct}%` }}
-                      title={`Healthy: ${finalSummary.healthyProxyCount}`}
+                      title={`${t('jobs.diagnostics.healthy')}: ${finalSummary.healthyProxyCount}`}
                     />
                   )}
                   {degradedPct > 0 && (
                     <div
                       className="jdr-segment is-degraded"
                       style={{ width: `${degradedPct}%` }}
-                      title={`Degraded: ${finalSummary.degradedProxyCount}`}
+                      title={`${t('jobs.diagnostics.degraded')}: ${finalSummary.degradedProxyCount}`}
                     />
                   )}
                   {criticalPct > 0 && (
                     <div
                       className="jdr-segment is-critical"
                       style={{ width: `${criticalPct}%` }}
-                      title={`Critical: ${finalSummary.criticalProxyCount}`}
+                      title={`${t('jobs.diagnostics.critical')}: ${finalSummary.criticalProxyCount}`}
                     />
                   )}
                 </div>
                 <div className="jdr-perf-legend">
                   <span className="jdr-perf-legend-item">
-                    <span className="jdr-legend-dot-mini is-healthy" /> {finalSummary.healthyProxyCount} Healthy
+                    <span className="jdr-legend-dot-mini is-healthy" /> {t('jobs.diagnostics.healthyCount', { count: String(finalSummary.healthyProxyCount) })}
                   </span>
                   <span className="jdr-perf-legend-item">
-                    <span className="jdr-legend-dot-mini is-degraded" /> {finalSummary.degradedProxyCount} Degraded
+                    <span className="jdr-legend-dot-mini is-degraded" /> {t('jobs.diagnostics.degradedCount', { count: String(finalSummary.degradedProxyCount) })}
                   </span>
                   {finalSummary.criticalProxyCount > 0 && (
                     <span className="jdr-perf-legend-item">
-                      <span className="jdr-legend-dot-mini is-critical" /> {finalSummary.criticalProxyCount} Critical
+                      <span className="jdr-legend-dot-mini is-critical" /> {t('jobs.diagnostics.criticalCount', { count: String(finalSummary.criticalProxyCount) })}
                     </span>
                   )}
                 </div>
@@ -1358,35 +1396,35 @@ export function JobDiagnosticsReport({
 
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
-                  <span className="jdr-perf-card-label">{isTerminal ? 'Average Proxy Usage' : 'Proxy Usage'}</span>
+                  <span className="jdr-perf-card-label">{isTerminal ? t('jobs.diagnostics.proxyUsageAverage') : t('jobs.diagnostics.proxyUsage')}</span>
                 </div>
                 <div className="jdr-perf-card-metric">
                   <span className="jdr-perf-card-value">{overviewProxyUtilization}%</span>
-                  <span className="jdr-perf-card-sub">{overviewProxyRoutes} / {proxyCapacity.totalRoutes} slots</span>
+                  <span className="jdr-perf-card-sub">{t('jobs.diagnostics.slots', { used: String(overviewProxyRoutes), total: String(proxyCapacity.totalRoutes) })}</span>
                 </div>
-                <div className="jdr-util-chart" role="meter" aria-label={isTerminal ? 'Average proxy utilization' : 'Live proxy utilization'}
+                <div className="jdr-util-chart" role="meter" aria-label={isTerminal ? t('jobs.diagnostics.proxyUtilAverage') : t('jobs.diagnostics.proxyUtilLive')}
                   aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, overviewProxyUtilization))}>
                   <div className="jdr-util-track"><div className="jdr-util-fill"
                     style={{ width: `${Math.max(0, Math.min(100, overviewProxyUtilization))}%` }} /></div>
                 </div>
                 <span className="jdr-perf-card-caption">
-                  {proxyCapacity.enabledProxies} proxies{proxyCapacity.directRoutes > 0 && <> · {proxyCapacity.directRoutes} direct</>}
+                  {t('jobs.diagnostics.proxies', { count: String(proxyCapacity.enabledProxies) })}{proxyCapacity.directRoutes > 0 && <> · {t('jobs.diagnostics.directRoutes', { count: String(proxyCapacity.directRoutes) })}</>}
                 </span>
               </div>
 
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
                   <div className="jdr-perf-card-label-row">
-                    <span className="jdr-perf-card-label">Task Latency</span>
+                    <span className="jdr-perf-card-label">{t('jobs.diagnostics.latency')}</span>
                     <InfoTooltip
-                      ariaLabel="Latency percentiles explained"
+                      ariaLabel={t('jobs.diagnostics.latencyExplained')}
                       content={
                         <div>
                           <p style={{ margin: '0 0 0.35rem' }}>
-                            A percentile is the task duration at or below which that share of sampled tasks completed. p50 is the median; p90 means 90% completed at or below that time and 10% took longer. p95 and p99 show the slower tail, with about 1% of tasks taking longer than p99.
+                            {t('jobs.diagnostics.latencyHelp')}
                           </p>
                           <p style={{ margin: 0, color: 'var(--color-text-secondary, #8b949e)' }}>
-                            The bar scales to p99, fills to the median, and marks p90, p95, and p99. Based on {latencyPercentiles.sampleCount.toLocaleString()} task samples.
+                            {t('jobs.diagnostics.latencyBar', { count: latencyPercentiles.sampleCount })}
                           </p>
                         </div>
                       }
@@ -1395,11 +1433,11 @@ export function JobDiagnosticsReport({
                 </div>
                 <div className="jdr-perf-card-metric">
                   <span className="jdr-perf-card-value">{latencyPercentiles.p50}s</span>
-                  <span className="jdr-perf-card-sub">Median</span>
+                  <span className="jdr-perf-card-sub">{t('jobs.diagnostics.median')}</span>
                 </div>
                 <TelemetryBar value={latencyPercentiles.p50} limit={latencyPercentiles.p99}
-                  label="Task latency percentiles"
-                  description={`Median: ${latencyPercentiles.p50}s · p90: ${latencyPercentiles.p90}s · p95: ${latencyPercentiles.p95}s · p99: ${latencyPercentiles.p99}s`}
+                  label={t('jobs.diagnostics.latencyPercentiles')}
+                  description={t('jobs.diagnostics.latencyDescription', { p50: latencyPercentiles.p50, p90: latencyPercentiles.p90, p95: latencyPercentiles.p95, p99: latencyPercentiles.p99 })}
                   markers={[
                     { value: latencyPercentiles.p90, label: `p90: ${latencyPercentiles.p90}s`, className: 'is-p90' },
                     { value: latencyPercentiles.p95, label: `p95: ${latencyPercentiles.p95}s`, className: 'is-p95' },
@@ -1416,16 +1454,16 @@ export function JobDiagnosticsReport({
               {/* 4. Failure Rate: Minimal visual indicator with proportional bar */}
               <div className="jdr-perf-card">
                 <div className="jdr-perf-card-header">
-                  <span className="jdr-perf-card-label">Failure Rate</span>
+                  <span className="jdr-perf-card-label">{t('jobs.diagnostics.failureRate')}</span>
                   <InfoTooltip
-                    ariaLabel="Failure rate details"
+                    ariaLabel={t('jobs.diagnostics.failureDetails')}
                     content={
                       <div>
                         <p style={{ margin: '0 0 0.35rem' }}>
-                          {errorVelocity.totalErrors} total failures out of {failureEvaluationAttempts.toLocaleString()} attempted tasks ({failureRatePercent.toFixed(2)}%).
+                          {t('jobs.diagnostics.failureSummary', { failures: errorVelocity.totalErrors, attempts: failureEvaluationAttempts, percent: failureRatePercent.toFixed(2) })}
                         </p>
                         <p style={{ margin: 0, color: 'var(--color-text-secondary, #8b949e)' }}>
-                          Includes {errorVelocity.rate429Count} rate limit (HTTP 429) errors.
+                          {t('jobs.diagnostics.failure429', { count: errorVelocity.rate429Count })}
                         </p>
                       </div>
                     }
@@ -1434,13 +1472,13 @@ export function JobDiagnosticsReport({
                 <div className="jdr-perf-card-metric">
                   <span className="jdr-perf-card-value">{failureRateFormatted}%</span>
                   <span className="jdr-perf-card-sub">
-                    {errorVelocity.totalErrors} Failures ({errorVelocity.rate429Count} 429s)
+                    {t('jobs.diagnostics.failuresSub', { failures: errorVelocity.totalErrors, count: errorVelocity.rate429Count })}
                   </span>
                 </div>
                 <div
                   className="jdr-failure-chart"
                   role="meter"
-                  aria-label="Failure rate"
+                  aria-label={t('jobs.diagnostics.failureRateLabel')}
                   aria-valuenow={failureRatePercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -1471,25 +1509,25 @@ export function JobDiagnosticsReport({
               <div className="jdr-duration-breakdown-card" data-testid="duration-breakdown">
                 <div className="jdr-duration-header">
                   <div className="jdr-duration-title">
-                    <span>Task Duration Breakdown</span>
+                    <span>{t('jobs.diagnostics.durationTitle')}</span>
                     <InfoTooltip
-                      ariaLabel="Task duration breakdown explanation"
+                      ariaLabel={t('jobs.diagnostics.durationExplanation')}
                       content={
                         <p style={{ margin: 0 }}>
                           {displayedDurationIsPartial
-                            ? `Partial runtime averages from ${displayedDurationSampleCount?.toLocaleString() ?? 0} of ${displayedDurationExpectedTaskCount?.toLocaleString() ?? 0} terminal tasks. Queue wait represents backlog admission wait; Handler is exclusive worker execution; Writer wait is database transaction wait.`
-                            : 'Mutually exclusive service and wait phases measured across full-job worker execution. Queue wait represents backlog admission wait; Handler is exclusive worker execution; Writer wait is database transaction wait.'}
+                            ? t('jobs.diagnostics.durationPartial', { sampled: displayedDurationSampleCount ?? 0, expected: displayedDurationExpectedTaskCount ?? 0 })
+                            : t('jobs.diagnostics.durationFull')}
                         </p>
                       }
                     />
                   </div>
                   <div className="jdr-duration-mean">
                     {hasDurationTelemetry
-                      ? <span>Mean Task Duration: <strong>{effectiveMeanDurationSec.toFixed(2)}s</strong></span>
-                      : <span>Timing data pending</span>}
+                      ? <span>{t('jobs.diagnostics.meanDuration')} <strong>{effectiveMeanDurationSec.toFixed(2)}s</strong></span>
+                      : <span>{t('jobs.diagnostics.timingPending')}</span>}
                     {displayedDurationIsPartial && displayedDurationSampleCount != null && (
                       <span className="jdr-duration-sample">
-                        {displayedDurationSampleCount.toLocaleString()} / {(displayedDurationExpectedTaskCount ?? displayedDurationSampleCount).toLocaleString()} tasks
+                        {t('jobs.diagnostics.durationSample', { sampled: displayedDurationSampleCount, expected: displayedDurationExpectedTaskCount ?? displayedDurationSampleCount })}
                       </span>
                     )}
                   </div>
@@ -1519,7 +1557,7 @@ export function JobDiagnosticsReport({
                     </div>
                   </>
                 ) : (
-                  <div className="jdr-duration-empty">Timing details will appear after the first task completes.</div>
+                  <div className="jdr-duration-empty">{t('jobs.diagnostics.durationEmpty')}</div>
                 )}
               </div>
             )}
@@ -1532,16 +1570,14 @@ export function JobDiagnosticsReport({
         <div className="jdr-regression-card" data-testid="historical-regression-card">
           <div className="jdr-regression-header">
             <div className="jdr-regression-title-row">
-              <h3 className="jdr-regression-title">Run comparison</h3>
+              <h3 className="jdr-regression-title">{t('jobs.comparison.title')}</h3>
               {comparisonStatus && (
                 <span
                   className={`jdr-comparison-status is-${comparisonStatus}`}
                   data-testid="comparison-status"
-                  aria-label={`Comparison status: ${comparisonStatus}`}
+                  aria-label={t('jobs.comparison.statusLabel', { status: t(`jobs.comparison.status.${comparisonStatus}`) })}
                 >
-                  {comparisonStatus === 'partial'
-                    ? 'Partial'
-                    : comparisonStatus.charAt(0).toUpperCase() + comparisonStatus.slice(1)}
+                  {t(`jobs.comparison.status.${comparisonStatus}`)}
                 </span>
               )}
             </div>
@@ -1549,7 +1585,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-regression-controls">
               <div className="jdr-regression-select-wrapper">
                 <label htmlFor="jdr-tolerance-select" className="jdr-baseline-label">
-                  Task match:
+                  {t('jobs.comparison.taskMatch')}
                 </label>
                 <select
                   id="jdr-tolerance-select"
@@ -1576,17 +1612,17 @@ export function JobDiagnosticsReport({
                       updateTolerancePercent(Number(val));
                     }
                   }}
-                  aria-label="Select task count match tolerance percentage"
+                  aria-label={t('jobs.comparison.toleranceLabel')}
                 >
                   <option value="5">±5%</option>
-                  <option value="10">±10% (Default)</option>
+                  <option value="10">{t('jobs.comparison.toleranceDefault', { value: '±10%' })}</option>
                   <option value="15">±15%</option>
                   <option value="20">±20%</option>
                   <option value="25">±25%</option>
                   <option value="50">±50%</option>
                   <option value="100">±100%</option>
-                  <option value="any">Any (All runs)</option>
-                  <option value="custom">Custom...</option>
+                  <option value="any">{t('jobs.comparison.any')}</option>
+                  <option value="custom">{t('jobs.comparison.custom')}</option>
                 </select>
 
                 {isCustomTolerance && (
@@ -1607,7 +1643,7 @@ export function JobDiagnosticsReport({
                           updateTolerancePercent(parsed);
                         }
                       }}
-                      aria-label="Custom task count tolerance percentage"
+                      aria-label={t('jobs.comparison.customLabel')}
                     />
                     <span className="jdr-tolerance-suffix">%</span>
                   </div>
@@ -1616,7 +1652,7 @@ export function JobDiagnosticsReport({
 
               <div className="jdr-regression-select-wrapper">
                 <label htmlFor="jdr-baseline-select" className="jdr-baseline-label">
-                  Baseline Run:
+                  {t('jobs.comparison.baselineRun')}
                 </label>
                 <select
                   id="jdr-baseline-select"
@@ -1626,20 +1662,20 @@ export function JobDiagnosticsReport({
                   onChange={(e) => {
                     setBaselineChoice(e.target.value || null);
                   }}
-                  aria-label="Select baseline historical run for comparison"
+                  aria-label={t('jobs.comparison.baselineLabel')}
                 >
                   {availableHistoricalJobs.length === 0 ? (
-                    <option value="">No historical runs available</option>
+                    <option value="">{t('jobs.comparison.noHistory')}</option>
                   ) : (
                     <>
-                      <option value="">None (Disable Comparison)</option>
+                      <option value="">{t('jobs.comparison.disable')}</option>
                       {availableHistoricalJobs.map((hJob) => {
                         const dateStr = hJob.created_at
-                          ? new Date(hJob.created_at).toLocaleDateString()
+                          ? new Date(hJob.created_at).toLocaleDateString(getFormatLocale())
                           : '';
                         return (
                           <option key={hJob.job_id} value={hJob.job_id}>
-                            {hJob.job_name || hJob.job_id} ({dateStr} · {hJob.status} · {(hJob.task_count || hJob.completed_tasks)?.toLocaleString()} tasks)
+                            {t('jobs.comparison.historyOption', { name: hJob.job_name || hJob.job_id, date: dateStr, status: jobStatusLabel(t, hJob.status), count: hJob.task_count || hJob.completed_tasks || 0 })}
                           </option>
                         );
                       })}
@@ -1653,7 +1689,7 @@ export function JobDiagnosticsReport({
           {comparison ? (
             <div className="jdr-regression-body">
               <table className="jdr-comparison-table" data-testid="comparison-table">
-                <caption className="sr-only">Current run compared with the selected baseline and the fastest and slowest workload-matched runs</caption>
+                <caption className="sr-only">{t('jobs.comparison.caption')}</caption>
                 <colgroup>
                   <col className="is-metric" />
                   <col className="is-current" />
@@ -1664,50 +1700,50 @@ export function JobDiagnosticsReport({
                 </colgroup>
                 <thead>
                   <tr>
-                    <th scope="col">Metric</th>
-                    <th scope="col">Current</th>
-                    <th scope="col">Baseline</th>
-                    <th scope="col" title="Highest completed tasks per second among finished runs within the selected task-count boundary">Best run</th>
-                    <th scope="col" title="Lowest completed tasks per second among finished runs within the selected task-count boundary">Worst run</th>
-                    <th scope="col">Change</th>
+                    <th scope="col">{t('jobs.comparison.metric')}</th>
+                    <th scope="col">{t('jobs.comparison.current')}</th>
+                    <th scope="col">{t('jobs.comparison.baseline')}</th>
+                    <th scope="col" title={t('jobs.comparison.bestHint')}>{t('jobs.comparison.bestRun')}</th>
+                    <th scope="col" title={t('jobs.comparison.worstHint')}>{t('jobs.comparison.worstRun')}</th>
+                    <th scope="col">{t('jobs.comparison.change')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr data-testid="comparison-row-throughput">
-                    <th scope="row">Throughput</th>
+                    <th scope="row">{t('jobs.comparison.throughput')}</th>
                     <td>{formatComparisonRate(comparisonCurrentThroughput, throughputShortLabel)}</td>
                     <td>{formatComparisonRate(
                       baselineThroughput,
-                      comparison.throughputComparable === false ? 'tasks/s' : throughputShortLabel,
+                      comparison.throughputComparable === false ? t('jobs.diagnostics.unitTasks') : throughputShortLabel,
                     )}</td>
                     <HistoricalRunCell
                       run={historicalRunExtremes.best}
                       metric="throughput"
-                      throughputUnit={comparison.throughputComparable === false ? 'tasks/s' : throughputShortLabel}
+                      throughputUnit={comparison.throughputComparable === false ? t('jobs.diagnostics.unitTasks') : throughputShortLabel}
                     />
                     <HistoricalRunCell
                       run={historicalRunExtremes.worst}
                       metric="throughput"
-                      throughputUnit={comparison.throughputComparable === false ? 'tasks/s' : throughputShortLabel}
+                      throughputUnit={comparison.throughputComparable === false ? t('jobs.diagnostics.unitTasks') : throughputShortLabel}
                     />
                     <td>
                       {comparison.throughputComparable === false ? (
-                        <span className="jdr-comparison-change is-unavailable">Not comparable</span>
+                        <span className="jdr-comparison-change is-unavailable">{t('jobs.comparison.notComparable')}</span>
                       ) : throughputDeltaAvailable ? (
                         <span className={`jdr-comparison-change ${comparisonDeltaTone(comparisonThroughputDeltaPercent, true)}`}>
                           {formatSignedPercent(comparisonThroughputDeltaPercent)}
                         </span>
                       ) : (
-                        <span className="jdr-comparison-change is-unavailable">Unavailable</span>
+                        <span className="jdr-comparison-change is-unavailable">{t('jobs.comparison.unavailable')}</span>
                       )}
                     </td>
                   </tr>
                   <tr data-testid="comparison-row-duration">
                     <th scope="row">
-                      Duration
+                      {t('jobs.comparison.duration')}
                       {comparison.currentRun.isProjectedDuration && (
                         <small style={{ display: 'block', fontWeight: 400, fontSize: '0.62rem', color: 'var(--color-text-tertiary, #8b949e)' }}>
-                          Projected
+                          {t('jobs.comparison.projected')}
                         </small>
                       )}
                     </th>
@@ -1715,14 +1751,14 @@ export function JobDiagnosticsReport({
                       {comparison.currentRun.isProjectedDuration ? (
                         <span className="jdr-comparison-run-value">
                           <strong>~{comparison.currentRun.durationFormatted}</strong>
-                          <small title={`Elapsed: ${comparison.currentRun.elapsedFormatted} · ETA: ~${comparison.currentRun.remainingFormatted}`}>
-                            Elapsed {comparison.currentRun.elapsedFormatted}
+                          <small title={t('jobs.comparison.elapsedEta', { elapsed: comparison.currentRun.elapsedFormatted ?? '—', remaining: comparison.currentRun.remainingFormatted ?? '—' })}>
+                            {t('jobs.comparison.elapsed', { elapsed: comparison.currentRun.elapsedFormatted ?? '—' })}
                           </small>
                         </span>
                       ) : comparison.deltas.durationComparable === false ? (
                         <span className="jdr-comparison-run-value">
                           <strong>{comparison.currentRun.durationFormatted}</strong>
-                          <small title="In progress · ETA unavailable">In progress</small>
+                          <small title={t('jobs.comparison.inProgressHint')}>{t('jobs.comparison.inProgress')}</small>
                         </span>
                       ) : (
                         comparison.currentRun.durationFormatted
@@ -1733,7 +1769,7 @@ export function JobDiagnosticsReport({
                     <HistoricalRunCell run={historicalRunExtremes.worst} metric="duration" />
                     <td>
                       {comparison.deltas.durationComparable === false ? (
-                        <span className="jdr-comparison-change is-unavailable">In progress</span>
+                        <span className="jdr-comparison-change is-unavailable">{t('jobs.comparison.inProgress')}</span>
                       ) : (
                         <span className={`jdr-comparison-change ${comparisonDeltaTone(comparison.deltas.durationDeltaSec, false)}`}>
                           {comparison.currentRun.isProjectedDuration ? '~' : ''}{formatSignedDuration(comparison.deltas.durationDeltaSec)}
@@ -1742,7 +1778,7 @@ export function JobDiagnosticsReport({
                     </td>
                   </tr>
                   <tr data-testid="comparison-row-failure-rate">
-                    <th scope="row">Failure rate</th>
+                    <th scope="row">{t('jobs.comparison.failureRate')}</th>
                     <td>{comparison.currentRun.failureRatePercent.toFixed(1)}%</td>
                     <td>{comparison.baselineJob ? `${comparison.baselineJob.failureRatePercent.toFixed(1)}%` : '—'}</td>
                     <HistoricalRunCell run={historicalRunExtremes.best} metric="failureRate" />
@@ -1754,13 +1790,13 @@ export function JobDiagnosticsReport({
                     </td>
                   </tr>
                   <tr data-testid="comparison-row-completed-tasks">
-                    <th scope="row">Completed tasks</th>
+                    <th scope="row">{t('jobs.comparison.completedTasks')}</th>
                     <td>
                       {isLiveJob && comparison.currentRun.totalTasks > comparison.currentRun.completedTasks ? (
                         <span className="jdr-comparison-run-value">
                           <strong>{comparison.currentRun.completedTasks.toLocaleString()}</strong>
-                          <small title={`${comparison.currentRun.completedTasks.toLocaleString()} of ${comparison.currentRun.totalTasks.toLocaleString()} total tasks`}>
-                            of {comparison.currentRun.totalTasks.toLocaleString()}
+                          <small title={t('jobs.comparison.ofTotalHint', { completed: comparison.currentRun.completedTasks, total: comparison.currentRun.totalTasks })}>
+                            {t('jobs.comparison.ofTotal', { total: comparison.currentRun.totalTasks })}
                           </small>
                         </span>
                       ) : (
@@ -1783,9 +1819,9 @@ export function JobDiagnosticsReport({
             <div className="jdr-regression-empty">
               {availableHistoricalJobs.length === 0
                 ? (taskCountToleranceBoundary === Infinity
-                    ? 'No prior historical jobs were found.'
-                    : `No prior historical jobs within ±${taskCountTolerancePercent}% of this run's ${currentTaskCount.toLocaleString()} tasks were found.`)
-                : 'Select a similar-size historical job from the dropdown above to compute regression deltas.'}
+                    ? t('jobs.comparison.noPriorJobs')
+                    : t('jobs.comparison.noPriorWithin', { percent: taskCountTolerancePercent, count: currentTaskCount }))
+                : t('jobs.comparison.selectSimilar')}
             </div>
           )}
         </div>
@@ -1796,15 +1832,15 @@ export function JobDiagnosticsReport({
         <div className="jdr-section-title">
           <span>
             {isTerminal
-              ? 'Job Lifecycle Macro Performance Graphs'
-              : 'Real-Time Performance Graphs'}
+              ? t('jobs.graphs.titleLifecycle')
+              : t('jobs.graphs.titleLive')}
           </span>
           <span>
             {isTerminal
-              ? `Lifecycle axis · retained observation points only · ${finalSummary.totalDurationFormatted}`
+              ? t('jobs.graphs.subtitleLifecycle', { duration: finalSummary.totalDurationFormatted })
               : jobRuntimeSamples.length > 0
-                ? 'Last 3 minutes · job-wide Redis task counters and browser-captured latency/error observations'
-                : 'Last 3 minutes · backend interval observations captured while job details are open'}
+                ? t('jobs.graphs.subtitleLiveRedis')
+                : t('jobs.graphs.subtitleLiveBackend')}
           </span>
         </div>
 
@@ -1816,15 +1852,15 @@ export function JobDiagnosticsReport({
             expandedChartId={expandedChart?.id ?? null}
             expandedChartGroup={expandedChart?.group ?? null}
             onToggleExpand={toggleExpandedChart}
-            title={`Throughput Velocity (${chartThroughputLabel})`}
+            title={t('jobs.graphs.throughputTitle', { unit: chartThroughputDisplayLabel })}
             subtitle={
               hasJobRuntimeHistory
                 ? runtimeBucketMs > 1_000
-                  ? `Job-wide terminal-task counter delta per ${formatBucketDuration(runtimeBucketMs)} bucket, over the time its samples cover; gaps stay blank`
-                  : 'Job-wide terminal-task counter delta divided by each measured sample interval; gaps stay blank'
+                  ? t('jobs.graphs.throughputBucket', { bucket: formatBucketDuration(runtimeBucketMs) })
+                  : t('jobs.graphs.throughputInterval')
                 : isTerminal
-                  ? 'Browser-captured interval rates; no stored job-wide timeline is available'
-                  : 'Counter delta divided by elapsed time between backend readings; gaps stay blank'
+                  ? t('jobs.graphs.throughputBrowser')
+                  : t('jobs.graphs.throughputBackend')
             }
             referenceLines={throughputComparisonReferences}
             unit="/s"
@@ -1835,21 +1871,22 @@ export function JobDiagnosticsReport({
             timeScaleMode={isTerminal ? 'full' : 'live'}
             totalDurationFormatted={finalSummary.totalDurationFormatted}
             emptyMessage={isTerminal
-              ? 'No stored job-wide timeline is available; browser observations appear only if details were open during the job.'
-              : 'Waiting for a second timestamped backend reading...'}
+              ? t('jobs.graphs.emptyNoTimeline')
+              : t('jobs.graphs.waitingSecond')}
             series={[
               {
+                area: true,
                 name: hasJobRuntimeHistory
-                  ? `Job-wide ${chartThroughputLabel}`
-                  : `Observed ${chartThroughputLabel}`,
+                  ? t('jobs.graphs.jobWide', { unit: chartThroughputDisplayLabel })
+                  : t('jobs.graphs.observed', { unit: chartThroughputDisplayLabel }),
                 values: throughputChartValues,
                 color: 'var(--jdr-chart-primary, #388bfd)',
                 strokeWidth: 2,
               },
               {
-                name: `Observed rolling average (up to ${
-                  formatBucketDuration(hasJobRuntimeHistory ? runtimeAverageWindowMs : 5_000)
-                })`,
+                name: t('jobs.graphs.rollingAverage', {
+                  window: formatBucketDuration(hasJobRuntimeHistory ? runtimeAverageWindowMs : 5_000),
+                }),
                 values: throughputChartAverage,
                 color: 'var(--jdr-chart-secondary, #d29922)',
                 strokeWidth: 1.5,
@@ -1865,13 +1902,13 @@ export function JobDiagnosticsReport({
             expandedChartId={expandedChart?.id ?? null}
             expandedChartGroup={expandedChart?.group ?? null}
             onToggleExpand={toggleExpandedChart}
-            title="In-Flight Concurrency vs Route Ceiling"
+            title={t('jobs.graphs.concurrencyTitle')}
             subtitle={jobRuntimeSamples.length > 0
               ? runtimeBucketMs > 1_000
-                ? `Mean job-wide in-flight tasks per ${formatBucketDuration(runtimeBucketMs)} bucket against ${proxyCapacity.totalRoutes} configured routes`
-                : `Job-wide Redis in-flight task samples against ${proxyCapacity.totalRoutes} configured routes`
-              : `Observed running-task count against ${proxyCapacity.totalRoutes} configured routes`}
-            unit=" tasks"
+                ? t('jobs.graphs.concurrencyBucket', { bucket: formatBucketDuration(runtimeBucketMs), routes: proxyCapacity.totalRoutes })
+                : t('jobs.graphs.concurrencyRedis', { routes: proxyCapacity.totalRoutes })
+              : t('jobs.graphs.concurrencyObserved', { routes: proxyCapacity.totalRoutes })}
+            unit={` ${t('jobs.diagnostics.axisTasks')}`}
             timestamps={concurrencyChartTimestamps}
             maxLineGapMs={jobRuntimeSamples.length > 0 ? runtimeLineGapMs : MAX_CHART_LINE_GAP_MS}
             timeDomain={chartTimeDomain}
@@ -1879,16 +1916,17 @@ export function JobDiagnosticsReport({
             timeScaleMode={isTerminal ? 'full' : 'live'}
             totalDurationFormatted={finalSummary.totalDurationFormatted}
             emptyMessage={isTerminal
-              ? 'No stored job-wide timeline is available; browser observations appear only if details were open during the job.'
-              : 'Waiting for a timestamped backend reading...'}
+              ? t('jobs.graphs.emptyNoTimeline')
+              : t('jobs.graphs.waiting')}
             referenceLine={{
               value: proxyCapacity.totalRoutes,
-              label: `${proxyCapacity.totalRoutes} Route Ceiling`,
+              label: t('jobs.graphs.routeCeiling', { count: proxyCapacity.totalRoutes }),
               color: 'var(--jdr-chart-capacity, #f85149)',
             }}
             series={[
               {
-                name: 'Inflight Tasks',
+                name: t('jobs.graphs.inflightTasks'),
+                area: true,
                 values: concurrencyChartValues,
                 color: 'var(--jdr-chart-success, #3fb950)',
                 strokeWidth: 2,
@@ -1903,25 +1941,25 @@ export function JobDiagnosticsReport({
             expandedChartId={expandedChart?.id ?? null}
             expandedChartGroup={expandedChart?.group ?? null}
             onToggleExpand={toggleExpandedChart}
-            title="Latency Percentiles (Seconds)"
-            subtitle="p50 and p95 from the task sample returned with each browser-captured reading"
+            title={t('jobs.graphs.latencyTitle')}
+            subtitle={t('jobs.graphs.latencySubtitle')}
             unit="s"
             timestamps={chartTimestamps}
             timeDomain={chartTimeDomain}
             timeScaleMode={isTerminal ? 'full' : 'live'}
             totalDurationFormatted={finalSummary.totalDurationFormatted}
             emptyMessage={isTerminal
-              ? 'No browser-captured latency observations were retained; this chart records samples only while job details are open.'
-              : 'Waiting for a timestamped backend reading...'}
+              ? t('jobs.graphs.latencyEmpty')
+              : t('jobs.graphs.waiting')}
             series={[
               {
-                name: 'p50 Latency',
+                name: t('jobs.graphs.p50'),
                 values: latencyP50Series,
                 color: 'var(--jdr-chart-latency, #58a6ff)',
                 strokeWidth: 2,
               },
               {
-                name: 'p95 Latency',
+                name: t('jobs.graphs.p95'),
                 values: latencyP95Series,
                 color: 'var(--jdr-chart-tail, #bc8cff)',
                 strokeWidth: 1.8,
@@ -1936,23 +1974,24 @@ export function JobDiagnosticsReport({
             expandedChartId={expandedChart?.id ?? null}
             expandedChartGroup={expandedChart?.group ?? null}
             onToggleExpand={toggleExpandedChart}
-            title="Error Accumulation Stream"
+            title={t('jobs.graphs.errorsTitle')}
             subtitle={
               isTerminal
-                ? 'Error totals at captured observation times; blank spans are unobserved'
-                : 'Error total reported by the backend at each timestamped reading'
+                ? t('jobs.graphs.errorsTerminal')
+                : t('jobs.graphs.errorsLive')
             }
-            unit=" errs"
+            unit={` ${t('jobs.diagnostics.axisErrors')}`}
             timestamps={chartTimestamps}
             timeDomain={chartTimeDomain}
             timeScaleMode={isTerminal ? 'full' : 'live'}
             totalDurationFormatted={finalSummary.totalDurationFormatted}
             emptyMessage={isTerminal
-              ? 'No browser-captured error snapshots were retained; job-wide Redis history stores task counters, not error categories.'
-              : 'Waiting for a timestamped backend reading...'}
+              ? t('jobs.graphs.errorsEmpty')
+              : t('jobs.graphs.waiting')}
             series={[
               {
-                name: 'Errors',
+                name: t('jobs.graphs.errors'),
+                area: true,
                 values: errorVelocitySeries,
                 color: 'var(--jdr-chart-error, #f85149)',
                 strokeWidth: 2,
@@ -1968,9 +2007,9 @@ export function JobDiagnosticsReport({
       <div className="jdr-table-container jdr-network-section" data-testid="http-proxy-health">
         <div className="jdr-table-header-row">
           <div className="jdr-section-title" style={{ margin: 0 }}>
-            <span>HTTP & Proxy Health</span>
+            <span>{t('jobs.proxyHealth.title')}</span>
             <span>
-              {totalHttp.toLocaleString()} requests · {proxyAnomalies.filter((p) => p.status !== 'healthy').length} outliers
+              {t('jobs.proxyHealth.summary', { requests: totalHttp, outliers: proxyAnomalies.filter((p) => p.status !== 'healthy').length })}
             </span>
           </div>
           {proxyAnomalies.some((p) => p.status !== 'healthy') && (
@@ -1980,54 +2019,54 @@ export function JobDiagnosticsReport({
               onClick={handleCopyBadProxies}
             >
               <DiagnosticGlyph name="network">{copiedBadProxies ? '✓' : '📋'}</DiagnosticGlyph>
-              {copiedBadProxies ? ' Copied to Clipboard' : ' Copy Problematic Proxies'}
+              {' '}{copiedBadProxies ? t('jobs.proxyHealth.copied') : t('jobs.proxyHealth.copyProblem')}
             </button>
           )}
         </div>
 
-        <div className="jdr-http-summary" aria-label="HTTP response distribution">
+        <div className="jdr-http-summary" aria-label={t('jobs.proxyHealth.distributionLabel')}>
           {/* Stacked Percentage Bar */}
           <div className="jdr-http-bar-wrapper">
             {httpDistribution.ok200 > 0 && (
               <div
                 className="jdr-http-segment is-200"
                 style={{ width: `${pct200}%` }}
-                title={`200 OK: ${httpDistribution.ok200} (${pct200}%)`}
+                title={`${t('jobs.proxyHealth.ok')}: ${httpDistribution.ok200} (${pct200}%)`}
               />
             )}
             {httpDistribution.rateLimit429 > 0 && (
               <div
                 className="jdr-http-segment is-429"
                 style={{ width: `${pct429}%` }}
-                title={`429 Rate Limit: ${httpDistribution.rateLimit429} (${pct429}%)`}
+                title={`${t('jobs.proxyHealth.rateLimit')}: ${httpDistribution.rateLimit429} (${pct429}%)`}
               />
             )}
             {httpDistribution.forbidden403 > 0 && (
               <div
                 className="jdr-http-segment is-403"
                 style={{ width: `${pct403}%` }}
-                title={`403 Forbidden: ${httpDistribution.forbidden403} (${pct403}%)`}
+                title={`${t('jobs.proxyHealth.forbidden')}: ${httpDistribution.forbidden403} (${pct403}%)`}
               />
             )}
             {httpDistribution.notFound404 > 0 && (
               <div
                 className="jdr-http-segment is-404"
                 style={{ width: `${pct404}%` }}
-                title={`404 Not Found: ${httpDistribution.notFound404} (${pct404}%)`}
+                title={`${t('jobs.proxyHealth.notFound')}: ${httpDistribution.notFound404} (${pct404}%)`}
               />
             )}
             {httpDistribution.serverError5xx > 0 && (
               <div
                 className="jdr-http-segment is-5xx"
                 style={{ width: `${pct5xx}%` }}
-                title={`5xx Server Error: ${httpDistribution.serverError5xx} (${pct5xx}%)`}
+                title={`${t('jobs.proxyHealth.serverError')}: ${httpDistribution.serverError5xx} (${pct5xx}%)`}
               />
             )}
             {httpDistribution.timeoutErrors > 0 && (
               <div
                 className="jdr-http-segment is-timeout"
                 style={{ width: `${pctTimeout}%` }}
-                title={`Timeouts: ${httpDistribution.timeoutErrors} (${pctTimeout}%)`}
+                title={`${t('jobs.proxyHealth.timeouts')}: ${httpDistribution.timeoutErrors} (${pctTimeout}%)`}
               />
             )}
           </div>
@@ -2037,7 +2076,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-success, #2ea043)' }} />
-                200 OK
+                {t('jobs.proxyHealth.ok')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.ok200.toLocaleString()} ({pct200}%)
@@ -2047,7 +2086,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-warning, #d29922)' }} />
-                429 Limits
+                {t('jobs.proxyHealth.limits')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.rateLimit429.toLocaleString()} ({pct429}%)
@@ -2057,7 +2096,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-error, #f85149)' }} />
-                403 Forbidden
+                {t('jobs.proxyHealth.forbidden')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.forbidden403.toLocaleString()} ({pct403}%)
@@ -2067,7 +2106,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-not-found, #a371f7)' }} />
-                404 Not Found
+                {t('jobs.proxyHealth.notFound')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.notFound404.toLocaleString()} ({pct404}%)
@@ -2077,7 +2116,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-error, #da3633)' }} />
-                5xx Errors
+                {t('jobs.proxyHealth.serverErrors')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.serverError5xx.toLocaleString()} ({pct5xx}%)
@@ -2087,7 +2126,7 @@ export function JobDiagnosticsReport({
             <div className="jdr-http-summary-stat">
               <span className="jdr-http-code-label">
                 <i className="jdr-legend-dot" style={{ backgroundColor: 'var(--jdr-chart-timeout, #f0883e)' }} />
-                Timeouts
+                {t('jobs.proxyHealth.timeouts')}
               </span>
               <span className="jdr-http-code-count">
                 {httpDistribution.timeoutErrors.toLocaleString()} ({pctTimeout}%)
@@ -2102,17 +2141,17 @@ export function JobDiagnosticsReport({
             <input
               type="text"
               className="jdr-proxy-search-input"
-              placeholder="Filter by route URL, group, country..."
+              placeholder={t('jobs.proxyHealth.filterPlaceholder')}
               value={proxySearchTerm}
               onChange={(e) => setProxySearchTerm(e.target.value)}
-              aria-label="Filter proxy anomalies"
+              aria-label={t('jobs.proxyHealth.filterLabel')}
             />
             {proxySearchTerm && (
               <button
                 type="button"
                 className="jdr-search-clear-btn"
                 onClick={() => setProxySearchTerm('')}
-                aria-label="Clear search"
+                aria-label={t('jobs.proxyHealth.clearSearch')}
               >
                 ✕
               </button>
@@ -2125,62 +2164,62 @@ export function JobDiagnosticsReport({
               className={`jdr-filter-pill ${proxyStatusFilter === 'all' ? 'active' : ''}`}
               onClick={() => setProxyStatusFilter('all')}
             >
-              All ({proxyAnomalies.length})
+              {t('jobs.proxyHealth.allCount', { count: proxyAnomalies.length })}
             </button>
             <button
               type="button"
               className={`jdr-filter-pill is-danger ${proxyStatusFilter === 'critical' ? 'active' : ''}`}
               onClick={() => setProxyStatusFilter('critical')}
             >
-              Critical ({proxyAnomalies.filter((p) => p.status === 'critical').length})
+              {t('jobs.proxyHealth.criticalCount', { count: proxyAnomalies.filter((p) => p.status === 'critical').length })}
             </button>
             <button
               type="button"
               className={`jdr-filter-pill is-warning ${proxyStatusFilter === 'degraded' ? 'active' : ''}`}
               onClick={() => setProxyStatusFilter('degraded')}
             >
-              Degraded ({proxyAnomalies.filter((p) => p.status === 'degraded').length})
+              {t('jobs.proxyHealth.degradedCount', { count: proxyAnomalies.filter((p) => p.status === 'degraded').length })}
             </button>
             <button
               type="button"
               className={`jdr-filter-pill is-info ${proxyStatusFilter === '429' ? 'active' : ''}`}
               onClick={() => setProxyStatusFilter('429')}
             >
-              429 Limits ({proxyAnomalies.filter((p) => p.rateLimits429 > 0).length})
+              {t('jobs.proxyHealth.limitsCount', { count: proxyAnomalies.filter((p) => p.rateLimits429 > 0).length })}
             </button>
             <button
               type="button"
               className={`jdr-filter-pill is-warning ${proxyStatusFilter === 'timeouts' ? 'active' : ''}`}
               onClick={() => setProxyStatusFilter('timeouts')}
             >
-              Timeouts ({proxyAnomalies.filter((p) => p.timeouts > 0).length})
+              {t('jobs.proxyHealth.timeoutsCount', { count: proxyAnomalies.filter((p) => p.timeouts > 0).length })}
             </button>
           </div>
 
           <div className="jdr-proxy-sort-select-wrapper">
             <label htmlFor="jdr-sort-select" className="jdr-sort-label">
-              Sort:
+              {t('jobs.proxyHealth.sort')}
             </label>
             <select
               id="jdr-sort-select"
               className="jdr-sort-select"
               value={proxySortKey}
               onChange={(e) => setProxySortKey(e.target.value as ProxySortKey)}
-              aria-label="Sort proxy anomalies by"
+              aria-label={t('jobs.proxyHealth.sortLabel')}
             >
-              <option value="anomalyScore">Anomaly Severity</option>
-              <option value="failures">Failures</option>
-              <option value="rateLimits429">429 Rate Limits</option>
-              <option value="timeouts">Timeouts</option>
-              <option value="avgLatencySec">Latency</option>
-              <option value="totalAttempts">Total Requests</option>
+              <option value="anomalyScore">{t('jobs.proxyHealth.sortSeverity')}</option>
+              <option value="failures">{t('jobs.proxyHealth.failures')}</option>
+              <option value="rateLimits429">{t('jobs.proxyHealth.rateLimits')}</option>
+              <option value="timeouts">{t('jobs.proxyHealth.timeouts')}</option>
+              <option value="avgLatencySec">{t('jobs.proxyHealth.latency')}</option>
+              <option value="totalAttempts">{t('jobs.proxyHealth.totalRequests')}</option>
             </select>
             <button
               type="button"
               className="jdr-sort-order-btn"
               onClick={() => setProxySortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-              title={`Toggle sort order (current: ${proxySortOrder})`}
-              aria-label="Toggle sort order"
+              title={t('jobs.proxyHealth.toggleSortHint', { order: proxySortOrder === 'desc' ? t('jobs.proxyHealth.orderDesc') : t('jobs.proxyHealth.orderAsc') })}
+              aria-label={t('jobs.proxyHealth.toggleSort')}
             >
               {proxySortOrder === 'desc' ? '↓' : '↑'}
             </button>
@@ -2191,21 +2230,21 @@ export function JobDiagnosticsReport({
           {filteredAndSortedProxies.length === 0 ? (
             <p className="jdr-chart-empty">
               {proxyAnomalies.length === 0
-                ? 'No proxy telemetry available yet.'
-                : 'No proxy routes match your active filter/search criteria.'}
+                ? t('jobs.proxyHealth.noTelemetry')
+                : t('jobs.proxyHealth.noMatches')}
             </p>
           ) : (
             <table className="jdr-proxy-table">
               <thead>
                 <tr>
-                  <th>Proxy Route</th>
-                  <th>Group / Location</th>
-                  <th>Total Requests</th>
-                  <th>Failures</th>
-                  <th>429 Rate Limits</th>
-                  <th>Timeouts</th>
-                  <th>Avg Latency</th>
-                  <th>Health Status / Primary Issue</th>
+                  <th>{t('jobs.proxyHealth.colRoute')}</th>
+                  <th>{t('jobs.proxyHealth.colGroup')}</th>
+                  <th>{t('jobs.proxyHealth.totalRequests')}</th>
+                  <th>{t('jobs.proxyHealth.failures')}</th>
+                  <th>{t('jobs.proxyHealth.rateLimits')}</th>
+                  <th>{t('jobs.proxyHealth.timeouts')}</th>
+                  <th>{t('jobs.proxyHealth.colAvgLatency')}</th>
+                  <th>{t('jobs.proxyHealth.colHealth')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2214,9 +2253,9 @@ export function JobDiagnosticsReport({
                     <td className="jdr-proxy-url">{anomaly.displayUrl}</td>
                     <td>
                       {anomaly.countryFlag && <span>{anomaly.countryFlag} </span>}
-                      {anomaly.group || anomaly.country || (anomaly.proxyUrl === 'direct' ? 'Direct / Default' : 'Unassigned')}
+                      {anomaly.group || anomaly.country || (anomaly.proxyUrl === 'direct' ? t('jobs.proxyHealth.directDefault') : t('jobs.proxyHealth.unassigned'))}
                     </td>
-                    <td>{anomaly.totalAttempts.toLocaleString()}</td>
+                    <td>{anomaly.totalAttempts.toLocaleString(getFormatLocale())}</td>
                     <td>
                       <span
                         style={{
@@ -2284,13 +2323,13 @@ export function JobDiagnosticsReport({
               <span className="jdr-accordion-chevron" aria-hidden="true">
                 {isTelemetryDetailsExpanded ? '▼' : '▶'}
               </span>
-              <h3>Telemetry & Sampling Details</h3>
+              <h3>{t('jobs.timing.detailsTitle')}</h3>
             </button>
             <div hidden={!isTelemetryDetailsExpanded} className="jdr-collapsible-body">
               <div className="jdr-telemetry-details-grid">
                 {finalSummary.steadyStateEfficiencyPercent != null && (
                   <div className="jdr-telemetry-detail-item">
-                    <span className="jdr-detail-label">Steady-State Efficiency (10–90%)</span>
+                    <span className="jdr-detail-label">{t('jobs.timing.steadyState')}</span>
                     <span className="jdr-detail-val">{finalSummary.steadyStateEfficiencyPercent.toFixed(1)}%</span>
                     <span className="jdr-detail-desc">
                       {(finalSummary.occupancyGapClassification ?? 'nominal').replaceAll('_', ' ')}
@@ -2299,33 +2338,33 @@ export function JobDiagnosticsReport({
                 )}
                 {finalSummary.workersSeen != null && finalSummary.expectedWorkers != null && (
                   <div className="jdr-telemetry-detail-item">
-                    <span className="jdr-detail-label">Worker Participation</span>
+                    <span className="jdr-detail-label">{t('jobs.timing.participation')}</span>
                     <span className="jdr-detail-val">{finalSummary.workersSeen} / {finalSummary.expectedWorkers}</span>
-                    <span className="jdr-detail-desc">Active workers participating in execution</span>
+                    <span className="jdr-detail-desc">{t('jobs.timing.participationDesc')}</span>
                   </div>
                 )}
                 {(finalSummary.readyTimelineNonemptyPercent != null || finalSummary.readyNonemptySamples != null) && (
                   <div className="jdr-telemetry-detail-item">
-                    <span className="jdr-detail-label">Ready Queue Availability</span>
+                    <span className="jdr-detail-label">{t('jobs.timing.readyAvailability')}</span>
                     <span className="jdr-detail-val">
                       {finalSummary.readyTimelineNonemptyPercent != null
-                        ? `${finalSummary.readyTimelineNonemptyPercent}% covered`
-                        : 'Sampled'}
+                        ? t('jobs.timing.covered', { percent: finalSummary.readyTimelineNonemptyPercent })
+                        : t('jobs.timing.sampled')}
                     </span>
                     <span className="jdr-detail-desc">
                       {finalSummary.readyTimelineNonemptyPercent != null
-                        ? `Ready tasks observed in ${finalSummary.readyTimelineNonemptyPercent}% of ${finalSummary.readyTimelineCoveredSeconds?.toFixed(1) ?? '0.0'}s time-sampled intervals`
-                        : `Ready tasks observed in ${finalSummary.readyNonemptySamples?.toLocaleString()}/${finalSummary.readySampleCount?.toLocaleString()} completion checks`}
+                        ? t('jobs.timing.readyTimeline', { percent: finalSummary.readyTimelineNonemptyPercent, seconds: finalSummary.readyTimelineCoveredSeconds?.toFixed(1) ?? '0.0' })
+                        : t('jobs.timing.readyChecks', { seen: finalSummary.readyNonemptySamples ?? 0, total: finalSummary.readySampleCount ?? 0 })}
                     </span>
                   </div>
                 )}
                 {telemetry.quality && !telemetry.quality.isCompleteTaskSample && (
                   <div className="jdr-telemetry-detail-item">
-                    <span className="jdr-detail-label">Task Sample Scope</span>
+                    <span className="jdr-detail-label">{t('jobs.timing.sampleScope')}</span>
                     <span className="jdr-detail-val">
                       {telemetry.quality.loadedTaskCount?.toLocaleString() ?? '—'} / {telemetry.quality.totalTaskCount?.toLocaleString() ?? '—'}
                     </span>
-                    <span className="jdr-detail-desc">Metrics scoped to loaded task sample</span>
+                    <span className="jdr-detail-desc">{t('jobs.timing.sampleScopeDesc')}</span>
                   </div>
                 )}
               </div>
@@ -2343,13 +2382,13 @@ export function JobDiagnosticsReport({
               <span className="jdr-accordion-chevron" aria-hidden="true">
                 {isLedgerTimingExpanded ? '▼' : '▶'}
               </span>
-              <h3>Ledger Checkpoint Timing</h3>
+              <h3>{t('jobs.timing.ledgerTitle')}</h3>
               <span className="jdr-toggle-count">
-                ({Object.keys(telemetry.ledgerStats ?? {}).filter(([name]) => !name.endsWith('_execution') && !name.endsWith('_admission')).length} stages)
+                {t('jobs.timing.stages', { count: Object.keys(telemetry.ledgerStats ?? {}).filter(([name]) => !name.endsWith('_execution') && !name.endsWith('_admission')).length })}
               </span>
             </button>
             <div hidden={!isLedgerTimingExpanded} className="jdr-collapsible-body">
-              <table className="jdr-proxy-table"><thead><tr><th>Stage</th><th>Calls</th><th>Mean total wait</th><th>Mean SQL call</th><th>Mean admission and dispatch</th><th>Mean batch queue wait</th><th>Mean thread wait</th><th>Mean event-loop resume</th></tr></thead>
+              <table className="jdr-proxy-table"><thead><tr><th>{t('jobs.timing.colStage')}</th><th>{t('jobs.timing.colCalls')}</th><th>{t('jobs.timing.colTotalWait')}</th><th>{t('jobs.timing.colSql')}</th><th>{t('jobs.timing.colAdmission')}</th><th>{t('jobs.timing.colBatchWait')}</th><th>{t('jobs.timing.colThreadWait')}</th><th>{t('jobs.timing.colResume')}</th></tr></thead>
                 <tbody>{Object.entries(telemetry.ledgerStats ?? {}).filter(([name]) => !name.endsWith('_execution') && !name.endsWith('_admission')).map(([name, stats]) => {
                   const count = Math.max(1, stats.count);
                   const threadWait = telemetry.ledgerStats?.[`${name}_thread_wait_admission`];
@@ -2358,11 +2397,11 @@ export function JobDiagnosticsReport({
                   return <tr key={name}><td>{name.replaceAll('_', ' ')}</td><td>{stats.count}</td><td>{(stats.ms / count).toFixed(2)}ms</td>
                     <td>{((telemetry.ledgerStats?.[`${name}_execution`]?.ms ?? 0) / count).toFixed(2)}ms</td>
                     <td>{((telemetry.ledgerStats?.[`${name}_admission`]?.ms ?? 0) / count).toFixed(2)}ms</td>
-                    <td>{batchWait ? `${(batchWait.ms / count).toFixed(2)}ms` : 'Unavailable'}</td>
-                    <td>{threadWait ? `${(threadWait.ms / count).toFixed(2)}ms` : 'Unavailable'}</td>
-                    <td>{resume ? `${(resume.ms / count).toFixed(2)}ms` : 'Unavailable'}</td></tr>;
+                    <td>{batchWait ? `${(batchWait.ms / count).toFixed(2)}ms` : t('jobs.timing.unavailable')}</td>
+                    <td>{threadWait ? `${(threadWait.ms / count).toFixed(2)}ms` : t('jobs.timing.unavailable')}</td>
+                    <td>{resume ? `${(resume.ms / count).toFixed(2)}ms` : t('jobs.timing.unavailable')}</td></tr>;
                 })}</tbody></table>
-              <p>Batch queue wait, thread wait and event-loop resume subdivide admission and dispatch. Progress is inside handler time; writer preparation is inside writer admission; finish is inside terminal time. SQL call time includes connection checkout and commit. These timings are nested.</p>
+              <p>{t('jobs.timing.ledgerNote')}</p>
             </div>
           </section>
         )}
@@ -2377,17 +2416,17 @@ export function JobDiagnosticsReport({
               <span className="jdr-accordion-chevron" aria-hidden="true">
                 {isTerminalTimingExpanded ? '▼' : '▶'}
               </span>
-              <h3>Terminal State Timing Detail</h3>
+              <h3>{t('jobs.timing.terminalTitle')}</h3>
               <span className="jdr-toggle-count">
-                ({Object.keys(telemetry.terminalStats ?? {}).length} stages)
+                {t('jobs.timing.stages', { count: Object.keys(telemetry.terminalStats ?? {}).length })}
               </span>
             </button>
             <div hidden={!isTerminalTimingExpanded} className="jdr-collapsible-body">
-              <table className="jdr-proxy-table"><thead><tr><th>Stage</th><th>Count</th><th>Mean</th></tr></thead>
+              <table className="jdr-proxy-table"><thead><tr><th>{t('jobs.timing.colStage')}</th><th>{t('jobs.timing.colCount')}</th><th>{t('jobs.timing.colMean')}</th></tr></thead>
                 <tbody>{Object.entries(telemetry.terminalStats ?? {}).map(([name, stats]) => (
                   <tr key={name}><td>{name}</td><td>{stats.count}</td><td>{(stats.ms / Math.max(1, stats.count)).toFixed(2)}ms</td></tr>
                 ))}</tbody></table>
-              <p>Finish-lock wait and output persistence are nested within before counter; do not add them to phase totals.</p>
+              <p>{t('jobs.timing.terminalNote')}</p>
             </div>
           </section>
         )}
@@ -2402,16 +2441,16 @@ export function JobDiagnosticsReport({
               <span className="jdr-accordion-chevron" aria-hidden="true">
                 {isGuestAuthExpanded ? '▼' : '▶'}
               </span>
-              <div className="jdr-section-title" style={{ margin: 0 }}>Guest auth initialization detail</div>
+              <div className="jdr-section-title" style={{ margin: 0 }}>{t('jobs.timing.guestTitle')}</div>
             </button>
             <div hidden={!isGuestAuthExpanded} className="jdr-collapsible-body">
-              <table><thead><tr><th>Observation</th><th>Count</th><th>Mean per observation</th></tr></thead>
+              <table><thead><tr><th>{t('jobs.timing.colObservation')}</th><th>{t('jobs.timing.colCount')}</th><th>{t('jobs.timing.colMeanPer')}</th></tr></thead>
                 <tbody>{Object.entries(telemetry.guestAuthStats ?? {}).map(([name, stats]) => (
                   <tr key={name}><td>{name.replaceAll('_', ' ')}</td><td>{stats.count}</td>
                     <td>{(stats.count > 0 ? stats.ms / stats.count : 0).toFixed(2)} ms</td></tr>
                 ))}</tbody>
               </table>
-              <p>These spans are inside guest initialization; counters and nested timings are not additive.</p>
+              <p>{t('jobs.timing.guestNote')}</p>
             </div>
           </div>
         )}
@@ -2427,21 +2466,21 @@ export function JobDiagnosticsReport({
               <span className="jdr-accordion-chevron" aria-hidden="true">
                 {isMpsRefillExpanded ? '▼' : '▶'}
               </span>
-              <span className="jdr-refill-trace-title">MPS refill stages</span>
-              <span className="jdr-toggle-count jdr-refill-trace-count">Latest {mpsRefillTrace.length} trace events loaded · newest 16 shown</span>
+              <span className="jdr-refill-trace-title">{t('jobs.timing.refillTitle')}</span>
+              <span className="jdr-toggle-count jdr-refill-trace-count">{t('jobs.timing.refillCount', { count: mpsRefillTrace.length })}</span>
             </button>
             <div className="jdr-refill-trace-body" hidden={!isMpsRefillExpanded}>
               <div className="jdr-refill-trace-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>Observed at</th>
-                      <th>Cycle</th>
-                      <th>Stage</th>
-                      <th>Since prior stage in cycle</th>
-                      <th>Batch</th>
-                      <th>Ready / active</th>
-                      <th>Controls / stop reason</th>
+                      <th>{t('jobs.timing.colObservedAt')}</th>
+                      <th>{t('jobs.timing.colCycle')}</th>
+                      <th>{t('jobs.timing.colStage')}</th>
+                      <th>{t('jobs.timing.colSince')}</th>
+                      <th>{t('jobs.timing.colBatch')}</th>
+                      <th>{t('jobs.timing.colReady')}</th>
+                      <th>{t('jobs.timing.colControls')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2480,17 +2519,17 @@ export function JobDiagnosticsReport({
                   <span className="jdr-accordion-chevron" aria-hidden="true">
                     {isRouteLookupExpanded ? '▼' : '▶'}
                   </span>
-                  <span>Per-Route User Lookup Timing</span>
+                  <span>{t('jobs.timing.routeTitle')}</span>
                   <InfoTooltip
-                    ariaLabel="Route lookup timing explanation"
+                    ariaLabel={t('jobs.timing.routeExplanation')}
                     content={
                       <div>
                         <p style={{ margin: '0 0 0.45rem' }}>
-                          Route IDs are opaque labels; proxy hosts and credentials are omitted. The outcome cell shows found/no match/lookup error/timeout/lookup canceled/guest-init failure/guest-init canceled counts, with recorded/attempt coverage. Showing up to the {ROUTE_LOOKUP_DISPLAY_LIMIT} slowest routes by mean initial user lookup time.
+                          {t('jobs.timing.routeHelp', { limit: ROUTE_LOOKUP_DISPLAY_LIMIT })}
                         </p>
                         {finalSummary.routeLookupStats == null && (
                           <p style={{ margin: 0, color: 'var(--color-text-secondary, #8b949e)', fontStyle: 'italic' }}>
-                            Per-route timings are unavailable for this run or backend version.
+                            {t('jobs.timing.routeUnavailableNote')}
                           </p>
                         )}
                       </div>
@@ -2499,8 +2538,8 @@ export function JobDiagnosticsReport({
                 </span>
                 <span>
                   {finalSummary.routeLookupStats == null
-                    ? 'Unavailable'
-                    : `${routeLookupRows.length.toLocaleString()} route(s)`}
+                    ? t('jobs.timing.unavailable')
+                    : t('jobs.timing.routesCount', { count: routeLookupRows.length })}
                 </span>
               </div>
             </button>
@@ -2509,35 +2548,35 @@ export function JobDiagnosticsReport({
             {routeLookupRows.length === 0 ? (
               <p className="jdr-chart-empty" style={{ margin: '0.5rem 0' }}>
                 {finalSummary.routeLookupStats == null
-                  ? 'Unavailable'
-                  : 'No route-level lookup observations were recorded.'}
+                  ? t('jobs.timing.unavailable')
+                  : t('jobs.timing.routeEmpty')}
               </p>
             ) : (
               <table className="jdr-proxy-table">
                 <thead>
                   <tr>
-                    <th>Route ID</th>
-                    <th>Primary / hedge / fallback</th>
-                    <th>Deferred / healthy / retry</th>
-                    <th>Route Attempts</th>
-                    <th>Lookups</th>
-                    <th>Outcomes (n; found/no match/error/timeout/lookup canceled/init fail/init canceled)</th>
-                    <th>Mean Guest Init</th>
-                    <th>Mean User Lookup</th>
-                    <th>Mean Route Active</th>
+                    <th>{t('jobs.timing.colRouteId')}</th>
+                    <th>{t('jobs.timing.colSelection')}</th>
+                    <th>{t('jobs.timing.colHealthSelection')}</th>
+                    <th>{t('jobs.timing.colAttempts')}</th>
+                    <th>{t('jobs.timing.colLookups')}</th>
+                    <th>{t('jobs.timing.colOutcomes')}</th>
+                    <th>{t('jobs.timing.colGuestInit')}</th>
+                    <th>{t('jobs.timing.colUserLookup')}</th>
+                    <th>{t('jobs.timing.colRouteActive')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {routeLookupRows.slice(0, ROUTE_LOOKUP_DISPLAY_LIMIT).map(([routeId, route]) => (
                     <tr key={routeId}>
                       <td><code>{routeId}</code></td>
-                      <td>{[route.primary_selected_count, route.hedge_selected_count, route.fallback_selected_count].map(value => value ?? "Unavailable").join(" / ")}</td>
-                      <td>{[route.deferred_selected_count, route.healthy_selected_count, route.retry_selected_count].map(value => value ?? "Unavailable").join(" / ")}</td>
+                      <td>{[route.primary_selected_count, route.hedge_selected_count, route.fallback_selected_count].map(value => value ?? t('jobs.timing.unavailable')).join(" / ")}</td>
+                      <td>{[route.deferred_selected_count, route.healthy_selected_count, route.retry_selected_count].map(value => value ?? t('jobs.timing.unavailable')).join(" / ")}</td>
                       <td>{route.route_attempts.toLocaleString()}</td>
                       <td>{route.lookup_observations.toLocaleString()}</td>
                       <td>{formatRouteLookupOutcomes(route)}</td>
                       <td>{route.mean_guest_init_ms.toFixed(2)}ms</td>
-                      <td>{route.mean_lookup_ms != null ? `${route.mean_lookup_ms.toFixed(2)}ms` : 'Unavailable'}</td>
+                      <td>{route.mean_lookup_ms != null ? `${route.mean_lookup_ms.toFixed(2)}ms` : t('jobs.timing.unavailable')}</td>
                       <td>{route.mean_route_active_ms.toFixed(2)}ms</td>
                     </tr>
                   ))}

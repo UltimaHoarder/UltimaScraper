@@ -19,6 +19,8 @@ export async function browseContentLibrary(
   if (options?.order) params.order = options.order;
   if (options?.includeFlags?.length) params.include_flags = options.includeFlags.join(',');
   if (options?.excludeFlags?.length) params.exclude_flags = options.excludeFlags.join(',');
+  if (options?.minDuration != null) params.min_duration = options.minDuration.toString();
+  if (options?.maxDuration != null) params.max_duration = options.maxDuration.toString();
   if (options?.page) params.page = options.page.toString();
   if (options?.pageSize) params.page_size = options.pageSize.toString();
   if (options?.includeTotal === false) params.include_total = 'false';

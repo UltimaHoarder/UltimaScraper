@@ -1,5 +1,6 @@
 import type { AuthCredential } from '../../../../api/types/auths';
 import type { JobTemplateResponse } from '../../../../api/types/jobs';
+import { useI18n } from '../../../../i18n/i18n';
 
 interface JobCreatorTemplatePreviewSidebarProps {
   selectedTemplate: JobTemplateResponse;
@@ -24,6 +25,7 @@ export function JobCreatorTemplatePreviewSidebar({
   activeAuths,
   templateParams,
 }: JobCreatorTemplatePreviewSidebarProps) {
+  const { t } = useI18n();
   const usernames = templateUsesUsernameParam ? templateUsernames : ['__all__'];
   const selectedContentTypes = Array.isArray(templateParams.content_types)
     ? (templateParams.content_types as string[])
@@ -40,7 +42,7 @@ export function JobCreatorTemplatePreviewSidebar({
       <div className="creator-section">
         <h3 className="section-title">
           <span className="section-icon">📋</span>
-          Task Preview
+          {t('jobs.creator.preview.title')}
           {(templateUsesUsernameParam ? templateUsernames.length > 0 : true) && (
             <span className="task-count-badge">{checkingSubData ? '…' : previewTaskCount}</span>
           )}
@@ -49,8 +51,8 @@ export function JobCreatorTemplatePreviewSidebar({
         {templateUsesUsernameParam && templateUsernames.length === 0 ? (
           <div className="empty-queue">
             <span className="empty-icon">👤</span>
-            <p className="empty-title">No usernames yet</p>
-            <p className="empty-hint">Add usernames on the left to preview tasks</p>
+            <p className="empty-title">{t('jobs.creator.preview.emptyTitle')}</p>
+            <p className="empty-hint">{t('jobs.creator.preview.emptyHint')}</p>
           </div>
         ) : (
           <div className="template-preview">

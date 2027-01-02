@@ -12,7 +12,7 @@ for (const theme of ['ultima-atlas'] as const) {
       candidate_offset: 0, next_candidate_offset: 200, next_batch_size: 200,
       has_next_batch: true,
     } }));
-    await page.goto('/tools');
+    await page.goto('/tools?tool=mps');
     await expect(page.getByRole('heading', { name: 'ID-space map', exact: true })).toBeVisible();
     const create = page.getByRole('button', { name: 'Create Job', exact: true });
     await expect(create).toBeVisible();
@@ -34,12 +34,14 @@ for (const theme of ['ultima-atlas'] as const) {
       await expect(create).toBeEnabled();
     }
     await page.screenshot({ path: info.outputPath('mps-id-space-map.png'), fullPage: true });
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Only the tool's own dialog is open.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.getByRole('button', { name: 'Configure lookup routes' }).click();
     await expect(page.getByRole('dialog', { name: 'Lookup routes', exact: true })).toBeVisible();
     await expect(page.getByText('http://proxy1.example:8080', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Only the tool's own dialog is open.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(page.getByText('Candidate IDs (Preview)', { exact: true })).toHaveCount(0);
     await page.clock.install();
     await create.click();

@@ -13,6 +13,7 @@ import {
   executeOrder,
   getOrder,
   listOrders,
+  moveOrderedPerformer,
 } from '../../../api/orders';
 import type {
   AssignSpenderRequest,
@@ -20,6 +21,7 @@ import type {
   OrderDetailResponse,
   OrderItemInfo,
   OrderListResponse,
+  OrderSummary,
   SpenderAssignment,
 } from '../../../api/types/orders';
 import { isTypingTarget } from '../../../shared/lib/keyboard';
@@ -29,68 +31,6 @@ import {
   statusOrder,
   withSizeEstimates,
 } from '../lib/ordersUtils';
-
-function updateCalculatedSpenderAssignment(
-  current: CalculateOrderResponse | null,
-  performerId: number,
-  spenderUserId: number | null,
-): CalculateOrderResponse | null {
-  if (!current) {
-    return current;
-  }
-
-  const nextItems = current.items.map((item) => {
-    if (item.id !== performerId) {
-      return item;
-    }
-
-    const spenderUsername =
-      spenderUserId !== null
-        ? current.spenders.find((spender) => spender.auth_id === spenderUserId)?.username ?? null
-        : null;
-
-    return {
-      ...item,
-      spender_user_id: spenderUserId,
-      spender_username: spenderUsername,
-    };
-  });
-
-  const nextSpenders = current.spenders.map((spender) => {
-    const assignedItems = nextItems.filter(
-      (item) => item.status !== 'completed' && item.spender_user_id === spender.auth_id,
-    );
-    const assignedCost = assignedItems.reduce(
-      (total, item) => total + (typeof item.price === 'number' ? item.price : 0),
-      0,
-    );
-
-    return {
-      ...spender,
-      assigned_count: assignedItems.length,
-      assigned_cost: assignedCost,
-    };
-  });
-
-  const totalCost = nextItems.reduce((total, item) => {
-    if (item.status === 'completed' || item.spender_user_id === null) {
-      return total;
-    }
-    return total + (typeof item.price === 'number' ? item.price : 0);
-  }, 0);
-
-  const unassignedCount = nextItems.filter(
-    (item) => item.status !== 'completed' && item.spender_user_id === null,
-  ).length;
-
-  return {
-    ...current,
-    items: nextItems,
-    spenders: nextSpenders,
-    total_cost: totalCost,
-    unassigned_count: unassignedCount,
-  };
-}
 
 export function useOrdersPageController() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -142,6 +82,14 @@ export function useOrdersPageController() {
     refetchInterval: selectedOrderId !== null ? ORDERS_LIVE_REFRESH_MS : false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+  });
+
+  // Every order, whatever the status filter, to offer as a place to move items.
+  const moveTargetsQuery = useQuery<OrderListResponse>({
+    queryKey: ['orders', 'move-targets'],
+    enabled: selectedOrderId !== null,
+    queryFn: () => listOrders({ limit: 200, offset: 0 }),
+    refetchOnWindowFocus: true,
   });
 
   const createMutation = useMutation({
@@ -236,7 +184,17 @@ export function useOrdersPageController() {
     onSuccess: (response) => {
       if (response.success) {
         queryClient.invalidateQueries({ queryKey: ['order-detail'] });
-        showToast('Prices refreshed', 'success');
+        const changed = response.prices_updated ?? 0;
+        showToast(
+          changed > 0
+            ? `Balances refreshed, ${changed} ${changed === 1 ? 'price' : 'prices'} changed`
+            : 'Balances and prices refreshed',
+          'success',
+        );
+        // The plan depends on these balances, which no item change will signal.
+        if (response.order?.status === 'pending' || response.order?.status === 'incomplete') {
+          calculateMutation.mutate({ id: response.order.id, silent: true });
+        }
       } else {
         showToast(response.error || 'Check failed', 'error');
       }
@@ -260,6 +218,32 @@ export function useOrdersPageController() {
     onError: (error: Error) => showToast(`Delete failed: ${error.message}`, 'error'),
   });
 
+  const moveItemMutation = useMutation({
+    mutationFn: ({
+      item,
+      targetOrderId,
+    }: {
+      item: OrderItemInfo;
+      targetOrderId: number | null;
+    }) => moveOrderedPerformer(item.id, { order_id: targetOrderId }),
+    onSuccess: (response, { item, targetOrderId }) => {
+      if (response.success) {
+        setCalcData(null);
+        queryClient.invalidateQueries({ queryKey: ['order-detail'] });
+        const movedTo = response.target_order_id ?? targetOrderId;
+        const where = targetOrderId === null ? 'new order' : 'order';
+        showToast(
+          `Moved @${item.username || item.user_id} to ${where}${movedTo !== null ? ` #${movedTo}` : ''}`,
+          'success',
+        );
+      } else {
+        showToast(response.error || 'Failed to move', 'error');
+      }
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+    onError: (error: Error) => showToast(`Move failed: ${error.message}`, 'error'),
+  });
+
   const deleteAllUsersMutation = useMutation({
     mutationFn: deleteOrderPerformers,
     onSuccess: (response) => {
@@ -281,18 +265,12 @@ export function useOrdersPageController() {
       performerId: number;
       request: AssignSpenderRequest;
     }) => assignOrderedPerformerSpender(performerId, request),
-    onSuccess: (response, vars) => {
+    onSuccess: (response) => {
       if (response.success) {
-        setCalcData((current) =>
-          updateCalculatedSpenderAssignment(
-            current,
-            vars.performerId,
-            vars.request.spender_user_id,
-          ),
-        );
-
         const orderId = response.item?.order_id ?? selectedOrderId;
         if (orderId !== null) {
+          // The backend decides whether this spender can actually pay.
+          calculateMutation.mutate({ id: orderId, silent: true });
           queryClient.invalidateQueries({ queryKey: ['order-detail', orderId] });
         } else {
           queryClient.invalidateQueries({ queryKey: ['order-detail'] });
@@ -329,6 +307,19 @@ export function useOrdersPageController() {
     [orders, selectedOrderId],
   );
   const resolvedSelectedOrderId = selectedOrder?.id ?? null;
+
+  const moveTargets = useMemo<OrderSummary[]>(() => {
+    if (!selectedOrder) {
+      return [];
+    }
+    return (moveTargetsQuery.data?.orders ?? []).filter(
+      (order) =>
+        order.id !== selectedOrder.id &&
+        (order.status === 'pending' || order.status === 'incomplete') &&
+        order.site_id === selectedOrder.site_id &&
+        order.order_type === selectedOrder.order_type,
+    );
+  }, [moveTargetsQuery.data?.orders, selectedOrder]);
 
   useEffect(() => {
     const nextParams = new URLSearchParams(searchParams);
@@ -483,6 +474,8 @@ export function useOrdersPageController() {
     handleDismissToast,
     handleSelectOrder,
     isLoading: ordersQuery.isLoading,
+    movePending: moveItemMutation.isPending,
+    moveTargets,
     ordersLoadErrorMessage,
     setFormPrice,
     setFormSite,
@@ -506,6 +499,8 @@ export function useOrdersPageController() {
     onDeleteAllUsers: (orderId: number) => deleteAllUsersMutation.mutate(orderId),
     onDeleteItem: (itemId: number) => deleteItemMutation.mutate(itemId),
     onDeleteOrder: (orderId: number) => deleteOrderMutation.mutate(orderId),
+    onMoveItem: (item: OrderItemInfo, targetOrderId: number | null) =>
+      moveItemMutation.mutate({ item, targetOrderId }),
     onExecuteOrder: (orderId: number) => executeMutation.mutate(orderId),
     hasError: Boolean(ordersQuery.error),
   };

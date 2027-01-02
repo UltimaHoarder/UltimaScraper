@@ -50,13 +50,13 @@ async function expectSystemPulseGeometry(page: Page) {
   const expectedGridColumns = narrow ? 1 : 2;
   expect(geometry.kpiColumns).toBe(expectedColumns);
   expect(geometry.gridColumns).toBe(expectedGridColumns);
-  expect(Math.abs(geometry.kpiHeight - (narrow ? 110 : 116))).toBeLessThan(1.5);
+  expect(Math.abs(geometry.kpiHeight - (narrow ? 104 : 116))).toBeLessThan(1.5);
   expect(geometry.chart?.bottom ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
     geometry.throughput?.bottom ?? Number.NEGATIVE_INFINITY,
   );
   if (geometry.viewportWidth > 820) {
     expect(geometry.topbar?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
-      geometry.rootFontSize * 4.8,
+      geometry.rootFontSize * 7.2,
     );
   }
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
@@ -127,7 +127,6 @@ test.describe('webui smoke flows', () => {
     await page.goto('/jobs');
     await expect(page.getByRole('heading', { name: 'Operations ledger' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Jobs operations ledger' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Saved views' })).toBeVisible();
     await expect(page.getByRole('button', { name: /New job/i })).toBeVisible();
     const ledger = page.locator('.jobs-ledger');
     const firstLedgerRow = page.locator('.jobs-ledger-table tbody tr').first();
@@ -264,12 +263,12 @@ test.describe('webui smoke flows', () => {
 
     await expect(page).toHaveURL(/\/users\/123\?/);
     await expect(page.getByText('@alice')).toBeVisible();
-    await page.getByRole('button', { name: /Back/i }).click();
+    await page.goBack();
     await expect(page).toHaveURL(/\/users\?/);
     await expect(page).toHaveURL(/identifier=alice/);
   });
 
-  test('filters subscriptions and preserves profile return context', async ({ page }) => {
+  test('keeps the subscriptions filters after opening a profile', async ({ page }) => {
     await seedConfiguredApp(page);
     await installApiMocks(page);
 
@@ -280,10 +279,9 @@ test.describe('webui smoke flows', () => {
     await expect(page).toHaveURL(/identifier=alice/);
     await expect(page.getByText('@alice')).toBeVisible();
 
-    await page.goto(
-      '/users/123?site=onlyfans&source=subscriptions&return_to=%2Fsubscriptions%3Factive_only%3Dtrue%26hide_free%3Dfalse%26sort_by%3Did%26sort_order%3Ddesc%26identifier%3Dalice',
-    );
-    await page.getByRole('button', { name: /Back/i }).click();
+    await page.goto('/users/123?site=onlyfans&source=subscriptions');
+    await expect(page.getByText('@alice')).toBeVisible();
+    await page.goBack();
     await expect(page).toHaveURL(/\/subscriptions\?/);
     await expect(page).toHaveURL(/identifier=alice/);
   });

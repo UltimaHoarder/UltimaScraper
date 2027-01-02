@@ -45,13 +45,13 @@ describe('StatisticsActivityChart', () => {
     await waitFor(() => expect(within(chart).getByRole('combobox', { name: 'Accounts time range' })).not.toBeDisabled());
     expect(within(chart).getByRole('combobox', { name: 'Accounts time range' })).toHaveValue('all');
     expect(within(chart).queryByRole('combobox', { name: 'Account date' })).not.toBeInTheDocument();
-    expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'month', 'all', 'join_date', 'onlyfans');
+    expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'month', 'all', 'join_date', 'onlyfans', false, undefined, undefined, undefined);
     expect(chart).toHaveTextContent('12 accounts');
     expect(chart).toHaveTextContent('Partial bucket');
     fireEvent.change(within(chart).getByRole('combobox', { name: 'Group accounts by' }), { target: { value: 'day' } });
-    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'day', 'all', 'join_date', 'onlyfans'));
+    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'day', 'all', 'join_date', 'onlyfans', false, undefined, undefined, undefined));
     fireEvent.change(within(chart).getByRole('combobox', { name: 'Group accounts by' }), { target: { value: 'year' } });
-    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'year', 'all', 'join_date', 'onlyfans'));
+    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('accounts', 'year', 'all', 'join_date', 'onlyfans', false, undefined, undefined, undefined));
 
   });
 
@@ -65,12 +65,13 @@ describe('StatisticsActivityChart', () => {
     fireEvent.keyDown(chart, { key: 'ArrowLeft' });
     expect(document.querySelector('.statistics-three__readout')).toHaveTextContent('11 Oct, 01:00 UTC');
     fireEvent.change(screen.getByRole('combobox', { name: 'Group posts by' }), { target: { value: 'minute' } });
-    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'minute', 'all', 'join_date', undefined));
+    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'minute', 'all', 'join_date', undefined, false, undefined, undefined, undefined));
     fireEvent.change(screen.getByRole('combobox', { name: 'Group posts by' }), { target: { value: 'day' } });
-    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'day', 'all', 'join_date', undefined));
+    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'day', 'all', 'join_date', undefined, false, undefined, undefined, undefined));
     await screen.findByRole('img', { name: 'Posts per day bar graph' });
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh posts' }));
-    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'day', 'all', 'join_date', undefined, true));
+    fireEvent.click(screen.getByRole('button', { name: 'Show live posts' }));
+    await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'day', 'all', 'join_date', undefined, true, undefined, undefined, undefined));
+    expect(screen.getByRole('button', { name: 'Back to the posts snapshot' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows source failure without displaying a fake zero series', async () => {
@@ -112,7 +113,7 @@ it('keeps hourly custom dates, full totals, and cumulative counts while navigati
   fireEvent.change(screen.getByLabelText('Posts through'), { target: { value: '2026-10-10' } });
   api.getStatisticsActivity.mockResolvedValue(makeStatisticsActivity({ interval: 'hour', range: 'custom', start_at: '2020-01-15T00:00:00Z', end_at: '2026-10-11T00:00:00Z', window_start_at: '2026-10-10T00:00:00Z', window_end_at: '2026-10-10T03:00:00Z', bucket_count: 59000, bucket_offset: 57000, completed_bucket_count: 58999, coverage_end_at: '2026-10-11T00:00:00Z', sites: [{ site: 'onlyfans', available: true, availability_error: null, undated_count: 8, total_count: 100, completed_count: 100, before_window_count: 90, points: [{ bucket_started_at: '2026-10-10T02:00:00Z', count: 10 }] }] }));
   fireEvent.click(screen.getByRole('button', { name: 'Apply dates' }));
-  await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'hour', 'custom', 'join_date', undefined, false, { start: '2020-01-15', end: '2026-10-10' }));
+  await waitFor(() => expect(api.getStatisticsActivity).toHaveBeenCalledWith('posts', 'hour', 'custom', 'join_date', undefined, false, { start: '2020-01-15', end: '2026-10-10' }, undefined, undefined));
   expect(screen.queryByRole('slider', { name: 'Pan posts history' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
   await screen.findByRole('img', { name: 'Posts per hour bar graph' });

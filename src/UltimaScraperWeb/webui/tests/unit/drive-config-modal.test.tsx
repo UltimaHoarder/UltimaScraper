@@ -132,7 +132,7 @@ function savedSettingsResponse(
 }
 
 describe('DriveConfigModal', () => {
-  it('saves the scan_existing flag for download directories', async () => {
+  it('saves the scan_existing flag and priority for download directories', async () => {
     const configFixture: DirectoryConfigInfo = {
       path: '/mnt/storage-pool/downloads',
       setup_type: 'download',
@@ -140,6 +140,7 @@ describe('DriveConfigModal', () => {
       store: true,
       scan_existing: true,
       overflow: true,
+      priority: 2,
     };
     vi.mocked(getDirectoryConfig).mockResolvedValue({
       success: true,
@@ -183,6 +184,9 @@ describe('DriveConfigModal', () => {
     );
 
     fireEvent.click(scanExistingCheckbox);
+    const priority = screen.getByLabelText(/consolidation priority/i);
+    expect(priority).toHaveValue(2);
+    fireEvent.change(priority, { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     await waitFor(() => {
@@ -193,6 +197,7 @@ describe('DriveConfigModal', () => {
         store: true,
         scan_existing: false,
         overflow: true,
+        priority: 5,
       });
     });
     expect(

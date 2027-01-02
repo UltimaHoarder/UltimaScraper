@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { setLocale } from '../../src/i18n/i18n';
 
 // findBy*/waitFor default to 1s. Under parallel workers a full workspace can
 // take longer to render, so the default failed different tests on each run
@@ -80,6 +81,8 @@ if (typeof window !== 'undefined' && typeof window.HTMLMediaElement !== 'undefin
 
 afterEach(() => {
   cleanup();
+  // English is already loaded, so this applies before the next test starts.
+  void setLocale('en', { persist: false });
   try {
     localStorageMock.clear();
     sessionStorageMock.clear();

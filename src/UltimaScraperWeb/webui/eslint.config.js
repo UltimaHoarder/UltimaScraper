@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // public/translations holds Firefox's translation engine, as published.
+  globalIgnores(['dist', 'public/translations']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

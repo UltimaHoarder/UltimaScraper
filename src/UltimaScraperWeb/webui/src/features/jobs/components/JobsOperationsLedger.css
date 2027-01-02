@@ -162,7 +162,10 @@
 
 .jobs-ledger-popover > button {
   display: grid;
+  justify-content: start;
+  justify-items: start;
   gap: 0.12rem;
+  width: 100%;
   padding: 0.5rem;
   border: 0;
   border-radius: var(--radius-sm, 4px);
@@ -613,6 +616,9 @@
 }
 
 .jobs-ledger-table thead th > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
   width: 100%;
   padding: 0;
   border: 0;
@@ -646,7 +652,7 @@
 .jobs-ledger-table td:nth-child(2) { width: 5.1rem; }
 .jobs-ledger-table th:nth-child(3),
 .jobs-ledger-table td:nth-child(3) { width: 6.4rem; }
-.jobs-ledger-table .jobs-ledger-cell-job { width: 14rem; }
+.jobs-ledger-table .jobs-ledger-cell-job { width: 14rem; text-align: left; }
 .jobs-ledger-table th:last-child,
 .jobs-ledger-table td:last-child { width: 3rem; text-align: center; overflow: visible; }
 
@@ -656,6 +662,8 @@
 .jobs-ledger-table th > button > code {
   display: block;
   min-width: 0;
+  width: 100%;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -678,7 +686,11 @@
 .jobs-ledger-target-detail-compact { display: none; }
 
 .jobs-ledger-cell-job > button {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  justify-items: start;
   gap: 0.08rem;
   width: 100%;
   min-width: 0;
@@ -1099,13 +1111,19 @@
   }
 
   .jobs-ledger-table tbody .jobs-ledger-cell-job > button {
-    justify-items: center;
-    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    justify-items: start;
+    text-align: left;
+    width: 100%;
   }
 
   .jobs-ledger-table tbody .jobs-ledger-cell-job strong,
   .jobs-ledger-table tbody .jobs-ledger-cell-job code {
-    text-align: center;
+    text-align: left;
+    width: 100%;
   }
 
   .jobs-ledger-table tbody .jobs-ledger-cell-actions {

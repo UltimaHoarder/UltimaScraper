@@ -43,6 +43,7 @@ export interface UsersStats {
 export const USER_FILTER_OPTIONS = [
   { key: 'performer', label: 'Performer' },
   { key: 'subscribed', label: 'Subscribed' },
+  { key: 'downloaded', label: 'Downloaded' },
 ] as const;
 
 export type UserFilterKey = (typeof USER_FILTER_OPTIONS)[number]['key'];
@@ -52,6 +53,7 @@ export type UserFilterMap = Record<UserFilterKey, UserFilterState>;
 export const DEFAULT_USER_FILTERS: UserFilterMap = {
   performer: 'include',
   subscribed: 'none',
+  downloaded: 'none',
 };
 
 export const SEX_FILTER_OPTIONS = [
@@ -250,6 +252,10 @@ export function applyUsersLoadoutState(
     filters.subscribed_filter === 'include' || filters.subscribed_filter === 'exclude'
       ? filters.subscribed_filter
       : 'none';
+  const downloadedFilter: UserFilterState =
+    filters.downloaded_filter === 'include' || filters.downloaded_filter === 'exclude'
+      ? filters.downloaded_filter
+      : 'none';
   const sortByValue = normalizeUsersSortBy(
     typeof filters.sort_by === 'string' ? filters.sort_by : null,
     favoriteOnly
@@ -264,6 +270,7 @@ export function applyUsersLoadoutState(
     nextGender,
     performerFilter,
     subscribedFilter,
+    downloadedFilter,
     sortByValue,
     sortOrderValue,
     minPrice: typeof filters.min_price === 'string' ? filters.min_price : '',

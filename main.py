@@ -24,7 +24,6 @@ load_env()
 
 if TYPE_CHECKING:
     from ultima_scraper_backend.config import UltimaScraperCollectionConfig
-
     from ultima_webui_server.launcher import ViteDevServer, WebUIServer
 
 logger = logging.getLogger(__name__)
@@ -183,7 +182,7 @@ def _read_runtime_power_command(pid: int | None = None) -> dict[str, Any] | None
     try:
         data = json.loads(command_path.read_text())
         return data if isinstance(data, dict) else None
-    except Exception:
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return None
     finally:
         try:
@@ -230,6 +229,11 @@ class ShutdownRequest:
         signal.signal(signal.SIGINT, shutdown._handle_signal)
         if RESTART_SIGNAL is not None:
             signal.signal(RESTART_SIGNAL, shutdown._handle_signal)
+            # A launcher started from an Electron terminal (the Claude desktop
+            # app's, for one) inherits a mask that blocks SIGUSR1, so restart
+            # requests would stay pending forever. Children started after this
+            # inherit the unblocked mask.
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {RESTART_SIGNAL})
         return shutdown
 
 
@@ -941,7 +945,7 @@ def run_ticket_command(args: list[str]) -> int:
                 s.connect(("8.8.8.8", 80))
                 host = s.getsockname()[0]
                 s.close()
-            except Exception:
+            except OSError:
                 host = socket.gethostname()
         port = (runtime_env_value("CONTROL_PORT") or "").strip() or "21121"
         public_url = f"http://{host}:{port}"

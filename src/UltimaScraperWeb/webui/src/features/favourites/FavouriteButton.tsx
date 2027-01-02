@@ -11,9 +11,26 @@ const sameEntity = (item: FavouriteKey, entity: FavouriteKey) => item.site === e
 const mapPages = (list: FavouriteList, update: (page: FavouritePage, index: number) => FavouritePage): FavouriteList =>
   'pages' in list ? { ...list, pages: list.pages.map(update) } : update(list, 0);
 
-interface Props { entity: FavouriteKey; initialFavorite?: boolean; fallback?: ReactNode; className?: string; details?: string; displayLabel?: string }
+interface Props {
+  entity: FavouriteKey;
+  initialFavorite?: boolean;
+  fallback?: ReactNode;
+  className?: string;
+  activeClassName?: string;
+  details?: string;
+  displayLabel?: string;
+  displayUnfavouriteLabel?: string;
+}
 
-function ActiveFavouriteButton({ entity, initialFavorite, className, details, displayLabel }: Props) {
+function ActiveFavouriteButton({
+  entity,
+  initialFavorite,
+  className,
+  activeClassName,
+  details,
+  displayLabel,
+  displayUnfavouriteLabel,
+}: Props) {
   const client = useQueryClient();
   const key = favouriteKey(entity);
   const [error, setError] = useState<string | null>(null);
@@ -63,10 +80,21 @@ function ActiveFavouriteButton({ entity, initialFavorite, className, details, di
   });
   const state = query.data;
   const pending = mutation.isPending || state?.pending;
-  const label = state?.favourited ? 'Remove favourite' : 'Add favourite';
+  const isFavourited = Boolean(state?.favourited);
+  const label = isFavourited ? 'Remove favourite' : 'Add favourite';
+  const unfavouriteLabel =
+    displayUnfavouriteLabel ??
+    (displayLabel?.toLowerCase() === 'favorite' ? 'Unfavorite' : 'Unfavourite');
+  const renderedText =
+    displayLabel !== undefined
+      ? (isFavourited ? unfavouriteLabel : displayLabel)
+      : (isFavourited ? '★' : '☆');
+  const resolvedClass =
+    isFavourited && activeClassName ? activeClassName : (className ?? '');
+
   return <span className="favourite-control">
-    <button type="button" className={`favourite-button ${state?.favourited ? 'is-favourite' : ''} ${className ?? ''}`}
-      aria-label={`${label} ${entity.entity_type} ${entity.entity_id}`} aria-pressed={state?.favourited ?? false}
+    <button type="button" className={`favourite-button ${isFavourited ? 'is-favourite' : ''} ${resolvedClass}`}
+      aria-label={`${label} ${entity.entity_type} ${entity.entity_id}`} aria-pressed={isFavourited}
       title={error ?? query.error?.message ?? (details ? `${label} · ${details}` : label)} disabled={!state || Boolean(pending)}
       onClick={event => {
         event.stopPropagation();
@@ -75,7 +103,7 @@ function ActiveFavouriteButton({ entity, initialFavorite, className, details, di
         // the gap before React Query runs the optimistic callback.
         client.setQueryData(key, { ...state, pending: true });
         mutation.mutate(!state?.favourited);
-      }}>{displayLabel ?? (state?.favourited ? '★' : '☆')}</button>
+      }}>{renderedText}</button>
     {(error || query.error) && <span className="favourite-error" role="alert">{error ?? query.error?.message}</span>}
   </span>;
 }

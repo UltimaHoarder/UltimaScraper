@@ -33,6 +33,7 @@ import {
   templateParamToTaskParam,
 } from '../../features/jobs/lib/jobCreatorUtils';
 import './JobCreator.css';
+import { t, useI18n } from '../../i18n/i18n';
 
 export interface JobCreatorChanges {
   tasksChanged: boolean;
@@ -92,6 +93,8 @@ export function JobCreator({
   initialSchedule,
   onSubmit,
 }: JobCreatorProps) {
+  // Re-renders on a language change; the text below uses the module `t`.
+  useI18n();
   const queryClient = useQueryClient();
 
   const initialSelectedAuthId =
@@ -290,13 +293,13 @@ export function JobCreator({
   const submitJobMutation = useMutation({
     mutationFn: async () => {
       if (creatorMode === 'tasks' && !jobName.trim()) {
-        throw new Error('Job name is required');
+        throw new Error(t('jobs.creator.errors.nameRequired'));
       }
 
       if (creatorMode === 'template') {
-        if (!selectedTemplateId) throw new Error('Please select a template');
+        if (!selectedTemplateId) throw new Error(t('jobs.creator.errors.selectTemplate'));
         if (templateUsesUsernameParam && templateUsernames.length === 0) {
-          throw new Error('Add at least one username');
+          throw new Error(t('jobs.creator.errors.addUsername'));
         }
         if (selectedTemplate) {
           for (const param of selectedTemplate.parameters) {
@@ -326,14 +329,14 @@ export function JobCreator({
           | undefined;
         if (scheduleEnabled) {
           if (scheduleType === 'once') {
-            if (!scheduleAt) throw new Error('Schedule time is required for a one-time job');
+            if (!scheduleAt) throw new Error(t('jobs.creator.errors.scheduleRequired'));
             const scheduledDate = new Date(scheduleAt);
-            if (Number.isNaN(scheduledDate.getTime())) throw new Error('Schedule time is invalid');
+            if (Number.isNaN(scheduledDate.getTime())) throw new Error(t('jobs.creator.errors.scheduleInvalid'));
             templateSchedule = { scheduled_for: scheduledDate.toISOString() };
           } else if (scheduleType === 'interval') {
             const interval = Number(intervalValue);
             if (!Number.isFinite(interval) || interval <= 0) {
-              throw new Error('Interval must be greater than 0');
+              throw new Error(t('jobs.creator.errors.intervalPositive'));
             }
             const unitSeconds =
               intervalUnit === 'days' ? 86400 : intervalUnit === 'hours' ? 3600 : 60;
@@ -343,7 +346,7 @@ export function JobCreator({
             };
           } else {
             const cron = cronExpression.trim();
-            if (!cron) throw new Error('Cron expression is required');
+            if (!cron) throw new Error(t('jobs.creator.errors.cronRequired'));
             templateSchedule = { cron };
           }
         }
@@ -406,8 +409,8 @@ export function JobCreator({
         if (batchEntries.length === 0) {
           throw new Error(
             templateUsesUsernameParam
-              ? 'None of the selected performers have any subscription history on any active auth.'
-              : 'No active auths are available for this template.'
+              ? t('jobs.creator.errors.noSubscriptionHistory')
+              : t('jobs.creator.errors.noActiveAuths')
           );
         }
 
@@ -423,12 +426,12 @@ export function JobCreator({
       }
 
       if (missingRequiredTasks) {
-        throw new Error('At least one task is required');
+        throw new Error(t('jobs.creator.errors.taskRequired'));
       }
 
       const trimmedTemplateName = templateName.trim() || jobName.trim();
       if (mode === 'create' && saveAsTemplate && !trimmedTemplateName) {
-        throw new Error('Template name is required when saving as a template');
+        throw new Error(t('jobs.creator.errors.templateNameRequired'));
       }
 
       let schedule:
@@ -442,17 +445,17 @@ export function JobCreator({
       if (scheduleEnabled) {
         if (scheduleType === 'once') {
           if (!scheduleAt) {
-            throw new Error('Schedule time is required for a one-time job');
+            throw new Error(t('jobs.creator.errors.scheduleRequired'));
           }
           const scheduledDate = new Date(scheduleAt);
           if (Number.isNaN(scheduledDate.getTime())) {
-            throw new Error('Schedule time is invalid');
+            throw new Error(t('jobs.creator.errors.scheduleInvalid'));
           }
           schedule = { scheduled_for: scheduledDate.toISOString() };
         } else if (scheduleType === 'interval') {
           const interval = Number(intervalValue);
           if (!Number.isFinite(interval) || interval <= 0) {
-            throw new Error('Interval must be greater than 0');
+            throw new Error(t('jobs.creator.errors.intervalPositive'));
           }
           const unitSeconds =
             intervalUnit === 'days' ? 86400 : intervalUnit === 'hours' ? 3600 : 60;
@@ -463,7 +466,7 @@ export function JobCreator({
         } else {
           const cron = cronExpression.trim();
           if (!cron) {
-            throw new Error('Cron expression is required');
+            throw new Error(t('jobs.creator.errors.cronRequired'));
           }
           schedule = { cron };
         }
@@ -766,14 +769,14 @@ export function JobCreator({
                   setShowUsernameSuggestions(true);
                 }
               }}
-              placeholder={param.placeholder || 'Start typing to search...'}
+              placeholder={param.placeholder || t('jobs.creator.searchPlaceholder')}
               className="field-input"
               autoComplete="off"
             />
             {showUsernameSuggestions && (usernameSearch.length >= 2 || loadingUsernames) && (
               <div className="username-suggestions" ref={suggestionsRef}>
                 {loadingUsernames ? (
-                  <div className="suggestion-loading">Searching...</div>
+                  <div className="suggestion-loading">{t('jobs.creator.searching')}</div>
                 ) : usernameSuggestions.length > 0 ? (
                   usernameSuggestions.map((subscription) => (
                     <div
@@ -790,7 +793,7 @@ export function JobCreator({
                   ))
                 ) : debouncedSearch.length >= 2 ? (
                   <div className="suggestion-empty">
-                    No matches found. You can still type a username manually.
+                    {t('jobs.creator.noMatchesManual')}
                   </div>
                 ) : null}
               </div>
@@ -817,7 +820,7 @@ export function JobCreator({
       <div className="job-creator">
         <div className="loading-state">
           <div className="spinner" />
-          <p>Loading task types...</p>
+          <p>{t('jobs.creator.loadingTaskTypes')}</p>
         </div>
       </div>
     );
@@ -833,15 +836,15 @@ export function JobCreator({
     <div className="job-creator">
       <div className="creator-header">
         <div>
-          <h2>{mode === 'edit' ? 'Edit Job' : 'Create New Job'}</h2>
+          <h2>{mode === 'edit' ? t('jobs.creator.editTitle') : t('jobs.creator.createTitle')}</h2>
           <p className="creator-subtitle">
             {mode === 'edit'
-              ? 'Update the job configuration and schedule'
-              : 'Configure and schedule a new scraping job'}
+              ? t('jobs.creator.editSubtitle')
+              : t('jobs.creator.createSubtitle')}
           </p>
         </div>
         {onCancel && (
-          <button className="btn-close" onClick={onCancel} title="Close">
+          <button className="btn-close" onClick={onCancel} title={t('jobs.creator.close')}>
             ×
           </button>
         )}
@@ -863,14 +866,14 @@ export function JobCreator({
           onClick={() => setCreatorMode('tasks')}
           type="button"
         >
-          Build from Tasks
+          {t('jobs.creator.buildFromTasks')}
         </button>
         <button
           className={`mode-btn${creatorMode === 'template' ? ' mode-btn--active' : ''}`}
           onClick={() => setCreatorMode('template')}
           type="button"
         >
-          Use Template
+          {t('jobs.creator.useTemplate')}
         </button>
       </div>
 
@@ -917,7 +920,7 @@ export function JobCreator({
                   onChange={(event) => setIgnoreSpaceRequirements(event.target.checked)}
                   className="field-checkbox"
                 />
-                <span>Ignore storage space checks</span>
+                <span>{t('jobs.creator.ignoreStorage')}</span>
               </label>
             </section>
 

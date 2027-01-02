@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -20,11 +21,19 @@ if os.environ.get("USR_TEST_USE_CONFIGURED_SERVICES") != "1":
     _ISOLATED_CONFIG_HOME = tempfile.mkdtemp(prefix="usr-test-config-")
     os.environ["XDG_CONFIG_HOME"] = _ISOLATED_CONFIG_HOME
 
+# Keep test runs out of the real logs/runtime directory (and errors-*.log).
+_ISOLATED_LOG_ROOT: str | None = None
+if "USR_LOG_DIR" not in os.environ and "LOG_ROOT" not in os.environ:
+    _ISOLATED_LOG_ROOT = tempfile.mkdtemp(prefix="usr-test-logs-")
+    os.environ["LOG_ROOT"] = _ISOLATED_LOG_ROOT
+    os.environ["USR_LOG_DIR"] = os.path.join(_ISOLATED_LOG_ROOT, "runtime")
+
 # Running downloads on this host record reserved drive space in a shared file;
 # a test must neither see those nor leave its own behind.
+_ISOLATED_RESERVATIONS_DIR = tempfile.mkdtemp(prefix="usr-test-reservations-")
 os.environ.setdefault(
     "ULTIMA_DRIVE_RESERVATIONS_FILE",
-    os.path.join(tempfile.mkdtemp(prefix="usr-test-reservations-"), "drive_reservations.json"),
+    os.path.join(_ISOLATED_RESERVATIONS_DIR, "drive_reservations.json"),
 )
 
 
@@ -69,8 +78,14 @@ def no_site_databases(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     del config
-    if _ISOLATED_CONFIG_HOME is not None:
-        shutil.rmtree(_ISOLATED_CONFIG_HOME, ignore_errors=True)
+    root = logging.getLogger()
+    for handler in root.handlers[:]:
+        if (handler.name or "").startswith("usr-runtime:"):
+            root.removeHandler(handler)
+            handler.close()
+    for temp_dir in (_ISOLATED_CONFIG_HOME, _ISOLATED_LOG_ROOT, _ISOLATED_RESERVATIONS_DIR):
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 @pytest.fixture

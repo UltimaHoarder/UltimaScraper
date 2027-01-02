@@ -74,6 +74,7 @@ from .local_services import available as local_services_available
 from .proxy import BackendProxy, BackendUnreachable
 from .self_update import SelfUpdater, self_update_router
 from .store import DeploymentRecord, Store
+from .translations import TranslationsMirror, translations_router
 from .tunnels import TunnelManager, TunnelUnavailable
 from .vault import Vault, load_or_create_key
 
@@ -766,6 +767,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(install_router(installer, auth))
     app.include_router(deployment_router(installer, auth))
     app.include_router(self_update_router(self_updater, auth))
+    app.include_router(translations_router(TranslationsMirror(settings.data_dir / "translations"), auth.require))
 
     # ---- Proxies -------------------------------------------------------
 

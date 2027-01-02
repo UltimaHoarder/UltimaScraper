@@ -234,6 +234,57 @@ async def test_downloads_and_scrape_routes_follow_the_tasks_proxy(api_routes: li
         assert guest_sessions.get_auth_proxy_url(guest) == C
 
 
+async def test_tasks_starting_together_spread_across_the_proxies(api_routes: list[str | None]) -> None:
+    config = _config(_network(onlyfans_7=AuthProxyPool(proxy_ids=[A, B])))
+    redis = fakeredis.aioredis.FakeRedis()
+    entered = asyncio.Event()
+    chosen: list[str | None] = []
+
+    async def run(task_id: str) -> None:
+        async with auth_proxy_pools.task_proxy(config, redis, site="OnlyFans", auth_id=7, task_id=task_id) as proxy_id:
+            chosen.append(proxy_id)
+            if len(chosen) == 4:
+                entered.set()
+            await entered.wait()
+
+    await asyncio.gather(*(run(f"t{index}") for index in range(4)))
+
+    assert sorted(chosen) == sorted([A, A, B, B])
+    assert await auth_proxy_pools.TaskProxyLeases(redis).running([A, B]) == {A: 0, B: 0}
+
+
+async def test_a_429_moves_the_task_and_its_lease_to_another_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: dict[str, Any] = {}
+
+    @contextlib.contextmanager
+    def use_proxy(proxy_url: str | None, *, fallbacks: Any = (), on_switch: Any = None) -> Iterator[None]:
+        given.update(proxy_url=proxy_url, fallbacks=list(fallbacks), on_switch=on_switch)
+        yield
+
+    monkeypatch.setattr(auth_proxy_pools, "_api_use_proxy", lambda: use_proxy)
+    monkeypatch.setattr(
+        "ultima_scraper_backend.usapi_initializer.resolve_proxy_url",
+        lambda proxy_id, config=None: proxy_id.replace("://", "://user:secret@"),
+    )
+    config = _config(_network(onlyfans_7=AuthProxyPool(proxy_ids=[A, B, C])))
+    redis = fakeredis.aioredis.FakeRedis()
+    leases = auth_proxy_pools.TaskProxyLeases(redis)
+    secret = lambda url: url.replace("://", "://user:secret@")  # noqa: E731
+
+    async with auth_proxy_pools.task_proxy(config, redis, site="OnlyFans", auth_id=7, task_id="t") as chosen:
+        assert chosen == A
+        # The others, from the one after the chosen proxy.
+        assert given["fallbacks"] == [secret(B), secret(C)]
+        assert await leases.running([A, B, C]) == {A: 1, B: 0, C: 0}
+        given["on_switch"](secret(A), secret(C))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert await leases.running([A, B, C]) == {A: 0, B: 0, C: 1}
+        # Files still come through the proxy the task started on.
+        assert auth_proxy_pools.current_task_proxy_url() == secret(A)
+    assert await leases.running([A, B, C]) == {A: 0, B: 0, C: 0}
+
+
 # -- Saving and guarding an account's proxies ---------------------------------
 
 
@@ -252,13 +303,54 @@ def stored_config(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return config
 
 
-def test_editing_an_account_saves_its_proxies_under_the_settings_version(stored_config: SimpleNamespace) -> None:
-    from ultima_scraper_backend.api.routes.auths import save_auth_proxy_pool
+def test_editing_an_account_saves_its_proxies_under_the_settings_version(
+    stored_config: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ultima_scraper_backend.api.routes import auths
 
-    assert save_auth_proxy_pool("OnlyFans", 7, [C, A], ["fast"]) == C
+    announced: list[tuple[Any, list[str]]] = []
+
+    async def announce(config: Any, changed: list[str]) -> bool:
+        announced.append((config, changed))
+        return True
+
+    monkeypatch.setattr(auths, "announce_config_saved", announce)
+    assert asyncio.run(auths.save_auth_proxy_pool("OnlyFans", 7, [C, A], ["fast"])) == C
     (network, version), = stored_config.saved
     assert version == 3
     assert network.auth_proxy_pools["onlyfans:7"] == AuthProxyPool(proxy_ids=[C, A], proxy_groups=["fast"])
+    # Running workers reload the network settings, or they never see the list.
+    assert [changed for _config, changed in announced] == [["network"]]
+
+
+def test_saved_settings_are_announced_to_every_worker_on_the_scope() -> None:
+    import json
+
+    from ultima_scraper_backend.config_events import announce_config_saved
+    from ultima_scraper_backend.redis_channels import CONFIG_EVENTS_CHANNEL
+
+    published: list[tuple[str, dict[str, Any]]] = []
+
+    class Redis:
+        is_connected = True
+
+        async def publish(self, channel: str, message: str) -> bool:
+            published.append((channel, json.loads(message)))
+            return True
+
+    saved = SimpleNamespace(
+        settings_id=4, settings_version=9, settings_updated_at="t", config_write_backend=lambda: "scope-a"
+    )
+    unsaved = SimpleNamespace(settings_id=None, settings_version=None, config_write_backend=lambda: "scope-a")
+
+    assert asyncio.run(announce_config_saved(saved, ["network"], redis=Redis()))
+    assert not asyncio.run(announce_config_saved(unsaved, ["network"], redis=Redis()))
+    (channel, event), = published
+    assert channel == CONFIG_EVENTS_CHANNEL
+    assert event["type"] == "settings_updated"
+    assert (event["settings_scope"], event["version"], event["changed_fields"]) == ("scope-a", 9, ["network"])
+    # No target backend: every backend and worker sharing the scope reloads.
+    assert "target_backend_id" not in event
 
 
 def test_an_unknown_group_or_one_with_no_enabled_proxy_is_refused(stored_config: SimpleNamespace) -> None:
@@ -266,11 +358,11 @@ def test_an_unknown_group_or_one_with_no_enabled_proxy_is_refused(stored_config:
     from ultima_scraper_backend.api.routes.auths import save_auth_proxy_pool
 
     with pytest.raises(HTTPException) as unknown:
-        save_auth_proxy_pool("OnlyFans", 7, [], ["slow"])
+        asyncio.run(save_auth_proxy_pool("OnlyFans", 7, [], ["slow"]))
     assert unknown.value.status_code == 409
     stored_config.settings.network.proxies = [Proxy(url=D, enabled=False, group="off")]
     with pytest.raises(HTTPException):
-        save_auth_proxy_pool("OnlyFans", 7, [], ["off"])
+        asyncio.run(save_auth_proxy_pool("OnlyFans", 7, [], ["off"]))
     assert stored_config.saved == []
 
 
@@ -286,7 +378,7 @@ def test_a_settings_change_meanwhile_is_reported_as_a_conflict(
 
     monkeypatch.setattr(auths, "persist_config_snapshot", conflict)
     with pytest.raises(HTTPException) as refused:
-        auths.save_auth_proxy_pool("OnlyFans", 7, [A, B], [])
+        asyncio.run(auths.save_auth_proxy_pool("OnlyFans", 7, [A, B], []))
     assert refused.value.status_code == 409
 
 
@@ -436,3 +528,50 @@ async def test_the_setup_wizard_stores_each_accounts_proxies(monkeypatch: pytest
         "onlyfans:41": AuthProxyPool(proxy_ids=[C, A]),
         "onlyfans:42": AuthProxyPool(proxy_groups=["fast"]),
     }
+
+
+async def test_task_proxy_maps_site_user_id_to_auth_row_id(
+    api_routes: list[str | None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tasks carry UserAuthModel.user_id while auth_proxy_pools is keyed by UserAuthModel.id."""
+    auth_proxy_pools._USER_TO_AUTH_ROW_ID.clear()
+    lookups: list[tuple[str, int]] = []
+
+    def fake_lookup(db_manager: Any, site: str, user_id: int) -> int | None:
+        lookups.append((site, user_id))
+        return 4321 if (site.lower(), user_id) == ("onlyfans", 900000001) else None
+
+    monkeypatch.setattr(auth_proxy_pools, "_lookup_auth_row_id", fake_lookup)
+    config = _config(_network(onlyfans_4321=AuthProxyPool(proxy_ids=[A, B])))
+    redis = fakeredis.aioredis.FakeRedis()
+    fake_db = object()
+
+    async with auth_proxy_pools.task_proxy(
+        config, redis, site="OnlyFans", auth_id=900000001, task_id="t1", db_manager=fake_db
+    ) as first:
+        async with auth_proxy_pools.task_proxy(
+            config, redis, site="OnlyFans", auth_id=900000001, task_id="t2", db_manager=fake_db
+        ) as second:
+            assert (first, second) == (A, B)
+
+    # Second task hit the in-memory cache rather than re-querying the DB.
+    assert lookups == [("OnlyFans", 900000001)]
+
+
+async def test_download_with_profile_and_content_dependencies_inherits_content_scrapes_proxy(
+    api_routes: list[str | None],
+) -> None:
+    """A download depending on both Profile and Stories scrapes must inherit Stories' proxy."""
+    config = _config(_network(onlyfans_7=AuthProxyPool(proxy_ids=[A, B])))
+    previous = {
+        "task-profile": {"content_type": "Profile", auth_proxy_pools.OUTPUT_KEY: A},
+        "task-stories": {"content_type": "Stories", auth_proxy_pools.OUTPUT_KEY: B},
+    }
+
+    assert auth_proxy_pools.inherited_proxy_id(previous, content_type="Stories") == B
+    assert auth_proxy_pools.inherited_proxy_id(previous, content_type="Profile") == A
+
+    async with auth_proxy_pools.task_proxy(
+        config, None, site="OnlyFans", auth_id=7, task_id="dl-stories", previous_output=previous, content_type="Stories"
+    ) as chosen:
+        assert chosen == B

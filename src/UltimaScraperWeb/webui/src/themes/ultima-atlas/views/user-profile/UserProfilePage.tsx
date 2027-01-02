@@ -1,3 +1,4 @@
+import { useId, useRef } from 'react';
 import { FavouriteButton } from '../../../../features/favourites/FavouriteButton';
 import { DirectChatModal } from '../../../../components/chats/DirectChatModal';
 import { UserProfileAuthPickerModal } from '../../../../features/user-profile/components/UserProfileAuthPickerModal';
@@ -7,14 +8,18 @@ import { UserConflictNavigator } from '../../../../features/user-profile/compone
 import { UserIdentifierMatches } from '../../../../features/user-profile/components/UserIdentifierMatches';
 import { UserProfileOverviewTab } from '../../../../features/user-profile/components/UserProfileOverviewTab';
 import { ScrapeSplitButton } from '../../../../features/user-profile/components/ScrapeSplitButton';
+import { UserSearchSplitButton } from '../../../../features/user-profile/components/UserSearchSplitButton';
 import { UserProfileSubscriptionsTab } from '../../../../features/user-profile/components/UserProfileSubscriptionsTab';
 import { UserProfileSexModal } from '../../../../features/user-profile/components/UserProfileSexModal';
 import { useUserProfileController } from '../../../../features/user-profile/hooks/useUserProfileController';
+import { UserProfileStatisticsTab } from './UserProfileStatisticsTab';
 import { PluginSlot } from '../../../../features/plugins/components/PluginSlot';
+import { TranslatableText } from '../../../../features/content-translation/TranslatableText';
 import {
   formatBytes,
   formatNumber,
   formatPrice,
+  getSocialDisplayLabel,
   getSocialUrl,
 } from '../../../../features/user-profile/lib/userProfileUtils';
 import { ImageLightbox } from '../../../../shared/ui/ImageLightbox';
@@ -25,52 +30,10 @@ import { OperationsState } from '../../patterns/OperationsChrome';
 import './UserProfilePage.css';
 import { siteLabel } from '../../../../shared/lib/sites';
 
-function profileMetricLabel(value: string, label: string, meta?: string) {
-  return (
-    <div className="stat-pill ultimur-profile-stat">
-      <span className="stat-pill-icon ultimur-profile-stat__icon" aria-hidden="true">
-        //
-      </span>
-      <span className="stat-pill-value">{value}</span>
-      <span className="stat-pill-label">{label}</span>
-      {meta ? <span className="stat-pill-meta">{meta}</span> : null}
-    </div>
-  );
-}
-
-function profileMetricButton(
-  value: string,
-  label: string,
-  onClick: () => void,
-  meta?: string,
-  title?: string,
-) {
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      className="stat-pill stat-pill-button ultimur-profile-stat ultimur-profile-stat--button"
-      onClick={onClick}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onClick();
-        }
-      }}
-      title={title}
-    >
-      <span className="stat-pill-icon ultimur-profile-stat__icon" aria-hidden="true">
-        //
-      </span>
-      <span className="stat-pill-value">{value}</span>
-      <span className="stat-pill-label">{label}</span>
-      {meta ? <span className="stat-pill-meta">{meta}</span> : null}
-    </div>
-  );
-}
-
 export function UserProfilePage() {
   const controller = useUserProfileController();
+  const moreActionsId = useId();
+  const moreActionsRef = useRef<HTMLDivElement>(null);
   const {
     preview,
     startHover,
@@ -143,11 +106,6 @@ export function UserProfilePage() {
   }
 
   const user = controller.user;
-  const paidPreviewMeta = controller.paidPreviewLoading
-    ? 'Loading purchases'
-    : controller.paidPreviewTotal === 0
-      ? ''
-      : `${formatNumber(controller.paidPreviewMediaCount)} media mirrored`;
   const paidPreviewTooltip = controller.paidPreviewLoading
     ? 'Loading purchases'
     : controller.paidPreviewTotal === 0
@@ -252,13 +210,6 @@ export function UserProfilePage() {
                     Subject dossier // {user.is_active ? 'live watch' : 'cold archive'}
                   </span>
                   <span className="ultimur-profile-card__kicker-actions">
-                    <button
-                      type="button"
-                      className="ultimur-profile-card__back"
-                      onClick={controller.goBack}
-                    >
-                      Back
-                    </button>
                     <span className="ultimur-profile-card__flag">
                       {user.favorite ? 'Priority file' : 'Operator file'}
                     </span>
@@ -270,6 +221,10 @@ export function UserProfilePage() {
                     >
                       View on {siteLabel(user.site)} ↗
                     </a>
+                    <UserSearchSplitButton
+                      username={user.username}
+                      site={user.site}
+                    />
                   </span>
                 </div>
 
@@ -294,6 +249,7 @@ export function UserProfilePage() {
                   <div className="profile-card-socials">
                     {user.socials.map((social, index) => {
                       const socialUrl = getSocialUrl(social.site, social.identifier);
+                      const displayLabel = getSocialDisplayLabel(social.site, social.identifier);
                       return (
                         <div key={index} className="social-pill">
                           {socialUrl ? (
@@ -308,7 +264,12 @@ export function UserProfilePage() {
                           ) : (
                             <span className="social-site">{social.site}</span>
                           )}
-                          <span className="social-id">{social.identifier}</span>
+                          <span
+                            className="social-id"
+                            title={displayLabel !== social.identifier ? social.identifier : undefined}
+                          >
+                            {displayLabel}
+                          </span>
                         </div>
                       );
                     })}
@@ -338,46 +299,58 @@ export function UserProfilePage() {
                 ) : null}
 
                 {controller.profileDescription ? (
-                  <p className="profile-card-bio">{controller.profileDescription}</p>
+                  <TranslatableText text={controller.profileDescription}>
+                    {(translated) => <p className="profile-card-bio">{translated ?? controller.profileDescription}</p>}
+                  </TranslatableText>
                 ) : null}
-
-                <div className="ultimur-profile-card__ledger" aria-label="Subject ledger">
-                  <div className="ultimur-profile-card__ledger-cell">
-                    <label>Subscription</label>
-                    <span>{controller.subscriptionCountdown.value}</span>
-                    <small>{controller.subscriptionCountdown.detail}</small>
-                  </div>
-                  <div className="ultimur-profile-card__ledger-cell">
-                    <label>Paid archive</label>
-                    <span>{formatNumber(controller.paidPreviewTotal)}</span>
-                    <small>{paidPreviewTooltip}</small>
-                  </div>
-                  <div className="ultimur-profile-card__ledger-cell">
-                    <label>Telemetry</label>
-                    <span>{formatBytes(controller.resolvedProfileSize)}</span>
-                    <small>{controller.sizeMeta}</small>
-                  </div>
-                </div>
               </div>
 
               <aside className="ultimur-profile-card__rail">
                 <div className="ultimur-profile-card__rail-kicker">Subject record</div>
+                <div className="ultimur-profile-card__rail-counts">
+                  <div className="ultimur-profile-card__rail-row">
+                    <label>Posts</label>
+                    <span>{formatNumber(user.post_count)}</span>
+                  </div>
+                  <div className="ultimur-profile-card__rail-row">
+                    <label>Photos</label>
+                    <span>{formatNumber(user.image_count)}</span>
+                  </div>
+                  <div className="ultimur-profile-card__rail-row">
+                    <label>Videos</label>
+                    <span>{formatNumber(user.video_count)}</span>
+                  </div>
+                </div>
                 <div className="ultimur-profile-card__rail-list">
                   <div className="ultimur-profile-card__rail-row">
+                    <label>Price</label>
+                    <span>{formatPrice(user.price)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ultimur-profile-card__rail-row ultimur-profile-card__rail-row--button"
+                    onClick={controller.openPaidTab}
+                    title={paidPreviewTooltip}
+                  >
+                    <label>Paid content ↗</label>
+                    <span>{controller.paidPreviewLoading ? '…' : formatNumber(controller.paidPreviewTotal)}</span>
+                  </button>
+                  <div
+                    className="ultimur-profile-card__rail-row"
+                    title={controller.subscriptionCountdown.detail}
+                  >
                     <label>Subscription</label>
                     <span>{controller.subscriptionCountdown.value}</span>
                   </div>
-                  <div className="ultimur-profile-card__rail-row">
-                    <label>Paid assets</label>
-                    <span>{formatNumber(controller.paidPreviewTotal)}</span>
-                  </div>
-                  <div className="ultimur-profile-card__rail-row">
-                    <label>Profile size</label>
-                    <span>{formatBytes(controller.resolvedProfileSize)}</span>
-                  </div>
-                  <div className="ultimur-profile-card__rail-row">
-                    <label>Telemetry</label>
-                    <span>{controller.sizeMeta}</span>
+                  <div className="ultimur-profile-card__rail-row" title={controller.sizeTooltip}>
+                    <label>{controller.sizeLabel}</label>
+                    <span
+                      className={controller.sizeDataTooltip ? 'tooltip' : undefined}
+                      data-tooltip={controller.sizeDataTooltip}
+                      title={controller.sizeTooltip}
+                    >
+                      {formatBytes(controller.resolvedProfileSize)}
+                    </span>
                   </div>
                 </div>
               </aside>
@@ -401,9 +374,6 @@ export function UserProfilePage() {
                 }
                 delegatePending={controller.delegateJobMutation.isPending}
               />
-              <button className="btn-secondary" onClick={controller.handleViewMedia}>
-                Browse Files
-              </button>
               <button
                 className="btn-secondary"
                 onClick={controller.handleSubscribe}
@@ -426,53 +396,71 @@ export function UserProfilePage() {
                     ? 'Unwatch'
                     : 'Watch'}
               </button>
-<FavouriteButton entity={{ site: user.site, entity_type: 'user', entity_id: user.user_id }} initialFavorite={user.favorite} displayLabel="Favourite" className="btn-secondary btn-favorite-toggle" fallback={              <button
-                className={
-                  user.favorite
-                    ? 'btn-primary btn-favorite-toggle'
-                    : 'btn-secondary btn-favorite-toggle'
+              <FavouriteButton
+                entity={{ site: user.site, entity_type: 'user', entity_id: user.user_id }}
+                initialFavorite={user.favorite}
+                displayLabel="Favourite"
+                displayUnfavouriteLabel="Unfavourite"
+                className="btn-secondary btn-favorite-toggle"
+                activeClassName="btn-primary btn-favorite-toggle"
+                fallback={
+                  <button
+                    className={
+                      user.favorite
+                        ? 'btn-primary btn-favorite-toggle'
+                        : 'btn-secondary btn-favorite-toggle'
+                    }
+                    onClick={controller.handleToggleFavorite}
+                    disabled={controller.favoriteMutation.isPending}
+                  >
+                    {controller.favoriteMutation.isPending
+                      ? 'Saving...'
+                      : user.favorite
+                        ? 'Unfavourite'
+                        : 'Favourite'}
+                  </button>
                 }
-                onClick={controller.handleToggleFavorite}
-                disabled={controller.favoriteMutation.isPending}
-              >
-                {controller.favoriteMutation.isPending
-                  ? 'Saving...'
-                  : user.favorite
-                    ? 'Remove priority'
-                    : 'Mark priority'}
-              </button>} />
-              <button
-                className="btn-secondary"
-                onClick={controller.openEditModal}
-                disabled={controller.updateProfileMutation.isPending}
-              >
-                Edit Record
-              </button>
+              />
               <button className="btn-secondary" onClick={() => controller.setChatModalOpen(true)}>
                 Open Chat
               </button>
+              <button
+                type="button"
+                className="btn-secondary ultimur-profile-more-trigger"
+                popoverTarget={moreActionsId}
+              >
+                More <span aria-hidden="true">▾</span>
+              </button>
+              <div
+                ref={moreActionsRef}
+                id={moreActionsId}
+                popover="auto"
+                className="split-action__menu ultimur-profile-more-panel"
+              >
+                <button
+                  type="button"
+                  className="split-action__menu-item"
+                  onClick={() => {
+                    moreActionsRef.current?.hidePopover?.();
+                    controller.handleViewMedia();
+                  }}
+                >
+                  Browse Files
+                </button>
+                <button
+                  type="button"
+                  className="split-action__menu-item"
+                  disabled={controller.updateProfileMutation.isPending}
+                  onClick={() => {
+                    moreActionsRef.current?.hidePopover?.();
+                    controller.openEditModal();
+                  }}
+                >
+                  Edit Record
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="stat-pills ultimur-profile-stats">
-          {profileMetricLabel(formatNumber(user.post_count), 'Posts')}
-          {profileMetricLabel(formatNumber(user.image_count), 'Photos')}
-          {profileMetricLabel(formatNumber(user.video_count), 'Videos')}
-          {profileMetricLabel(formatPrice(user.price), 'Price')}
-          {profileMetricButton(
-            controller.paidPreviewLoading ? '…' : formatNumber(controller.paidPreviewTotal),
-            'Paid Content',
-            controller.openPaidTab,
-            paidPreviewMeta,
-            paidPreviewTooltip
-          )}
-          {profileMetricLabel(
-            controller.subscriptionCountdown.value,
-            'Subscription',
-            controller.subscriptionCountdown.detail
-          )}
-          {profileMetricLabel(formatBytes(controller.resolvedProfileSize), controller.sizeLabel)}
         </div>
 
         <div className="profile-tabs ultimur-profile-tabs">
@@ -502,8 +490,27 @@ export function UserProfilePage() {
               Subscriptions
             </button>
           )}
+          <button
+            className={`profile-tab ${controller.activeTab === 'statistics' ? 'active' : ''}`}
+            onClick={() => controller.handleTabClick('statistics')}
+          >
+            Statistics
+          </button>
         </div>
       </section>
+
+      {controller.activeTab === 'statistics' && (
+        <UserProfileStatisticsTab
+          user={user}
+          userId={controller.resolvedNumericUserId}
+          historySnapshots={controller.historySnapshots}
+          historyTotal={controller.historyTotal}
+          historyLoading={controller.historyLoading}
+          sizeLabel={controller.sizeLabel}
+          sizeBytes={controller.resolvedProfileSize}
+          sizeMeta={controller.sizeTooltip}
+        />
+      )}
 
       {controller.activeTab === 'overview' && (
         <UserProfileOverviewTab
@@ -599,7 +606,8 @@ export function UserProfilePage() {
           selectedLoadoutIsDefault={controller.profileSubscriptionsSelectedLoadoutIsDefault}
           loadoutNameInput={controller.profileSubscriptionsLoadoutNameInput}
           filtersModalOpen={controller.profileSubscriptionsFiltersModalOpen}
-          draftActiveOnly={controller.profileSubscriptionsDraftActiveOnly}
+          draftActiveFilter={controller.profileSubscriptionsDraftActiveFilter}
+          draftDownloadedFilter={controller.profileSubscriptionsDraftDownloadedFilter}
           draftMinPrice={controller.profileSubscriptionsDraftMinPrice}
           draftMaxPrice={controller.profileSubscriptionsDraftMaxPrice}
           draftSexFilter={controller.profileSubscriptionsDraftSexFilter}
@@ -624,7 +632,8 @@ export function UserProfilePage() {
           buildAutoLoadoutName={controller.buildProfileSubscriptionsLoadoutName}
           onOpenFilters={controller.openProfileSubscriptionsFilters}
           onCloseFilters={controller.closeProfileSubscriptionsFilters}
-          onDraftActiveOnlyChange={controller.setProfileSubscriptionsDraftActiveOnly}
+          onDraftActiveFilterChange={controller.setProfileSubscriptionsDraftActiveFilter}
+          onDraftDownloadedFilterChange={controller.setProfileSubscriptionsDraftDownloadedFilter}
           onDraftMinPriceChange={controller.setProfileSubscriptionsDraftMinPrice}
           onDraftMaxPriceChange={controller.setProfileSubscriptionsDraftMaxPrice}
           onDraftSexFilterChange={controller.setProfileSubscriptionsDraftSexFilter}

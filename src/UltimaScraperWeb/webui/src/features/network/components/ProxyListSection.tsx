@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
+import { DirectConnectionCard } from './DirectConnectionCard';
 import { ProxyCard } from './ProxyCard';
 import { OperationsState } from '../../../shared/ui/operations/OperationsChrome';
 import type { AuthAccount, NetworkProxy } from '../../../api/types/network';
 import type { AuthCredential } from '../../../api/types/auths';
 
 interface ProxyListSectionProps {
+  directProxy?: NetworkProxy;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   proxies: NetworkProxy[];
@@ -54,6 +56,7 @@ interface ProxyListSectionProps {
 }
 
 export function ProxyListSection({
+  directProxy,
   searchQuery,
   onSearchQueryChange,
   proxies,
@@ -214,6 +217,14 @@ export function ProxyListSection({
           <span className="network-telemetry-cell__kicker">{disabledCount > 0 ? 'OFFLINE' : 'NONE'}</span>
         </div>
       </div>
+
+      {directProxy ? (
+        <DirectConnectionCard
+          proxy={directProxy}
+          isAnalyzing={Boolean(analyzerLoading[directProxy.id])}
+          onOpenAnalyzer={onOpenAnalyzer}
+        />
+      ) : null}
 
       {hasGroups ? (
         <div className="network-inventory__toolbar">

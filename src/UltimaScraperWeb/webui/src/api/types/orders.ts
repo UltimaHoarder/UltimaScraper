@@ -28,10 +28,14 @@ export interface OrderSizeEstimate {
 export interface OrderSummary extends OrderSizeEstimate {
   id: number;
   status: string;
+  site_id?: number | null;
+  order_type?: string | null;
   total_price: number | null;
   created_at: string;
   updated_at: string | null;
   item_count: number;
+  remaining_price?: number | null;
+  spent_price?: number | null;
 }
 
 export interface OrderItemInfo extends OrderSizeEstimate {
@@ -59,6 +63,15 @@ export interface OrderDetailResponse {
   error?: string | null;
 }
 
+export interface CheckOrderResponse extends OrderDetailResponse {
+  /** How many items not yet bought now have a different price. */
+  prices_updated?: number;
+}
+
+export interface MoveOrderItemResponse extends OrderDetailResponse {
+  target_order_id?: number | null;
+}
+
 export interface SpenderAssignment {
   auth_id: number;
   username: string | null;
@@ -75,6 +88,7 @@ export interface CalculateOrderResponse {
   spenders: SpenderAssignment[];
   unassigned_count: number;
   total_cost: number;
+  shortfall: number;
   error?: string | null;
 }
 
@@ -86,6 +100,11 @@ export interface OrderedPerformerActionResponse {
 
 export interface AssignSpenderRequest {
   spender_user_id: number | null;
+}
+
+export interface MoveOrderItemRequest {
+  /** Null moves the item into a new order. */
+  order_id: number | null;
 }
 
 export interface OrderedPerformerCreateRequest {

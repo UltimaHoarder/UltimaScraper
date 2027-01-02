@@ -3,34 +3,36 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAppBootstrap } from '../../../app/bootstrap/AppBootstrapProvider';
 import { useTheme } from '../../../app/theme/useTheme';
 import type { SidebarShellProps, ThemeId } from '../../../app/theme/types';
-import { getNavigationSections, isNavItemActive } from '../../../components/layout/navigation';
+import { getNavigationSections, isNavItemActive, type NavSectionId } from '../../../components/layout/navigation';
 import { NavIcon } from '../../../components/layout/NavIcon';
+import { AtlasClock } from './AtlasClock';
 import { AtlasMark } from './AtlasMark';
 import { PluginNavigation } from '../../../features/plugins/components/PluginNavigation';
 import { FailoverNotice } from '../../../features/connections/FailoverNotice';
 import { RuntimePowerButton } from '../../../features/system/components/RuntimePowerButton';
 import { useDevMode } from '../../../features/settings/hooks/useWebUIPreferences';
+import { useI18n } from '../../../i18n/i18n';
 
-const sectionNames: Record<string, string> = {
-  Monitor: '01 // Telemetry', Jobs: '02 // Operations', Content: '03 // Data vault',
-  People: '04 // Identities', Platform: '05 // Infrastructure', Settings: '06 // Configuration',
+const sectionNumbers: Record<NavSectionId, string> = {
+  monitor: '01', jobs: '02', content: '03', people: '04', platform: '05', settings: '06',
 };
 
 export function Sidebar({ isOpen, onClose, statusText }: SidebarShellProps) {
   const location = useLocation();
   const devMode = useDevMode();
+  const { t } = useI18n();
   return (
     <>
-      <button className={`atlas-overlay ${isOpen ? 'is-open' : ''}`} onClick={onClose} aria-label="Close navigation" tabIndex={isOpen ? 0 : -1} />
+      <button className={`atlas-overlay ${isOpen ? 'is-open' : ''}`} onClick={onClose} aria-label={t('shell.closeNavigation')} tabIndex={isOpen ? 0 : -1} />
       <aside id="atlas-navigation" className={`atlas-sidebar ${isOpen ? 'is-open' : ''}`}>
-        <NavLink className="atlas-brand" to="/" onClick={onClose} aria-label="UltimaScraper dashboard">
+        <NavLink className="atlas-brand" to="/" onClick={onClose} aria-label={t('shell.dashboardLink')}>
           <AtlasMark />
-          <span><strong>ULTIMA</strong><small>DATA ACQUISITION SYSTEMS</small></span>
+          <span><strong>ULTIMA</strong><small>{t('shell.brandTagline')}</small></span>
         </NavLink>
-        <nav aria-label="Primary navigation">
+        <nav aria-label={t('shell.primaryNavigation')}>
           {getNavigationSections(devMode).map((section) => (
-            <section key={section.title}>
-              <h2>{sectionNames[section.title] ?? section.title}</h2>
+            <section key={section.id}>
+              <h2>{sectionNumbers[section.id]} // {t(`shell.sidebarSections.${section.id}`)}</h2>
               {section.items.map((item) => (
                 <NavLink key={item.path} to={item.path} end={item.exact ?? false} onClick={onClose}
                   className={({ isActive }) => `atlas-nav-link ${isNavItemActive(item, location.pathname, location.search, isActive) ? 'is-active' : ''}`}>
@@ -54,6 +56,7 @@ export function AppShell() {
   const location = useLocation();
   const { statusText } = useAppBootstrap();
   const { theme, themes, setTheme } = useTheme();
+  const { t } = useI18n();
   const close = () => { setOpen(false); toggleRef.current?.focus(); };
 
   useEffect(() => {
@@ -88,27 +91,30 @@ export function AppShell() {
 
   return (
     <div className="atlas-layout">
-      <a href="#atlas-main" className="atlas-skip">Skip to content</a>
+      <a href="#atlas-main" className="atlas-skip">{t('shell.skipToContent')}</a>
       <div ref={sidebarRef}><Sidebar isOpen={open} onClose={close} statusText={statusText} /></div>
       <div className="atlas-workspace">
         <header className="atlas-shell-header">
-          <button ref={toggleRef} className="atlas-menu" type="button" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="atlas-navigation" onClick={() => setOpen(!open)}>
+          <button ref={toggleRef} className="atlas-menu" type="button" aria-label={open ? t('shell.closeMenu') : t('shell.openMenu')} aria-expanded={open} aria-controls="atlas-navigation" onClick={() => setOpen(!open)}>
             <NavIcon name="logs" />
           </button>
-          <span>ULTIMASCRAPER <small>/ DISTRIBUTED ACQUISITION NETWORK</small></span>
-          <FailoverNotice />
-          <RuntimePowerButton />
-          {/* Matches the Settings appearance section: a single theme offers no choice. */}
-          {themes.length > 1 && (
-            <label className="atlas-theme"><span className="sr-only">Active theme</span>
-              <select aria-label="Active theme" value={theme.id} onChange={(event) => setTheme(event.target.value as ThemeId)}>
-                {themes.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-              </select>
-            </label>
-          )}
+          <span>ULTIMASCRAPER <small>{t('shell.headerTagline')}</small></span>
+          <div className="atlas-shell-header__actions">
+            <AtlasClock />
+            <FailoverNotice />
+            <RuntimePowerButton />
+            {/* Matches the Settings appearance section: a single theme offers no choice. */}
+            {themes.length > 1 && (
+              <label className="atlas-theme"><span className="sr-only">{t('shell.activeTheme')}</span>
+                <select aria-label={t('shell.activeTheme')} value={theme.id} onChange={(event) => setTheme(event.target.value as ThemeId)}>
+                  {themes.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
         </header>
         <main id="atlas-main" className="atlas-main" tabIndex={-1} inert={open}><Outlet /></main>
-        <footer className="atlas-shell-footer"><span>ULTIMA // CONTROL</span><span>ACQUIRE. PROCESS. PRESERVE.</span></footer>
+        <footer className="atlas-shell-footer"><span>ULTIMA // CONTROL</span><span>{t('shell.footerMotto')}</span></footer>
       </div>
     </div>
   );

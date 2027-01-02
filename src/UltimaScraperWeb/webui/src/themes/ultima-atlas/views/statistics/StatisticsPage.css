@@ -127,3 +127,8 @@
 .statistics-site-cards dd { margin: 0; color: var(--color-text-primary); }
 .statistics-site-cards small { display: block; margin-top: 6px; color: var(--color-text-secondary); font: 10px/1.6 var(--font-mono); }
 @container (max-width: 400px) { .statistics-three__toolbar > span { display: none; } }
+.statistics-live__light { width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-tertiary); }
+.statistics-live.is-live { color: var(--color-text-primary); border-color: #e5484d; }
+.statistics-live.is-live .statistics-live__light { background: #e5484d; box-shadow: 0 0 6px #e5484d; animation: statistics-live-blink 1.2s steps(1, end) infinite; }
+@keyframes statistics-live-blink { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .statistics-live.is-live .statistics-live__light { animation: none; } }

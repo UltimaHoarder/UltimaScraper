@@ -74,6 +74,7 @@ export function DriveConfigModal({
   const [editStore, setEditStore] = useState(true);
   const [editScanExisting, setEditScanExisting] = useState(true);
   const [editOverflow, setEditOverflow] = useState(true);
+  const [editPriority, setEditPriority] = useState(0);
 
   const initialDriveSettings = createDriveSettingsDraft(settings);
   const [downloadDirFormat, setDownloadDirFormat] = useState(initialDriveSettings.downloadDirFormat);
@@ -192,6 +193,7 @@ export function DriveConfigModal({
       setEditStore(config.config.store);
       setEditScanExisting(config.config.scan_existing);
       setEditOverflow(config.config.overflow);
+      setEditPriority(config.config.priority ?? 0);
       setView('edit');
     } catch (error) {
       showMessage('error', requestErrorMessage(error, 'Failed to load directory settings'));
@@ -284,6 +286,7 @@ export function DriveConfigModal({
         store: editStore,
         scan_existing: editScanExisting,
         overflow: editOverflow,
+        ...(editingDirectory.setupType === 'download' ? { priority: editPriority } : {}),
       });
 
       if (result.success) {
@@ -1114,6 +1117,23 @@ export function DriveConfigModal({
                   />
                   <span>Use as overflow when other directories are full</span>
                 </label>
+
+                {editingDirectory.setupType === 'download' && (
+                  <label className="dc-field">
+                    <span>Consolidation Priority</span>
+                    <input
+                      type="number"
+                      value={editPriority}
+                      onChange={(event) => setEditPriority(parseInt(event.target.value, 10) || 0)}
+                      className="dc-input mono"
+                      style={{ width: '120px' }}
+                    />
+                    <span className="dc-form-hint">
+                      When a performer is split across drives, consolidation moves them onto the
+                      highest-priority drive that already holds them and has room.
+                    </span>
+                  </label>
+                )}
 
                 <div style={{ display: 'flex', gap: '10px', paddingTop: '8px' }}>
                   <button

@@ -1,13 +1,15 @@
+import { useI18n } from '../../../i18n/i18n';
 import { useWebUIPreferences } from '../hooks/useWebUIPreferences';
 
 export function DeveloperSettingsSection() {
   const { preferences, updatePreferences } = useWebUIPreferences();
+  const { t } = useI18n();
 
   return (
     <div className="settings-section" data-testid="developer-settings-section">
-      <h2>Developer</h2>
+      <h2>{t('settings.developer.title')}</h2>
       <p className="section-description">
-        Tools for building and testing the WebUI. This choice is stored in this browser.
+        {t('settings.developer.description')}
       </p>
 
       <div className="setting-item checkbox">
@@ -17,10 +19,10 @@ export function DeveloperSettingsSection() {
             checked={preferences.devMode}
             onChange={(event) => updatePreferences({ devMode: event.target.checked })}
           />
-          Developer mode
+          {t('settings.developer.toggle')}
         </label>
         <span className="setting-description">
-          Runs installed plugins and shows the Plugins page and the design lab mocks. Off by default.
+          {t('settings.developer.toggleDescription')}
         </span>
       </div>
     </div>

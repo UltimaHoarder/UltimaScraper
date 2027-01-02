@@ -1,3 +1,5 @@
+import { siteLabel } from '../../../shared/lib/sites';
+
 export interface SubscriptionCountdown {
   value: string;
   detail: string;
@@ -304,6 +306,18 @@ export function getSocialUrl(site: string, identifier: string): string | null {
   return null;
 }
 
+const AMAZON_WISHLIST_PATH_RE = /\/(registries\/gl|hz\/wishlist|gp\/registry\/wishlist|registry\/wishlist|wishlist)(\/|$)/i;
+
+export function getSocialDisplayLabel(site: string, identifier: string): string {
+  const trimmed = identifier.trim();
+  if (!trimmed) return '';
+  const normalizedSite = site.trim().toLowerCase();
+  if (normalizedSite === 'amazon' && AMAZON_WISHLIST_PATH_RE.test(trimmed)) {
+    return 'Wishlist';
+  }
+  return trimmed;
+}
+
 export const CONTENT_TYPES = [
   { value: '', label: 'All' },
   { value: 'post', label: 'Posts' },
@@ -364,3 +378,38 @@ export const DEFAULT_ADVANCED_FILTERS: AdvancedFilterMap = {
   expiring: 'none',
   text: 'none',
 };
+
+export type SearchEngine = 'google' | 'yandex';
+
+export function buildUserSearchQuery(username: string, site?: string | null): string {
+  const cleanUsername = (username || '').replace(/^@/, '').trim();
+  if (!cleanUsername) return '';
+  const normalizedSite = (site || '').trim().toLowerCase();
+  const knownName = siteLabel(normalizedSite);
+  const siteName =
+    knownName !== normalizedSite
+      ? knownName
+      : site
+        ? site.charAt(0).toUpperCase() + site.slice(1)
+        : '';
+
+  return siteName ? `${cleanUsername} ${siteName}`.trim() : cleanUsername;
+}
+
+export function buildGoogleSearchUrl(query: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+}
+
+export function buildYandexSearchUrl(query: string): string {
+  return `https://yandex.com/search/?text=${encodeURIComponent(query)}`;
+}
+
+export function buildUserSearchUrl(
+  engine: SearchEngine,
+  username: string,
+  site?: string | null,
+): string {
+  const query = buildUserSearchQuery(username, site);
+  return engine === 'yandex' ? buildYandexSearchUrl(query) : buildGoogleSearchUrl(query);
+}
+

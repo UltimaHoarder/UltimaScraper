@@ -98,6 +98,15 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), var(--shadow-sm);
 }
 
+:root[data-theme='ultima-atlas'] .proxies-page .network-inventory .network-route-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--network-line);
+  border-left: 2px solid var(--color-success);
+  box-shadow: none;
+  min-height: 0;
+}
+
 :root[data-theme='ultima-atlas'] .proxies-page .network-route-card {
   border-left: 2px solid var(--color-success);
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -904,12 +913,71 @@
   gap: 0.35rem;
 }
 
-:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__field > span {
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__label-row {
+  align-items: center;
+  display: flex;
+  gap: 0.4rem;
+}
+
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__label-row > label {
   color: var(--color-text-secondary);
   font-family: var(--font-mono);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-trigger {
+  --interest-delay-start: 0.2s;
+  --interest-delay-end: 0.1s;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--network-line);
+  border-radius: 999px;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  height: 1.05rem;
+  interest-delay-end: var(--interest-delay-end);
+  interest-delay-start: var(--interest-delay-start);
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 1.05rem;
+}
+
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-trigger:hover,
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-trigger:focus-visible,
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-trigger:is(:interest-source, .interest-source) {
+  border-color: var(--color-success);
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-popover {
+  background: var(--network-panel, #181a18);
+  border: 1px solid var(--network-line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  max-width: 18rem;
+  padding: 0.55rem 0.7rem;
+}
+
+:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports (position-area: block-end) {
+  :root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__tip-popover {
+    inset: auto;
+    margin: 0.35rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
 }
 
 :root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__field input {
@@ -928,16 +996,11 @@
   outline: none;
 }
 
-:root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__field small {
-  color: var(--color-text-tertiary);
-  font-size: 0.72rem;
-}
-
 :root[data-theme='ultima-atlas'] .proxies-page .network-download-limits__footer {
   align-items: center;
   display: flex;
   gap: 1rem;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: 0.9rem;
 }
 

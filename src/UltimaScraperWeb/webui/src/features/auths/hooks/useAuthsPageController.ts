@@ -45,6 +45,9 @@ export function useAuthsPageController() {
   const [refreshingAccountKey, setRefreshingAccountKey] = useState<string | null>(null);
   const [scrapingPaidContentAuthId, setScrapingPaidContentAuthId] =
     useState<number | null>(null);
+  // By `authKey`: account ids repeat across sites.
+  const [scrapingPaidSubscriptionMessagesKey, setScrapingPaidSubscriptionMessagesKey] =
+    useState<string | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
 
@@ -348,6 +351,41 @@ export function useAuthsPageController() {
     },
   });
 
+  const scrapePaidSubscriptionMessagesMutation = useMutation({
+    mutationFn: async ({ site, authId }: { site: string; authId: number }) => {
+      // One subscriptions scrape that queues a messages scrape (and download)
+      // for every paid subscription, active or expired.
+      const task: TaskPayload = {
+        task_type: 'scrape_paid_subscription_messages',
+        params: {
+          site: siteLabel(site),
+          auth_id: authId,
+          download_media: true,
+        },
+      };
+
+      const request: CreateJobRequest = {
+        job_name: `Scrape Paid Subscription Messages (${siteLabel(site)} #${authId})`,
+        tasks: [task],
+        created_by: 'webui',
+      };
+
+      return createJob(request);
+    },
+    onSuccess: (_job, variables) => {
+      setRefreshMessage(
+        `Queued paid subscription messages scrape for ${siteLabel(variables.site)} auth #${variables.authId}.`,
+      );
+    },
+    onError: (mutationError) => {
+      setRefreshMessage(
+        mutationError instanceof Error
+          ? mutationError.message
+          : 'Failed to queue paid subscription messages scrape.',
+      );
+    },
+  });
+
   const handleToggle = (auth: AuthCredential) => {
     toggleMutation.mutate({ id: auth.id, site: auth.site, active: !auth.active });
   };
@@ -423,6 +461,19 @@ export function useAuthsPageController() {
     );
   };
 
+  const handleScrapePaidSubscriptionMessagesForAuth = (auth: AuthCredential) => {
+    setRefreshMessage(null);
+    setScrapingPaidSubscriptionMessagesKey(authKey(auth));
+    scrapePaidSubscriptionMessagesMutation.mutate(
+      { site: auth.site.toLowerCase(), authId: auth.user_id },
+      {
+        onSettled: () => {
+          setScrapingPaidSubscriptionMessagesKey(null);
+        },
+      },
+    );
+  };
+
   const openAgeVerification = (auth: AuthCredential) => {
     setVerifyingAuth({
       auth,
@@ -462,6 +513,7 @@ export function useAuthsPageController() {
     refreshingAuthRecordKey,
     refreshingAccountKey,
     scrapingPaidContentAuthId,
+    scrapingPaidSubscriptionMessagesKey,
     loadMoreSentinelRef,
     invalidateAuths,
     isLoading,
@@ -479,6 +531,7 @@ export function useAuthsPageController() {
     updateMutation,
     refreshSubscriptionsMutation,
     scrapePaidContentMutation,
+    scrapePaidSubscriptionMessagesMutation,
     deleteMutation,
     batchActiveMutation,
     batchTestMutation,
@@ -491,6 +544,7 @@ export function useAuthsPageController() {
     handleUpdateSubscriptionsForAuth,
     handleUpdateSubscriptions,
     handleScrapePaidContentForAuth,
+    handleScrapePaidSubscriptionMessagesForAuth,
     openAgeVerification,
     openIdentityVerification,
   };

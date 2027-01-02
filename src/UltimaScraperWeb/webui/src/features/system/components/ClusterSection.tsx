@@ -361,7 +361,7 @@ export function ClusterSection({
                     <small>
                       {serverVersion
                         ? serverVersion.split(' ')[0] + ' ' + (serverVersion.split(' ')[1] || '')
-                        : 'PostgreSQL 18+'}
+                        : 'PostgreSQL'}
                     </small>
                   </div>
                 </div>

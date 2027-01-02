@@ -1,3 +1,5 @@
+import { useI18n } from '../../../../i18n/i18n';
+
 interface JobCreatorFooterProps {
   creatorMode: 'tasks' | 'template';
   selectedTemplateId: string;
@@ -31,24 +33,27 @@ export function JobCreatorFooter({
   submitLabel,
   mode,
 }: JobCreatorFooterProps) {
+  const { t } = useI18n();
   const infoText =
     creatorMode === 'template'
       ? !selectedTemplateId
-        ? 'Select a template to create a job'
+        ? t('jobs.creator.footer.selectTemplate')
         : templateUsesUsernameParam && templateUsernames.length === 0
-          ? 'Add at least one username'
+          ? t('jobs.creator.errors.addUsername')
           : templateUsesUsernameParam
-            ? `${selectedTemplateName ?? 'Template'} × ${templateUsernames.length} username${
-                templateUsernames.length !== 1 ? 's' : ''
-              }`
-            : `${selectedTemplateName ?? 'Template'} × ${
-                selectedAuthId === 'all' ? activeAuthCount : 1
-              } auth${selectedAuthId === 'all' ? 's' : ''}`
+            ? t('jobs.creator.footer.templateUsernames', {
+                template: selectedTemplateName ?? t('jobs.creator.footer.templateFallback'),
+                count: templateUsernames.length,
+              })
+            : t('jobs.creator.footer.templateAuths', {
+                template: selectedTemplateName ?? t('jobs.creator.footer.templateFallback'),
+                count: selectedAuthId === 'all' ? activeAuthCount : 1,
+              })
       : mode === 'edit'
-        ? 'Ready to save job changes'
+        ? t('jobs.creator.footer.readyToSave')
         : taskCount === 0
-        ? 'Add tasks to enable job creation'
-        : `Ready to create job with ${taskCount} task${taskCount !== 1 ? 's' : ''}`;
+        ? t('jobs.creator.footer.addTasks')
+        : t('jobs.creator.footer.readyToCreate', { count: taskCount });
 
   return (
     <div className="creator-footer">
@@ -59,19 +64,19 @@ export function JobCreatorFooter({
       <div className="footer-actions">
         {onCancel && (
           <button className="btn btn-secondary" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
         )}
         <button className="btn btn-primary" onClick={onSubmit} disabled={isSubmitDisabled}>
           {isSubmitting ? (
             <>
               <span className="btn-spinner" />
-              {submitLabel ? 'Saving...' : 'Creating...'}
+              {submitLabel ? t('jobs.creator.footer.saving') : t('jobs.creator.footer.creating')}
             </>
           ) : (
             <>
               <span>🚀</span>
-              {submitLabel || (mode === 'edit' ? 'Save Changes' : 'Create Job')}
+              {submitLabel || (mode === 'edit' ? t('jobs.creator.footer.saveChanges') : t('jobs.creator.footer.createJob'))}
             </>
           )}
         </button>

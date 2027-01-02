@@ -23,6 +23,21 @@ export function siteLabel(site: string | null | undefined): string {
   return LABELS[key] ?? site ?? '';
 }
 
+/**
+ * Sites whose API lists expired subscriptions as well as active ones, so a job
+ * can scrape the messages of every paid subscription. Privacy lists only
+ * active ones. Keep in step with the backend's PAID_SUBSCRIPTION_MESSAGE_SITES.
+ */
+const PAID_SUBSCRIPTION_MESSAGE_SITES: ReadonlySet<string> = new Set([
+  'onlyfans',
+  'fansly',
+  'darkfans',
+]);
+
+export function canScrapePaidSubscriptionMessages(site: string | null | undefined): boolean {
+  return PAID_SUBSCRIPTION_MESSAGE_SITES.has((site ?? '').trim().toLowerCase());
+}
+
 /** A creator's page on the site itself, or null when the site is unknown. */
 export function siteProfileUrl(site: string | null | undefined, username: string): string | null {
   const key = (site ?? '').trim().toLowerCase();

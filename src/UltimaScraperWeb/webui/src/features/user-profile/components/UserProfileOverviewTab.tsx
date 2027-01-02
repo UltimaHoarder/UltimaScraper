@@ -15,6 +15,8 @@ import {
   type UserOverviewVersion,
   type UserOverviewVersionData,
 } from '../lib/userProfileUtils';
+import { TranslatableText } from '../../content-translation/TranslatableText';
+import { stripHtml } from '../../../utils/sanitize';
 
 interface UserProfileOverviewTabProps {
   user: DetailedUserInfo;
@@ -100,7 +102,9 @@ export function UserProfileOverviewTab({
           {activeOverviewData?.description && (
             <div className="overview-section">
               <h3 className="overview-section-title">Bio / Description</h3>
-              <div className="overview-bio">{activeOverviewData.description}</div>
+              <TranslatableText text={stripHtml(activeOverviewData.description)}>
+                {(translated) => <div className="overview-bio">{translated ?? activeOverviewData.description}</div>}
+              </TranslatableText>
             </div>
           )}
 

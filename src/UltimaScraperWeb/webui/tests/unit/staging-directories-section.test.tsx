@@ -66,6 +66,14 @@ describe('StagingDirectoriesSection', () => {
     expect(saved(onSave).staging_directories).toEqual([]);
   });
 
+  it('explains each usage when its checkbox is hovered', () => {
+    render(<StagingDirectoriesSection settings={settings(['/a'])} onSaveSettings={vi.fn()} />);
+
+    expect(screen.getByText('downloads').closest('label')).toHaveAttribute('title', expect.stringMatching(/downloaded here first/));
+    expect(screen.getByText('merge').closest('label')).toHaveAttribute('title', expect.stringMatching(/several parts is joined here/));
+    expect(screen.getByText('drm').closest('label')).toHaveAttribute('title', expect.stringMatching(/decrypted here/));
+  });
+
   it('keeps at least one usage on a directory', () => {
     render(
       <StagingDirectoriesSection

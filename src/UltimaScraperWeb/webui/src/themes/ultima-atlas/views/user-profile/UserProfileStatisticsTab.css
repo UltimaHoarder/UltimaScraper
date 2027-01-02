@@ -1,0 +1,2 @@
+/* The profile page already pads its tab content; .statistics-page is built for a full route. */
+.statistics-page.user-profile-statistics { padding: 0; }

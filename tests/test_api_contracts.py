@@ -1971,3 +1971,47 @@ async def test_list_jobs_filters_by_type_and_returns_available_types(monkeypatch
     assert len(response.jobs) == 1
     assert response.jobs[0].job_type == 'mass_profile_scrape'
     assert 'mass_profile_scrape' in response.available_types
+
+
+def test_needs_durable_header_handles_detached_deferred_job_config_json():
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy.orm.exc import DetachedInstanceError
+    from ultima_scraper_backend.job_system.models import JobConfig
+    from ultima_scraper_db_archive.global_db import CentralJobModel
+
+    job = CentralJobModel(
+        job_id="job-detached-1",
+        job_type="scrape_profiles",
+        site="onlyfans",
+        status="running",
+        args_json="{}",
+    )
+    state = sa_inspect(job)
+    state.key = (CentralJobModel, ("job-detached-1",), None)
+    state._expire_attributes(state.dict, {"job_config_json"})
+
+    with pytest.raises(DetachedInstanceError):
+        _ = job.job_config_json
+
+    ordinary_snapshots = jobs_module._RedisJobSnapshots(
+        states={"job-detached-1": {"status": "running"}},
+        configs={
+            "job-detached-1": JobConfig(
+                job_id="job-detached-1", name="Ordinary", created_by="admin"
+            )
+        },
+    )
+    assert jobs_module._needs_durable_header(job, ordinary_snapshots) is False
+
+    ledger_snapshots = jobs_module._RedisJobSnapshots(
+        states={"job-detached-1": {"status": "running"}},
+        configs={
+            "job-detached-1": JobConfig(
+                job_id="job-detached-1",
+                name="Ledger",
+                created_by="admin",
+                metadata={"execution_engine": "ledger"},
+            )
+        },
+    )
+    assert jobs_module._needs_durable_header(job, ledger_snapshots) is True

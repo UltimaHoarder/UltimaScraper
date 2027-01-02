@@ -5,13 +5,16 @@ import { ImageHoverPreview } from '../../../shared/ui/ImageHoverPreview';
 import { useImageHoverPreview } from '../../../shared/ui/useImageHoverPreview';
 import { ToastPortal } from '../../../shared/ui/ToastPortal';
 import { ScrapeSplitButton } from './ScrapeSplitButton';
+import { UserSearchSplitButton } from './UserSearchSplitButton';
 import {
   formatBytes,
   formatNumber,
   formatPrice,
+  getSocialDisplayLabel,
   getSocialUrl,
   type SubscriptionCountdown,
 } from '../lib/userProfileUtils';
+import { TranslatableText } from '../../content-translation/TranslatableText';
 import { siteLabel } from '../../../shared/lib/sites';
 
 interface ToastState {
@@ -56,6 +59,8 @@ interface UserProfileHeaderProps {
   resolvedProfileSize: number;
   sizeLabel: string;
   sizeMeta: string;
+  sizeTooltip?: string;
+  sizeDataTooltip?: string;
   activeTab: 'overview' | 'content' | 'paid' | 'subscriptions';
   onTabClick: (tab: 'overview' | 'content' | 'paid' | 'subscriptions') => void;
   paidTabLabel: string;
@@ -100,6 +105,8 @@ export function UserProfileHeader({
   resolvedProfileSize,
   sizeLabel,
   sizeMeta,
+  sizeTooltip,
+  sizeDataTooltip,
   activeTab,
   onTabClick,
   paidTabLabel,
@@ -208,6 +215,7 @@ export function UserProfileHeader({
               <div className="profile-card-socials">
                 {user.socials.map((social, index) => {
                   const socialUrl = getSocialUrl(social.site, social.identifier);
+                  const displayLabel = getSocialDisplayLabel(social.site, social.identifier);
                   return (
                     <div key={index} className="social-pill">
                       {socialUrl ? (
@@ -222,7 +230,12 @@ export function UserProfileHeader({
                       ) : (
                         <span className="social-site">{social.site}</span>
                       )}
-                      <span className="social-id">{social.identifier}</span>
+                      <span
+                        className="social-id"
+                        title={displayLabel !== social.identifier ? social.identifier : undefined}
+                      >
+                        {displayLabel}
+                      </span>
                     </div>
                   );
                 })}
@@ -264,7 +277,11 @@ export function UserProfileHeader({
               )}
             </div>
           </div>
-          {profileDescription && <p className="profile-card-bio">{profileDescription}</p>}
+          {profileDescription && (
+            <TranslatableText text={profileDescription}>
+              {(translated) => <p className="profile-card-bio">{translated ?? profileDescription}</p>}
+            </TranslatableText>
+          )}
           <div className="profile-card-actions">
             <ScrapeSplitButton
               primaryLabel={
@@ -292,23 +309,37 @@ export function UserProfileHeader({
             >
               {watchPending ? 'Saving...' : watched ? 'Unwatch' : 'Watch'}
             </button>
-<FavouriteButton entity={{ site: user.site, entity_type: 'user', entity_id: user.user_id }} initialFavorite={user.favorite} displayLabel="Favourite" className="btn-secondary btn-favorite-toggle" fallback={            <button
-              className={
-                user.favorite ? 'btn-primary btn-favorite-toggle' : 'btn-secondary btn-favorite-toggle'
+            <FavouriteButton
+              entity={{ site: user.site, entity_type: 'user', entity_id: user.user_id }}
+              initialFavorite={user.favorite}
+              displayLabel="Favourite"
+              displayUnfavouriteLabel="Unfavourite"
+              className="btn-secondary btn-favorite-toggle"
+              activeClassName="btn-primary btn-favorite-toggle"
+              fallback={
+                <button
+                  className={
+                    user.favorite ? 'btn-primary btn-favorite-toggle' : 'btn-secondary btn-favorite-toggle'
+                  }
+                  title={user.favorite ? 'Remove favorite' : 'Add favorite'}
+                  aria-label={user.favorite ? 'Remove favorite' : 'Add favorite'}
+                  onClick={onToggleFavorite}
+                  disabled={favoritePending}
+                >
+                  {favoritePending ? 'Saving...' : user.favorite ? 'Unfavourite' : 'Favourite'}
+                </button>
               }
-              title={user.favorite ? 'Remove favorite' : 'Add favorite'}
-              aria-label={user.favorite ? 'Remove favorite' : 'Add favorite'}
-              onClick={onToggleFavorite}
-              disabled={favoritePending}
-            >
-              {favoritePending ? '...' : user.favorite ? '★' : '☆'}
-            </button>} />
+            />
             <button className="btn-secondary" onClick={onOpenEditModal} disabled={updateProfilePending}>
               Edit User
             </button>
             <button className="btn-secondary" onClick={onOpenChat} disabled={!user}>
               Message
             </button>
+            <UserSearchSplitButton
+              username={user.username}
+              site={user.site}
+            />
           </div>
         </div>
       </div>
@@ -371,9 +402,15 @@ export function UserProfileHeader({
           <span className="stat-pill-value">{subscriptionCountdown.value}</span>
           <span className="stat-pill-label">Subscription</span>
         </div>
-        <div className="stat-pill" title={sizeMeta}>
+        <div className="stat-pill" title={sizeTooltip || sizeMeta}>
           <span className="stat-pill-icon">📦</span>
-          <span className="stat-pill-value">{formatBytes(resolvedProfileSize)}</span>
+          <span
+            className={`stat-pill-value${sizeDataTooltip ? ' tooltip' : ''}`}
+            title={sizeTooltip || sizeMeta}
+            data-tooltip={sizeDataTooltip}
+          >
+            {formatBytes(resolvedProfileSize)}
+          </span>
           <span className="stat-pill-label">{sizeLabel}</span>
         </div>
       </div>

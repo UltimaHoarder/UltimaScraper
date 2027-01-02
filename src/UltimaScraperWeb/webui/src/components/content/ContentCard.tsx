@@ -10,6 +10,7 @@ import { LazyVideoPlayer } from '../LazyVideoPlayer';
 import { formatPrice } from '../../shared/lib/format';
 import { FavouriteButton } from '../../features/favourites/FavouriteButton';
 import { copyText } from '../../utils/clipboard';
+import { TranslatableText } from '../../features/content-translation/TranslatableText';
 
 interface ContentCardProps {
   item: ContentLibraryItem;
@@ -789,20 +790,24 @@ export const ContentCard = memo(function ContentCard({
       {/* Text body */}
       {plainText && (
         <div className="content-card-text">
-          {hasRichContent ? (
-            <p
-              ref={textRef}
-              className={`content-card-text-body ${!textExpanded ? 'is-clamped' : ''}`}
-              dangerouslySetInnerHTML={{ __html: highlightedHtml }}
-            />
-          ) : (
-            <p
-              ref={textRef}
-              className={`content-card-text-body ${!textExpanded ? 'is-clamped' : ''}`}
-            >
-              {renderHighlightedText(plainText, highlightText)}
-            </p>
-          )}
+          <TranslatableText text={plainText}>
+            {(translated) =>
+              translated === null && hasRichContent ? (
+                <p
+                  ref={textRef}
+                  className={`content-card-text-body ${!textExpanded ? 'is-clamped' : ''}`}
+                  dangerouslySetInnerHTML={{ __html: highlightedHtml }}
+                />
+              ) : (
+                <p
+                  ref={textRef}
+                  className={`content-card-text-body ${!textExpanded ? 'is-clamped' : ''}`}
+                >
+                  {translated ?? renderHighlightedText(plainText, highlightText)}
+                </p>
+              )
+            }
+          </TranslatableText>
           {(textHasOverflow || textExpanded) && (
             <button
               className="content-card-see-more"

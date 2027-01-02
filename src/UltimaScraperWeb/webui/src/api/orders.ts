@@ -2,7 +2,10 @@ import { createHttpClient } from './http';
 import type {
   AssignSpenderRequest,
   CalculateOrderResponse,
+  CheckOrderResponse,
   ListOrdersParams,
+  MoveOrderItemRequest,
+  MoveOrderItemResponse,
   OrderedPerformerActionResponse,
   OrderedPerformerCreateRequest,
   OrderedPerformerCreateResponse,
@@ -45,8 +48,19 @@ export async function assignOrderedPerformerSpender(
   return response.data;
 }
 
-export async function checkOrder(orderId: number): Promise<OrderDetailResponse> {
-  const response = await http.post<OrderDetailResponse>(
+export async function moveOrderedPerformer(
+  id: number,
+  request: MoveOrderItemRequest,
+): Promise<MoveOrderItemResponse> {
+  const response = await http.post<MoveOrderItemResponse>(
+    `/api/v1/orders/performers/${id}/move`,
+    request,
+  );
+  return response.data;
+}
+
+export async function checkOrder(orderId: number): Promise<CheckOrderResponse> {
+  const response = await http.post<CheckOrderResponse>(
     `/api/v1/orders/${orderId}/check`,
     undefined,
     { timeout: 90_000 },

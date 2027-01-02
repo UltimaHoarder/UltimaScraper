@@ -43,6 +43,7 @@ export function AuthsPage() {
     handleBatchTest,
     handleDelete,
     handleScrapePaidContentForAuth,
+    handleScrapePaidSubscriptionMessagesForAuth,
     handleSaveEdit,
     handleToggle,
     handleUpdateSubscriptions,
@@ -63,6 +64,7 @@ export function AuthsPage() {
     refreshingAuthRecordKey,
     refreshingAccountKey,
     scrapingPaidContentAuthId,
+    scrapingPaidSubscriptionMessagesKey,
     refetch,
     setEditingAuth,
     setIdentifierSearch,
@@ -295,6 +297,9 @@ export function AuthsPage() {
           onTest={() => setTestingAuth(editingAuth)}
           onUpdateSubscriptions={() => handleUpdateSubscriptionsForAuth(editingAuth)}
           onScrapePaidContent={() => handleScrapePaidContentForAuth(editingAuth)}
+          onScrapePaidSubscriptionMessages={() =>
+            handleScrapePaidSubscriptionMessagesForAuth(editingAuth)
+          }
           onVerifyAge={() => openAgeVerification(editingAuth)}
           onVerifyIdentity={() => openIdentityVerification(editingAuth)}
           isUpdatingSubscriptions={
@@ -302,6 +307,9 @@ export function AuthsPage() {
             refreshingAuthRecordKey === authKey(editingAuth)
           }
           isScrapingPaidContent={scrapingPaidContentAuthId === editingAuth.user_id}
+          isScrapingPaidSubscriptionMessages={
+            scrapingPaidSubscriptionMessagesKey === authKey(editingAuth)
+          }
         />
       )}
 

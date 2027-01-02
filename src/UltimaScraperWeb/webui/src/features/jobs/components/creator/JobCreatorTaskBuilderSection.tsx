@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { AuthCredential } from '../../../../api/types/auths';
 import type { TaskDefinition } from '../../../../api/types/jobs';
+import { useI18n } from '../../../../i18n/i18n';
 
 interface JobCreatorTaskBuilderSectionProps {
   taskTypes: TaskDefinition[];
@@ -36,15 +37,16 @@ export function JobCreatorTaskBuilderSection({
   renderParamInput,
   onAddTask,
 }: JobCreatorTaskBuilderSectionProps) {
+  const { t } = useI18n();
   return (
     <div className="creator-section">
       <h3 className="section-title">
         <span className="section-icon">⚙️</span>
-        Task Builder
+        {t('jobs.creator.taskBuilder.title')}
       </h3>
 
       <div className="form-field">
-        <label className="field-label">Task Type</label>
+        <label className="field-label">{t('jobs.creator.taskBuilder.taskType')}</label>
         <select
           value={selectedTaskType}
           onChange={(event) => onTaskTypeChange(event.target.value)}
@@ -67,7 +69,7 @@ export function JobCreatorTaskBuilderSection({
 
           {taskSupportsAuth && (
             <div className="form-field">
-              <label className="field-label">Auth Account</label>
+              <label className="field-label">{t('jobs.creator.taskBuilder.authAccount')}</label>
               <select
                 value={String(selectedAuthId)}
                 onChange={(event) => {
@@ -77,21 +79,21 @@ export function JobCreatorTaskBuilderSection({
                 className="field-select"
                 disabled={loadingAuths}
               >
-                <option value="all">All active auths ({activeAuths.length})</option>
+                <option value="all">{t('jobs.creator.taskBuilder.allAuths', { count: activeAuths.length })}</option>
                 {activeAuths.map((auth) => (
                   <option key={`${auth.site}-${auth.id}`} value={auth.id}>
-                    {auth.username || `Auth ${auth.user_id}`} (ID {auth.user_id})
+                    {auth.username || t('jobs.creator.taskBuilder.authFallback', { id: auth.user_id })} {t('jobs.creator.taskBuilder.authId', { id: auth.user_id })}
                   </option>
                 ))}
               </select>
               <span className="field-hint">
                 {loadingAuths
-                  ? 'Loading active auth accounts...'
+                  ? t('jobs.creator.taskBuilder.loadingAuths')
                   : activeAuths.length === 0
-                    ? `No active auths found for ${currentSite}.`
+                    ? t('jobs.creator.taskBuilder.noAuths', { site: currentSite })
                     : selectedAuthId === 'all'
-                      ? `Tasks will be duplicated for each of the ${activeAuths.length} active auths.`
-                      : 'Username search is filtered to show only users linked to this auth.'}
+                      ? t('jobs.creator.taskBuilder.duplicated', { count: activeAuths.length })
+                      : t('jobs.creator.taskBuilder.filteredByAuth')}
               </span>
             </div>
           )}
@@ -115,7 +117,7 @@ export function JobCreatorTaskBuilderSection({
 
           <button className="btn btn-secondary btn-add-task" onClick={onAddTask}>
             <span>➕</span>
-            Add Task to Queue
+            {t('jobs.creator.taskBuilder.addTask')}
           </button>
         </>
       )}

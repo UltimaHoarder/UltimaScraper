@@ -38,10 +38,11 @@ export async function getTaskMediaEvidence(
   kind: 'download_results' | 'errors',
   after = -1,
   signal?: AbortSignal,
+  limit = 25,
 ): Promise<TaskMediaEvidencePage> {
   const response = await http.get<TaskMediaEvidencePage>(
     `/api/v1/jobs/${encodeURIComponent(jobId)}/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(selectionId)}`,
-    { params: { kind, after, limit: 6 }, signal },
+    { params: { kind, after, limit }, signal },
   );
   return response.data;
 }
@@ -287,6 +288,7 @@ export async function getJobTasks(
       state: options.state,
       task_type: options.task_type,
       error_only: options.error_only ? 'true' : undefined,
+      search: options.search || undefined,
     },
   });
   return response.data;

@@ -62,6 +62,7 @@ import './components/ResourceRegisterModal.css';
 import { useRuntimeRestarting } from './lib/runtimeRestart';
 import { mountHealth, stateLabel, type OverviewInput, type RegisterFilter, type RegisterTab } from './lib/systemOverview';
 import { FindOnlyFoldersSection } from './components/FindOnlyFoldersSection';
+import { SiteFolderAliasesSection } from './components/SiteFolderAliasesSection';
 import { StagingDirectoriesSection } from './components/StagingDirectoriesSection';
 import '../connections/connections.css';
 import { OperationPanel } from '../connections/DeploymentsSection';
@@ -1708,6 +1709,7 @@ export function SystemFleetRegisterPage() {
                 </>}
               </table>{!count && !registerLoading && <div className="fleet-register-empty">No matching {tab}. Try another search or state.</div>}</div>)}
               {tab === 'mounts' && settingsQuery.data && <StagingDirectoriesSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
+              {tab === 'mounts' && settingsQuery.data && <SiteFolderAliasesSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
               {tab === 'mounts' && settingsQuery.data && <FindOnlyFoldersSection settings={settingsQuery.data} onSaveSettings={handleSaveSettings} />}
           </div>
         </section>

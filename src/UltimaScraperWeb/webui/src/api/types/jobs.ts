@@ -238,6 +238,8 @@ export interface TaskDetail {
   proxy_hop_used?: number | null;
   proxy_hops?: TaskRouteHop[] | null;
   duration?: number | null;
+  /** Tasks that must finish before this one can be claimed. */
+  depends_on?: string[] | null;
 }
 
 export interface TaskStats {
@@ -527,6 +529,8 @@ export interface TaskQueryOptions {
   state?: string;
   task_type?: string;
   error_only?: boolean;
+  /** Matches task ID, performer username or user ID, task type, or message/error text. */
+  search?: string;
 }
 
 export type RetryJobResponse = Job;
@@ -574,6 +578,7 @@ export function streamJobTasksFromSource(
   if (options.state) params.set('state', options.state);
   if (options.task_type) params.set('task_type', options.task_type);
   if (options.error_only) params.set('error_only', 'true');
+  if (options.search) params.set('search', options.search);
   const query = params.toString();
   const url = backendUrl(
     `${baseUrl}/api/v1/jobs/${jobId}/tasks/stream${query ? `?${query}` : ''}`,

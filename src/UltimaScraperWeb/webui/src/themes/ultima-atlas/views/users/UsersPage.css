@@ -1260,6 +1260,25 @@
   height: 1px;
 }
 
+.load-more-error {
+  align-items: center;
+  color: var(--color-danger, #e06c75);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.users-grid > :nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 320px;
+}
+
+.users-table tbody tr:nth-child(n + 16) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 64px;
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .col-bio {

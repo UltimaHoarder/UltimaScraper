@@ -19,6 +19,7 @@ import {
   type AuthImportTab,
   type EmailNotificationPreference,
 } from '../lib/authsUtils';
+import { canScrapePaidSubscriptionMessages } from '../../../shared/lib/sites';
 import { authProxyPool, proxyPoolRequest, sameProxyPool, type ProxyPool } from '../lib/proxyPool';
 import { ProxyPoolPicker } from './ProxyPoolPicker';
 
@@ -32,10 +33,13 @@ interface ManageAuthModalProps {
   onTest: () => void;
   onUpdateSubscriptions: () => void;
   onScrapePaidContent: () => void;
+  /** Messages of every paid subscription, active or expired. */
+  onScrapePaidSubscriptionMessages?: () => void;
   onVerifyAge: () => void;
   onVerifyIdentity: () => void;
   isUpdatingSubscriptions: boolean;
   isScrapingPaidContent: boolean;
+  isScrapingPaidSubscriptionMessages?: boolean;
 }
 
 export function ManageAuthModal({
@@ -46,10 +50,12 @@ export function ManageAuthModal({
   onTest,
   onUpdateSubscriptions,
   onScrapePaidContent,
+  onScrapePaidSubscriptionMessages,
   onVerifyAge,
   onVerifyIdentity,
   isUpdatingSubscriptions,
   isScrapingPaidContent,
+  isScrapingPaidSubscriptionMessages = false,
 }: ManageAuthModalProps) {
   const [activeTab, setActiveTab] = useState<ManageAuthTab>('credentials');
   const [refreshImportTab, setRefreshImportTab] = useState<AuthImportTab>('curl');
@@ -326,6 +332,20 @@ export function ManageAuthModal({
                 >
                   {isScrapingPaidContent ? '⏳ Queueing...' : '💎 Scrape Paid Content'}
                 </button>
+                {onScrapePaidSubscriptionMessages &&
+                  canScrapePaidSubscriptionMessages(auth.site) && (
+                    <button
+                      type="button"
+                      className="action-btn subscriptions-btn"
+                      onClick={onScrapePaidSubscriptionMessages}
+                      disabled={isScrapingPaidSubscriptionMessages}
+                      title="Scrape all messages and their media from every paid subscription, active or expired"
+                    >
+                      {isScrapingPaidSubscriptionMessages
+                        ? '⏳ Queueing...'
+                        : '💬 Scrape Paid Subscription Messages'}
+                    </button>
+                  )}
                 {needsAgeVerification(auth) && (
                   <button
                     type="button"

@@ -129,7 +129,10 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
   const workers = backends.flatMap((backend) => backend.workers);
   const busyWorkers = workers.filter((worker) => worker.status === 'running').length;
   const mounts = backends.flatMap((backend) => backend.mounts);
-  const storage = summarizeStoragePool(mounts);
+  // Capacity that matters is where downloads go: mounts holding configured directories.
+  const configuredMounts = mounts.filter((mount) => mount.isConfigured && mount.isAvailable);
+  const storageMounts = configuredMounts.length > 0 ? configuredMounts : mounts;
+  const storage = summarizeStoragePool(storageMounts);
   const storagePercent = storage.totalBytes > 0 ? (storage.usedBytes / storage.totalBytes) * 100 : 0;
   const fullest = distinctMounts(mounts).sort((left, right) => right.percentUsed - left.percentUsed).slice(0, 3);
 
@@ -227,11 +230,16 @@ export function SystemOverviewSection(props: SystemOverviewSectionProps) {
               <small>shared queue</small>
             </div>
             <div className="system-overview-metric">
-              <span>Storage used</span>
+              <span>{configuredMounts.length > 0 ? 'Download storage' : 'Storage used'}</span>
               {storage.totalBytes > 0 ? (
                 <>
-                  <strong>{formatBytes(storage.usedBytes)}<small> / {formatBytes(storage.totalBytes)}</small></strong>
+                  <strong className="system-overview-metric-wrap">{formatBytes(storage.usedBytes)}<small> / {formatBytes(storage.totalBytes)}</small></strong>
                   <LoadMeter value={storagePercent} label="Storage used" />
+                  <small>
+                    {formatBytes(storage.freeBytes)} free · {configuredMounts.length > 0
+                      ? `${configuredMounts.length} ${configuredMounts.length === 1 ? 'mount' : 'mounts'} with directories`
+                      : `${storageMounts.length} mounts`}
+                  </small>
                 </>
               ) : (
                 <>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useInRouterContext } from 'react-router-dom';
 
 import { JobCreator, type JobCreatorChanges } from '../../../components/jobs/JobCreator';
 import { getAuthList } from '../../../api/auths';
@@ -55,6 +56,7 @@ import {
   toLocalDateTimeInput,
 } from '../lib/jobUtils';
 import { useJobDiagnosticsTelemetry } from '../lib/useJobDiagnosticsTelemetry';
+import { jobDownloadRate } from '../lib/jobDownloadRate';
 import { JobDiagnosticsReport } from './JobDiagnosticsReport';
 import { JobRunbookPipeline } from './JobRunbookPipeline';
 import {
@@ -62,14 +64,17 @@ import {
   ERROR_CATEGORIES,
   failedItemReasons,
   filterFailedItemsByCategory,
-  RECOVERY_CAUSES,
+  getRecoveryCause,
 } from '../lib/jobRecoveryCatalog';
 import { getTaskProxySummary } from '../lib/taskProxyUtils';
 import { failureFacts, taskDownloadRows } from '../lib/downloadFailures';
 import { MoreFailedDownloads, type LoadedFailedRows } from './MoreFailedDownloads';
+import { taskTypeFilterOptions } from '../lib/taskTypeFilter';
 import './JobDetailsModal.css';
 import { JobDeletionProgress } from './JobDeletionProgress';
 import { copyText } from '../../../utils/clipboard';
+import { useI18n } from '../../../i18n/i18n';
+import { taskStatusLabel } from '../../../i18n/statusLabels';
 
 interface TaskFailureEvidence {
   evidenceId: string;
@@ -89,14 +94,14 @@ const STREAM_BUFFER_LIMIT = 250;
 // any rows. Above this total, fall back to REST polling only.
 const STREAM_MAX_TOTAL_TASKS = 1000;
 const TASK_STATE_FILTERS = [
-  { value: '', label: 'All states' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'running', label: 'Running' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'deferred', label: 'Deferred' },
-];
+  { value: '', label: 'all' },
+  { value: 'pending', label: 'pending' },
+  { value: 'running', label: 'running' },
+  { value: 'completed', label: 'completed' },
+  { value: 'failed', label: 'failed' },
+  { value: 'blocked', label: 'blocked' },
+  { value: 'deferred', label: 'deferred' },
+] as const;
 
 function getHttpStatusCode(error: unknown): number | null {
   if (!error || typeof error !== 'object' || !("response" in error)) {
@@ -127,6 +132,7 @@ function JobExecutionDetailsModal({
   liveEvent = null,
 }: JobDetailsModalProps) {
   'use no memo';
+  const { t, locale } = useI18n();
 
   const isPanel = layout === 'panel';
   const queryClient = useQueryClient();
@@ -331,6 +337,7 @@ function JobExecutionDetailsModal({
   const [diagnosticCopyState, setDiagnosticCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [taskStateFilter, setTaskStateFilter] = useState('');
   const [taskTypeFilter, setTaskTypeFilter] = useState('');
+  const [taskSearch, setTaskSearch] = useState('');
   const [hopUsedMin, setHopUsedMin] = useState('');
   const [hopUsedMax, setHopUsedMax] = useState('');
   const [geoBlockedFilter, setGeoBlockedFilter] = useState(false);
@@ -359,13 +366,14 @@ function JobExecutionDetailsModal({
   }, [isLiveJob]);
 
   const { data: taskPage, isLoading: isLoadingTaskPage } = useQuery<TaskPageResponse>({
-    queryKey: ['jobTaskPage', job.job_id, taskStateFilter, taskTypeFilter, errorOnlyFilter],
+    queryKey: ['jobTaskPage', job.job_id, taskStateFilter, taskTypeFilter, errorOnlyFilter, taskSearch],
     queryFn: () =>
       getJobTasks(job.job_id, {
         limit: TASK_PAGE_SIZE,
         state: taskStateFilter || undefined,
         task_type: taskTypeFilter || undefined,
         error_only: errorOnlyFilter || undefined,
+        search: taskSearch || undefined,
       }),
     staleTime: 0,
     refetchInterval: (query) =>
@@ -392,7 +400,7 @@ function JobExecutionDetailsModal({
     setHasMoreTasks(false);
     streamedTaskMapRef.current.clear();
     setStreamedTasks([]);
-  }, [job.job_id, taskStateFilter, taskTypeFilter, errorOnlyFilter]);
+  }, [job.job_id, taskStateFilter, taskTypeFilter, errorOnlyFilter, taskSearch]);
 
   useEffect(() => {
     setSelectedEvidenceId(null);
@@ -453,6 +461,7 @@ function JobExecutionDetailsModal({
         state: taskStateFilter || undefined,
         task_type: taskTypeFilter || undefined,
         error_only: errorOnlyFilter || undefined,
+        search: taskSearch || undefined,
       },
     );
 
@@ -466,7 +475,7 @@ function JobExecutionDetailsModal({
         streamRef.current = null;
       }
     };
-  }, [activeTab, canStreamTasks, errorOnlyFilter, isLiveJob, job.job_id, queryClient, taskStateFilter, taskTypeFilter]);
+  }, [activeTab, canStreamTasks, errorOnlyFilter, isLiveJob, job.job_id, queryClient, taskSearch, taskStateFilter, taskTypeFilter]);
 
   const tasksToUse = useMemo(
     () => (streamedTasks.length > 0 ? streamedTasks : taskItems),
@@ -556,15 +565,22 @@ function JobExecutionDetailsModal({
       ? 'OnlyFans'
       : runbookSite
         ? runbookSite.charAt(0).toUpperCase() + runbookSite.slice(1)
-        : 'Job';
+        : t('jobs.details.siteFallback');
   const runbookOperation =
     job.job_name
       .replace(/@[\w.-]+/g, '')
       .replace(/\([^)]*\)/g, '')
       .trim() ||
     details?.job_type?.replace(/_/g, ' ') ||
-    'execution';
-  const runbookTitle = runbookUsername ? `@${runbookUsername}` : (job.job_name || `Job ${job.job_id}`);
+    t('jobs.details.operationFallback');
+  const runbookTitle = runbookUsername ? `@${runbookUsername}` : (job.job_name || t('jobs.ledger.jobFallback', { id: job.job_id }));
+  const runbookUserId = [identityTask, summaryIdentityTask]
+    .map((task) => (task && 'payload' in task ? task.payload?.user_id : undefined))
+    .find((value) => typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)));
+  const runbookProfilePath = runbookUsername
+    ? `/users/${encodeURIComponent(String(runbookUserId ?? runbookUsername))}${runbookSite ? `?site=${encodeURIComponent(runbookSite)}` : ''}`
+    : null;
+  const inRouter = useInRouterContext();
 
   const loadMoreTasks = async () => {
     if (!taskCursor || isLoadingMoreTasks) return;
@@ -576,6 +592,7 @@ function JobExecutionDetailsModal({
         state: taskStateFilter || undefined,
         task_type: taskTypeFilter || undefined,
         error_only: errorOnlyFilter || undefined,
+        search: taskSearch || undefined,
       });
       setTaskItems((current) => [...current, ...nextPage.tasks]);
       setTaskCursor(nextPage.next_cursor);
@@ -718,7 +735,7 @@ function JobExecutionDetailsModal({
         created_by: 'webui',
       }),
     onSuccess: (template) => {
-      setTemplateMessage(`Template "${template.name}" saved.`);
+      setTemplateMessage(t('jobs.config.templateSaved', { name: template.name }));
     },
     onError: (mutationError) => {
       setTemplateMessage(getTemplateErrorMessage(mutationError));
@@ -775,6 +792,7 @@ function JobExecutionDetailsModal({
   const hasTaskFilters = Boolean(
     taskStateFilter ||
       taskTypeFilter ||
+      taskSearch ||
       hopUsedMin ||
       hopUsedMax ||
       geoBlockedFilter ||
@@ -833,37 +851,30 @@ function JobExecutionDetailsModal({
     !hasTaskFilters && !isLiveJob && (aggregateTaskStats?.total ?? 0) > 0 && tasksToUse.length === 0;
   const emptyTaskMessage = preparation
     ? preparation.phase === 'queued'
-      ? `Waiting to prepare ${preparation.total.toLocaleString()} task records...`
+      ? t('jobs.details.emptyQueued', { total: preparation.total })
       : preparation.phase === 'finalizing'
-        ? `Finalizing ${preparation.completed.toLocaleString()} of ${preparation.total.toLocaleString()} task records for execution...`
-        : `Materializing ${preparation.completed.toLocaleString()} of ${preparation.total.toLocaleString()} task records...`
+        ? t('jobs.details.emptyFinalizing', { completed: preparation.completed, total: preparation.total })
+        : t('jobs.details.emptyMaterializing', { completed: preparation.completed, total: preparation.total })
     : isStreaming || isLoadingTaskPage
-      ? 'Loading tasks...'
+      ? t('jobs.details.emptyLoading')
     : hasTaskFilters
-      ? 'No matching tasks'
+      ? t('jobs.details.emptyFiltered')
       : isMissingJob
-        ? 'This job is no longer available. Its live state was removed and no retained history record exists.'
+        ? t('jobs.details.emptyMissing')
         : taskHistoryUnavailable
-          ? 'Task history is no longer available for this job.'
-          : 'No tasks';
-  const taskTypeOptions = useMemo(() => {
-    const taskTypes = new Set<string>();
-    const typeCounts = aggregateTaskStats?.task_type_counts ?? {};
-    for (const taskType of Object.keys(typeCounts)) {
-      taskTypes.add(taskType);
-    }
-    for (const task of taskItems) {
-      if (task.task_type) {
-        taskTypes.add(task.task_type);
-      }
-    }
-    for (const task of streamedTasks) {
-      if (task.task_type) {
-        taskTypes.add(task.task_type);
-      }
-    }
-    return Array.from(taskTypes).sort();
-  }, [aggregateTaskStats?.task_type_counts, streamedTasks, taskItems]);
+          ? t('jobs.details.emptyHistoryGone')
+          : t('jobs.details.emptyNone');
+  const taskTypeOptions = useMemo(
+    () =>
+      taskTypeFilterOptions([
+        ...Object.keys(aggregateTaskStats?.task_type_counts ?? {}),
+        ...taskItems.map((task) => task.task_type),
+        ...streamedTasks.map((task) => task.task_type),
+        // Keep the chosen type listed even when no loaded task has it.
+        taskTypeFilter,
+      ]),
+    [aggregateTaskStats?.task_type_counts, streamedTasks, taskItems, taskTypeFilter],
+  );
 
   const taskFailureItems = useMemo(() => {
     const items: TaskFailureEvidence[] = [];
@@ -1014,7 +1025,7 @@ function JobExecutionDetailsModal({
     ),
     ...(getRecoveryGroupCount('other') > 0 ? ['other'] : []),
   ];
-  const selectedRecoveryCause = RECOVERY_CAUSES[errorTab] ?? RECOVERY_CAUSES.other;
+  const selectedRecoveryCause = getRecoveryCause(errorTab);
   const selectedTaskFailureItems =
     errorTab === 'all' || errorTab === 'task_issues' ? taskFailureItems : [];
   const selectedDownloadFailureItems =
@@ -1028,12 +1039,12 @@ function JobExecutionDetailsModal({
     tasksToUse.filter((task) => String(task.status).toLowerCase() === 'failed').length;
   const retryScopeLabel =
     retryFailedTaskCount > 0
-      ? `${retryFailedTaskCount} failed ${retryFailedTaskCount === 1 ? 'task' : 'tasks'}`
-      : 'All available tasks';
+      ? t('jobs.recovery.scopeFailed', { count: retryFailedTaskCount })
+      : t('jobs.recovery.scopeAll');
   const retryScopeDetail =
     retryFailedTaskCount > 0
-      ? `The backend will clone the ${retryFailedTaskCount} failed ${retryFailedTaskCount === 1 ? 'task' : 'tasks'} into a new job.`
-      : 'No failed task state is recorded, so the backend will clone every available task into a new job.';
+      ? t('jobs.recovery.scopeDetailFailed', { count: retryFailedTaskCount })
+      : t('jobs.recovery.scopeDetailAll');
   const knownTaskCount = aggregateTaskStats?.total ?? tasksToUse.length;
   const loadedTaskLabel = knownTaskCount > 0
     ? `${tasksToUse.length} / ${knownTaskCount}`
@@ -1070,16 +1081,16 @@ function JobExecutionDetailsModal({
   const scheduleDescription = useMemo(() => {
     if (!initialSchedule.enabled) return null;
     if (initialSchedule.type === 'once' && initialSchedule.at) {
-      return `Once at ${new Date(initialSchedule.at).toLocaleString()}`;
+      return t('jobs.config.onceAt', { time: new Date(initialSchedule.at).toLocaleString(locale) });
     }
     if (initialSchedule.type === 'interval') {
-      return `Every ${initialSchedule.intervalValue} ${initialSchedule.intervalUnit}`;
+      return t('jobs.config.every', { value: initialSchedule.intervalValue, unit: t(`jobs.config.${initialSchedule.intervalUnit}`) });
     }
     if (initialSchedule.type === 'cron' && initialSchedule.cron) {
-      return `Cron: ${initialSchedule.cron}`;
+      return t('jobs.config.cron', { expression: initialSchedule.cron });
     }
     return null;
-  }, [initialSchedule]);
+  }, [initialSchedule, locale, t]);
 
   const renderErrorBadges = (item: Record<string, unknown>) => {
     const errors = Array.isArray(item.errors) ? item.errors : [];
@@ -1104,7 +1115,7 @@ function JobExecutionDetailsModal({
           {errors.map((errorEntry: { reason?: string; message?: string }, index: number) => (
             <span key={index} className="jdm-error-msg">
               <strong>{String(errorEntry.reason || 'error')}:</strong>{' '}
-              {String(errorEntry.message || 'Unknown error')}
+              {String(errorEntry.message || t('jobs.recovery.unknownError'))}
             </span>
           ))}
           {failureFacts(item).length > 0 ? (
@@ -1124,6 +1135,7 @@ function JobExecutionDetailsModal({
     description,
     fields,
     messages,
+    messagesLabel,
     rawRecord,
     sourceLink,
   }: {
@@ -1131,6 +1143,7 @@ function JobExecutionDetailsModal({
     description: string;
     fields: Array<{ label: string; value: unknown }>;
     messages: string[];
+    messagesLabel?: string;
     rawRecord: Record<string, unknown>;
     sourceLink?: { href: string; rawUrl: string } | null;
   }) => {
@@ -1143,21 +1156,21 @@ function JobExecutionDetailsModal({
         id="jdm-recovery-evidence-inspector"
         className="jdm-evidence-inspector"
         role="region"
-        aria-label="Selected affected evidence"
+        aria-label={t('jobs.recovery.inspectorLabel')}
       >
         <header className="jdm-evidence-inspector-header">
           <div>
-            <span>Selected evidence</span>
+            <span>{t('jobs.recovery.selectedEvidence')}</span>
             <h5>{title}</h5>
             <p>{description}</p>
           </div>
           <button
             type="button"
             className="jdm-evidence-inspector-close"
-            aria-label="Close affected evidence"
+            aria-label={t('jobs.recovery.closeInspector')}
             onClick={() => setSelectedEvidenceId(null)}
           >
-            Close
+            {t('jobs.recovery.close')}
           </button>
         </header>
 
@@ -1178,14 +1191,14 @@ function JobExecutionDetailsModal({
             rel="noopener noreferrer"
             title={sourceLink.rawUrl}
           >
-            Open affected source media
+            {t('jobs.recovery.openSource')}
             <span aria-hidden="true">↗</span>
           </a>
         ) : null}
 
         {messages.length > 0 ? (
           <div className="jdm-evidence-failures">
-            <span>Recorded failure</span>
+            <span>{messagesLabel ?? t('jobs.recovery.recordedFailure')}</span>
             {messages.map((message, index) => (
               <p key={`${message}-${index}`}>{message}</p>
             ))}
@@ -1193,7 +1206,7 @@ function JobExecutionDetailsModal({
         ) : null}
 
         <details className="jdm-evidence-raw">
-          <summary>Raw evidence record</summary>
+          <summary>{t('jobs.recovery.rawRecord')}</summary>
           <pre>{JSON.stringify(rawRecord, null, 2)}</pre>
         </details>
       </section>
@@ -1233,12 +1246,12 @@ function JobExecutionDetailsModal({
 
       {shouldShowRetry ? (
         <div className="jdm-retry-section">
-          <h4>Retry with active auth</h4>
+          <h4>{t('jobs.details.retryWithAuth')}</h4>
           <p className="jdm-retry-hint">
-            Job failed because auth {inactiveAuthId} is inactive.
+            {t('jobs.details.inactiveAuth', { id: String(inactiveAuthId) })}
           </p>
-          {isAuthLoading ? <span>Loading auths...</span> : null}
-          {authError ? <span className="error-message">Failed to load auths</span> : null}
+          {isAuthLoading ? <span>{t('jobs.details.loadingAuths')}</span> : null}
+          {authError ? <span className="error-message">{t('jobs.details.authsFailed')}</span> : null}
           {!isAuthLoading && !authError ? (
             <div className="jdm-retry-controls">
               <select
@@ -1251,11 +1264,11 @@ function JobExecutionDetailsModal({
                 {retryAuths.length ? (
                   retryAuths.map((auth) => (
                     <option key={`${auth.site}-${auth.user_id}`} value={auth.user_id}>
-                      {auth.username || `Auth ${auth.user_id}`} (ID {auth.user_id})
+                      {auth.username || t('jobs.creator.taskBuilder.authFallback', { id: auth.user_id })} {t('jobs.creator.taskBuilder.authId', { id: auth.user_id })}
                     </option>
                   ))
                 ) : (
-                  <option value="">No active auths</option>
+                  <option value="">{t('jobs.details.noActiveAuths')}</option>
                 )}
               </select>
               <button
@@ -1265,7 +1278,7 @@ function JobExecutionDetailsModal({
                   if (hasSelectedRetryAuth) retryMutation.mutate(effectiveSelectedAuthId);
                 }}
               >
-                {retryMutation.isPending ? 'Retrying...' : 'Retry'}
+                {retryMutation.isPending ? t('jobs.details.retrying') : t('jobs.details.retry')}
               </button>
             </div>
           ) : null}
@@ -1282,15 +1295,15 @@ function JobExecutionDetailsModal({
       {isLiveJob && liveStatus !== 'paused' ? (
         <button
           className="btn btn-secondary"
-          title={prioritizeMutation.isSuccess ? 'Prioritized!' : 'Process this job next'}
+          title={prioritizeMutation.isSuccess ? t('jobs.details.prioritizedHint') : t('jobs.details.prioritizeHint')}
           disabled={prioritizeMutation.isPending || prioritizeMutation.isSuccess}
           onClick={() => prioritizeMutation.mutate()}
         >
           {prioritizeMutation.isPending
-            ? 'Prioritizing...'
+            ? t('jobs.details.prioritizing')
             : prioritizeMutation.isSuccess
-              ? 'Prioritized'
-              : 'Prioritize'}
+              ? t('jobs.details.prioritized')
+              : t('jobs.details.prioritize')}
         </button>
       ) : null}
       {!shouldShowRetry ? (
@@ -1299,7 +1312,7 @@ function JobExecutionDetailsModal({
           onClick={() => retryAnyMutation.mutate()}
           disabled={retryAnyMutation.isPending}
         >
-          {retryAnyMutation.isPending ? 'Retrying...' : 'Retry Job'}
+          {retryAnyMutation.isPending ? t('jobs.details.retrying') : t('jobs.details.retryJob')}
         </button>
       ) : null}
       {isLiveJob ? (
@@ -1308,7 +1321,7 @@ function JobExecutionDetailsModal({
           onClick={() => setShowCancelConfirm(true)}
           disabled={cancelJobMutation.isPending}
         >
-          {cancelJobMutation.isPending ? 'Cancelling...' : 'Cancel Job'}
+          {cancelJobMutation.isPending ? t('jobs.details.cancelling') : t('jobs.details.cancelJob')}
         </button>
       ) : null}
       {retryAnyMutation.isError ? (
@@ -1318,7 +1331,7 @@ function JobExecutionDetailsModal({
       ) : null}
       {cancelJobMutation.isError ? (
         <span className="jdm-footer-hint error-message">
-          {getJobActionErrorMessage(cancelJobMutation.error, 'Failed to cancel job.')}
+          {getJobActionErrorMessage(cancelJobMutation.error, t('jobs.details.cancelFailed'))}
         </span>
       ) : null}
     </>
@@ -1328,15 +1341,15 @@ function JobExecutionDetailsModal({
     <>
       <button
         className="btn btn-secondary"
-        title={liveStatus === 'paused' ? 'Allow queued tasks to start' : 'Stop starting tasks; running tasks may finish'}
+        title={liveStatus === 'paused' ? t('jobs.details.resumeHint') : t('jobs.details.pauseHint')}
         disabled={pauseResumeMutation.isPending}
         onClick={() => pauseResumeMutation.mutate()}
       >
-        {pauseResumeMutation.isPending ? 'Updating...' : liveStatus === 'paused' ? 'Resume Job' : 'Pause Job'}
+        {pauseResumeMutation.isPending ? t('jobs.details.updating') : liveStatus === 'paused' ? t('jobs.details.resumeJob') : t('jobs.details.pauseJob')}
       </button>
       {pauseResumeMutation.isError && (
         <span role="alert" className="error-message">
-          {getJobActionErrorMessage(pauseResumeMutation.error, 'Failed to update job.')}
+          {getJobActionErrorMessage(pauseResumeMutation.error, t('jobs.details.updateFailed'))}
         </span>
       )}
     </>
@@ -1346,7 +1359,7 @@ function JobExecutionDetailsModal({
     <div
       role={isPanel ? 'region' : 'dialog'}
       aria-modal={isPanel ? undefined : true}
-      aria-label={`Job details: ${job.job_name || job.job_id}`}
+      aria-label={t('jobs.details.label', { name: job.job_name || job.job_id })}
       ref={modalRef}
       style={preservedModalSize && !isPanel ? {
         width: `${preservedModalSize.width}px`,
@@ -1367,9 +1380,9 @@ function JobExecutionDetailsModal({
               aria-label={
                 preparation
                   ? preparation.phase === 'finalizing'
-                    ? 'Job task finalization'
-                    : 'Job task materialization'
-                  : 'Job task completion'
+                    ? t('jobs.details.progressFinalizing')
+                    : t('jobs.details.progressMaterializing')
+                  : t('jobs.details.progressCompletion')
               }
               aria-valuemin={0}
               aria-valuemax={100}
@@ -1380,9 +1393,9 @@ function JobExecutionDetailsModal({
                 <small>
                   {preparation
                     ? preparation.phase === 'finalizing'
-                      ? 'prepared'
-                      : 'materialized'
-                    : 'complete'}
+                      ? t('jobs.details.prepared')
+                      : t('jobs.details.materialized')
+                    : t('jobs.details.complete')}
                 </small>
               </span>
             </div>
@@ -1391,20 +1404,32 @@ function JobExecutionDetailsModal({
                 <span className="jdm-runbook-kicker">
                   {runbookSiteLabel} · {runbookOperation}
                 </span>
-                <h2 className="jdm-title">{runbookTitle}</h2>
+                <h2 className="jdm-title">
+                  {runbookProfilePath && inRouter ? (
+                    <Link
+                      className="jdm-title-link"
+                      to={runbookProfilePath}
+                      title={t('jobs.details.openProfile', { username: runbookUsername ?? '' })}
+                    >
+                      {runbookTitle}
+                    </Link>
+                  ) : (
+                    runbookTitle
+                  )}
+                </h2>
                 <div className="jdm-subtitle">
                   <span className="jdm-id">{job.job_id.slice(0, 8)}</span>
-                  <span>{diagnosticsTelemetry.completedTasksCount.toLocaleString()} / {diagnosticsTelemetry.totalTasksCount.toLocaleString()} completed</span>
-                  {details?.run_count ? <span>Run #{details.run_count}</span> : null}
+                  <span>{t('jobs.details.completedOf', { completed: diagnosticsTelemetry.completedTasksCount, total: diagnosticsTelemetry.totalTasksCount })}</span>
+                  {details?.run_count ? <span>{t('jobs.details.run', { count: details.run_count })}</span> : null}
                   {duration !== null && <span>{formatDuration(duration)}</span>}
                   {effectiveStartedAt && details?.completed_at && (
                     <span>
-                      {new Date(effectiveStartedAt).toLocaleTimeString([], {
+                      {new Date(effectiveStartedAt).toLocaleTimeString(locale, {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
                       {' → '}
-                      {new Date(details.completed_at).toLocaleTimeString([], {
+                      {new Date(details.completed_at).toLocaleTimeString(locale, {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -1414,21 +1439,22 @@ function JobExecutionDetailsModal({
                     <>
                       {effectiveStartedAt && liveStatus !== 'pending' && liveStatus !== 'queued' && (
                         <span>
-                          Started{' '}
-                          {new Date(effectiveStartedAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
+                          {t('jobs.details.started', {
+                            time: new Date(effectiveStartedAt).toLocaleTimeString(locale, {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }),
                           })}
                         </span>
                       )}
                       {jobEta.elapsedSeconds !== null && (
                         <span className="jdm-elapsed-time">
-                          Elapsed {jobEta.formattedElapsed}
+                          {t('jobs.details.elapsed', { time: jobEta.formattedElapsed ?? '' })}
                         </span>
                       )}
                       {jobEta.formattedRemaining && (
                         <span className="jdm-eta-time">
-                          ETA ~{jobEta.formattedRemaining}
+                          {t('jobs.details.eta', { time: jobEta.formattedRemaining })}
                           {jobEta.formattedCompletionTime
                             ? ` (${jobEta.formattedCompletionTime})`
                             : ''}
@@ -1441,26 +1467,26 @@ function JobExecutionDetailsModal({
               <div className="jdm-header-right">
                 <div className="jdm-status-badges">
                   <span className={`jdm-status job-status-${effectiveLiveStatus || 'unknown'}`}>
-                    {preparation ? preparation.label.toLowerCase() : effectiveLiveStatus || 'unknown'}
+                    {preparation ? preparation.label.toLowerCase() : effectiveLiveStatus ? taskStatusLabel(t, effectiveLiveStatus) : t('jobs.details.unknownStatus')}
                   </span>
                   {effectiveLiveStatus === 'completed' && (totalDownloadErrors > 0 || (aggregateTaskStats?.failed ?? 0) > 0) && (
                     <span className="jdm-status jdm-status-errors">
-                      {totalDownloadErrors || aggregateTaskStats?.failed} {(totalDownloadErrors || aggregateTaskStats?.failed) === 1 ? 'Error' : 'Errors'}
+                      {t('jobs.details.errors', { count: totalDownloadErrors || aggregateTaskStats?.failed || 0 })}
                     </span>
                   )}
                 </div>
                 {isPanel ? (
                   <button className="jdm-panel-close" onClick={onClose}>
-                    Clear
+                    {t('jobs.details.clear')}
                   </button>
                 ) : (
-                  <button className="modal-close" aria-label="Close job details" onClick={onClose}>
+                  <button className="modal-close" aria-label={t('jobs.details.close')} onClick={onClose}>
                     ×
                   </button>
                 )}
               </div>
             </div>
-            <div className="jdm-tabs" role="tablist" aria-label="Job detail view">
+            <div className="jdm-tabs" role="tablist" aria-label={t('jobs.details.tabsLabel')}>
               <button
                 type="button"
                 role="tab"
@@ -1468,7 +1494,7 @@ function JobExecutionDetailsModal({
                 className={`jdm-tab ${activeTab === 'pipeline' ? 'active' : ''}`}
                 onClick={() => changeTab('pipeline')}
               >
-                Pipeline
+                {t('jobs.details.tabs.pipeline')}
               </button>
               <button
                 type="button"
@@ -1477,7 +1503,7 @@ function JobExecutionDetailsModal({
                 className={`jdm-tab ${activeTab === 'diagnostics' ? 'active' : ''}`}
                 onClick={() => changeTab('diagnostics')}
               >
-                Diagnostics
+                {t('jobs.details.tabs.diagnostics')}
               </button>
               <button
                 type="button"
@@ -1486,7 +1512,7 @@ function JobExecutionDetailsModal({
                 className={`jdm-tab ${activeTab === 'errors' ? 'active' : ''}`}
                 onClick={() => changeTab('errors')}
               >
-                Errors{totalErrorCount > 0 ? ` (${totalErrorCount})` : ''}
+                {t('jobs.details.tabs.errors')}{totalErrorCount > 0 ? ` (${totalErrorCount})` : ''}
               </button>
               <button
                 type="button"
@@ -1495,7 +1521,7 @@ function JobExecutionDetailsModal({
                 className={`jdm-tab ${activeTab === 'config' ? 'active' : ''}`}
                 onClick={() => changeTab('config')}
               >
-                Config
+                {t('jobs.details.tabs.config')}
               </button>
             </div>
           </div>
@@ -1504,20 +1530,20 @@ function JobExecutionDetailsModal({
             {isLoading && (
               <div className="jdm-loading" role="status">
                 <span className="loading-spinner" aria-hidden="true" />
-                <span>Loading job details...</span>
+                <span>{t('jobs.details.loading')}</span>
               </div>
             )}
             {error && !hasRetainedJobDetails && (!isMissingJob || activeTab !== 'pipeline') && (
               <div className="error-message">
                 {isMissingJob
-                  ? 'Job details are no longer available. Showing retained task history only.'
-                  : 'Failed to load job details'}
+                  ? t('jobs.details.missing')
+                  : t('jobs.details.loadFailed')}
               </div>
             )}
 
             {error && hasRetainedJobDetails && !isMissingJob && (
               <div className="error-message">
-                Live refresh failed. Showing the last loaded job details.
+                {t('jobs.details.refreshFailed')}
               </div>
             )}
 
@@ -1525,7 +1551,7 @@ function JobExecutionDetailsModal({
               <>
                 {isMissingJob ? (
                   <div className="error-message">
-                    Job details are no longer available. Showing retained task history only.
+                    {t('jobs.details.missing')}
                   </div>
                 ) : null}
                 <JobRunbookPipeline
@@ -1552,6 +1578,8 @@ function JobExecutionDetailsModal({
                   taskTypeFilter={taskTypeFilter}
                   onTaskTypeFilterChange={setTaskTypeFilter}
                   taskTypeOptions={taskTypeOptions}
+                  taskSearch={taskSearch}
+                  onTaskSearchChange={setTaskSearch}
                   hopUsedMin={hopUsedMin}
                   onHopUsedMinChange={setHopUsedMin}
                   hopUsedMax={hopUsedMax}
@@ -1560,7 +1588,7 @@ function JobExecutionDetailsModal({
                   onGeoBlockedFilterChange={setGeoBlockedFilter}
                   errorOnlyFilter={errorOnlyFilter}
                   onErrorOnlyFilterChange={setErrorOnlyFilter}
-                  taskStateFilters={TASK_STATE_FILTERS}
+                  taskStateFilters={TASK_STATE_FILTERS.map((filter) => ({ value: filter.value, label: t(`jobs.details.taskStates.${filter.label}`) }))}
                   notices={runbookNotices}
                   actions={<>{pauseResumeAction}{runbookActions}</>}
                 />
@@ -1579,50 +1607,50 @@ function JobExecutionDetailsModal({
                 historicalJobs={historicalJobs}
                 currentJob={details || job}
                 chartNow={currentTime}
+                downloadRate={jobDownloadRate(tasksToUse, currentTime)}
                 baselineJobDetail={baselineJobDetail}
                 onBaselineJobChange={setSelectedBaselineJobId}
               />
             )}
 
             {activeTab === 'errors' && !isLoading && canRenderJobDetails && (
-              <div className="jdm-errors jdm-recovery-console" aria-label="Recovery console">
+              <div className="jdm-errors jdm-recovery-console" aria-label={t('jobs.recovery.consoleLabel')}>
                 {!hasTaskErrors && !hasDownloadErrors ? (
                   <div className="jdm-empty">
-                    {isLoadingTaskPage ? 'Loading error evidence...' : 'No errors'}
+                    {isLoadingTaskPage ? t('jobs.recovery.loadingEvidence') : t('jobs.recovery.noErrors')}
                   </div>
                 ) : (
                   <>
                     <header className="jdm-recovery-heading">
                       <div>
-                        <span>Triage by recorded cause</span>
-                        <h3>Recovery console</h3>
+                        <span>{t('jobs.recovery.triage')}</span>
+                        <h3>{t('jobs.recovery.title')}</h3>
                         <p>
-                          Group real task and download evidence, inspect the recovery boundary,
-                          then create a backend-scoped retry job.
+                          {t('jobs.recovery.intro')}
                         </p>
                       </div>
-                      <div className="jdm-recovery-vitals" aria-label="Loaded error summary">
-                        <span><small>Recorded errors</small><strong>{totalErrorCount}</strong></span>
-                        <span><small>Evidence records</small><strong>{totalEvidenceCount}</strong></span>
-                        <span><small>Loaded tasks</small><strong>{loadedTaskLabel}</strong></span>
+                      <div className="jdm-recovery-vitals" aria-label={t('jobs.recovery.vitalsLabel')}>
+                        <span><small>{t('jobs.recovery.recordedErrors')}</small><strong>{totalErrorCount}</strong></span>
+                        <span><small>{t('jobs.recovery.evidenceRecords')}</small><strong>{totalEvidenceCount}</strong></span>
+                        <span><small>{t('jobs.recovery.loadedTasks')}</small><strong>{loadedTaskLabel}</strong></span>
                       </div>
                       <button
                         type="button"
                         className="jdm-recovery-copy"
-                        title="Copies job IDs, counts, task types, and reason codes. URLs and error messages are omitted."
+                        title={t('jobs.recovery.copyHint')}
                         onClick={() => void copyRecoverySummary()}
                       >
                         {diagnosticCopyState === 'copied'
-                          ? 'Summary copied'
+                          ? t('jobs.recovery.summaryCopied')
                           : diagnosticCopyState === 'error'
-                            ? 'Copy unavailable'
-                            : 'Copy summary'}
+                            ? t('jobs.recovery.copyUnavailable')
+                            : t('jobs.recovery.copySummary')}
                       </button>
                     </header>
 
                     {hasTaskFilters && (
                       <div className="jdm-recovery-filter-notice">
-                        <span>Error evidence is limited by the Pipeline task filters.</span>
+                        <span>{t('jobs.recovery.filteredNotice')}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -1631,20 +1659,20 @@ function JobExecutionDetailsModal({
                             setErrorOnlyFilter(false);
                           }}
                         >
-                          Clear filters
+                          {t('jobs.recovery.clearFilters')}
                         </button>
                       </div>
                     )}
 
                     <div className="jdm-recovery-layout">
-                      <aside className="jdm-recovery-causes" aria-label="Recovery cause groups">
+                      <aside className="jdm-recovery-causes" aria-label={t('jobs.recovery.causesLabel')}>
                         <div className="jdm-recovery-section-label">
-                          <span>Cause groups</span>
+                          <span>{t('jobs.recovery.causeGroups')}</span>
                           <b>{Math.max(0, availableRecoveryGroups.length - 1)}</b>
                         </div>
-                        <div role="tablist" aria-label="Recovery cause selection">
+                        <div role="tablist" aria-label={t('jobs.recovery.causeSelection')}>
                           {availableRecoveryGroups.map((category) => {
-                            const cause = RECOVERY_CAUSES[category] ?? RECOVERY_CAUSES.other;
+                            const cause = getRecoveryCause(category);
                             const count = getRecoveryGroupCount(category);
                             return (
                               <button
@@ -1675,7 +1703,7 @@ function JobExecutionDetailsModal({
                         id="jdm-recovery-cause-panel"
                         className="jdm-recovery-detail"
                         role="tabpanel"
-                        aria-label={`${selectedRecoveryCause.label} recovery evidence`}
+                        aria-label={t('jobs.recovery.evidenceLabel', { cause: selectedRecoveryCause.label })}
                         tabIndex={0}
                       >
                         <header className="jdm-recovery-cause-header">
@@ -1686,39 +1714,38 @@ function JobExecutionDetailsModal({
                             <code>{selectedRecoveryCause.code}</code>
                           </div>
                           <span>
-                            <b>{selectedCauseCount}</b> recorded · <b>{selectedEvidenceCount}</b>{' '}
-                            loaded evidence
+                            <b>{selectedCauseCount}</b> {t('jobs.recovery.recorded')} · <b>{selectedEvidenceCount}</b>{' '}
+                            {t('jobs.recovery.loadedEvidence')}
                           </span>
                         </header>
 
                         <section className="jdm-recovery-diagnosis">
-                          <span>What the records show</span>
+                          <span>{t('jobs.recovery.whatRecordsShow')}</span>
                           <h4>{selectedRecoveryCause.label}</h4>
                           <p>{selectedRecoveryCause.signal}</p>
                         </section>
 
                         <div className="jdm-recovery-impact-grid">
                           <section>
-                            <span>Operational impact</span>
+                            <span>{t('jobs.recovery.operationalImpact')}</span>
                             <p>{selectedRecoveryCause.impact}</p>
                           </section>
                           <section>
-                            <span>Recovery boundary</span>
+                            <span>{t('jobs.recovery.recoveryBoundary')}</span>
                             <p>{selectedRecoveryCause.boundary}</p>
                           </section>
                         </div>
 
                         <section className="jdm-recovery-evidence">
                           <div className="jdm-recovery-evidence-heading">
-                            <span>Affected evidence</span>
-                            <small>{selectedEvidenceCount} loaded records</small>
+                            <span>{t('jobs.recovery.affectedEvidence')}</span>
+                            <small>{t('jobs.recovery.loadedRecords', { count: selectedEvidenceCount })}</small>
                           </div>
 
                           {!selectedTaskFailureItems.length &&
                           !selectedDownloadFailureItems.length ? (
                             <p className="jdm-recovery-empty-evidence">
-                              This cause has a recorded count but no item-level evidence in the
-                              loaded task history.
+                              {t('jobs.recovery.noItemEvidence')}
                             </p>
                           ) : null}
 
@@ -1741,7 +1768,7 @@ function JobExecutionDetailsModal({
                                   aria-controls={
                                     isSelected ? 'jdm-recovery-evidence-inspector' : undefined
                                   }
-                                  aria-label={`Inspect ${item.taskType} ${item.contentType} task evidence`}
+                                  aria-label={t('jobs.recovery.inspectTask', { taskType: item.taskType, contentType: item.contentType })}
                                   onClick={() =>
                                     setSelectedEvidenceId((current) =>
                                       current === item.evidenceId ? null : item.evidenceId
@@ -1764,7 +1791,7 @@ function JobExecutionDetailsModal({
                                     ))}
                                   </span>
                                   <span className="jdm-evidence-open-hint">
-                                    {isSelected ? 'Hide evidence' : 'Inspect evidence'}
+                                    {isSelected ? t('jobs.recovery.hideEvidence') : t('jobs.recovery.inspectEvidence')}
                                     <span aria-hidden="true">{isSelected ? '−' : '+'}</span>
                                   </span>
                                 </button>
@@ -1773,45 +1800,45 @@ function JobExecutionDetailsModal({
                                   ? (() => {
                                       const proxySummary = getTaskProxySummary(item.task, networkProxies);
                                       return renderEvidenceInspector({
-                                        title: `${item.taskType} task`,
+                                        title: t('jobs.recovery.taskTitle', { taskType: item.taskType }),
                                         description:
-                                          'This is the task record that reported the failure and supplied the messages shown above.',
+                                          t('jobs.recovery.taskRecordNote'),
                                         fields: [
-                                          { label: 'Task ID', value: item.task.task_id },
-                                          { label: 'Task type', value: item.task.task_type },
-                                          { label: 'Content type', value: item.contentType },
-                                          { label: 'Account', value: item.username },
-                                          { label: 'Site', value: item.site },
-                                          { label: 'State', value: item.status },
+                                          { label: t('jobs.recovery.fields.taskId'), value: item.task.task_id },
+                                          { label: t('jobs.recovery.fields.taskType'), value: item.task.task_type },
+                                          { label: t('jobs.recovery.fields.contentType'), value: item.contentType },
+                                          { label: t('jobs.recovery.fields.account'), value: item.username },
+                                          { label: t('jobs.recovery.fields.site'), value: item.site },
+                                          { label: t('jobs.recovery.fields.state'), value: item.status },
                                           {
-                                            label: 'Progress',
+                                            label: t('jobs.recovery.fields.progress'),
                                             value: `${Math.round((item.task.progress || 0) * 100)}%`,
                                           },
                                           {
-                                            label: 'Items',
+                                            label: t('jobs.recovery.fields.items'),
                                             value:
                                               item.task.items_total == null
                                                 ? item.task.items_processed
                                                 : `${item.task.items_processed} / ${item.task.items_total}`,
                                           },
                                           {
-                                            label: 'Proxy route',
+                                            label: t('jobs.recovery.fields.proxyRoute'),
                                             value: proxySummary.hasHops ? proxySummary.summaryText : null,
                                           },
                                           {
-                                            label: 'Configured route order',
+                                            label: t('jobs.recovery.fields.routeOrder'),
                                             value:
                                               proxySummary.hasHops && proxySummary.hopCount > 1
                                                 ? proxySummary.hops
                                                     .map(
                                                       (h) =>
-                                                        `Hop ${h.hop_number} (${h.role_label}): ${h.is_direct ? 'Direct' : h.masked_url} [${h.status}]`,
+                                                        t('jobs.recovery.hopEntry', { number: h.hop_number, role: h.role_label, target: h.is_direct ? t('jobs.recovery.direct') : h.masked_url, status: h.status }),
                                                     )
                                                     .join(' → ')
                                                 : null,
                                           },
-                                          { label: 'Started', value: item.task.started_at },
-                                          { label: 'Completed', value: item.task.completed_at },
+                                          { label: t('jobs.recovery.fields.started'), value: item.task.started_at },
+                                          { label: t('jobs.recovery.fields.completed'), value: item.task.completed_at },
                                         ],
                                         messages: item.messages,
                                         rawRecord: {
@@ -1863,8 +1890,8 @@ function JobExecutionDetailsModal({
                                       : 'error';
                                   const message =
                                     'message' in errorEntry
-                                      ? String(errorEntry.message || 'Unknown error')
-                                      : 'Unknown error';
+                                      ? String(errorEntry.message || t('jobs.recovery.unknownError'))
+                                      : t('jobs.recovery.unknownError');
                                   return `${reason}: ${message}`;
                                 })
                               : entry.error_message != null
@@ -1886,7 +1913,7 @@ function JobExecutionDetailsModal({
                                   aria-controls={
                                     isSelected ? 'jdm-recovery-evidence-inspector' : undefined
                                   }
-                                  aria-label={`Inspect ${String(entry._taskContentType ?? 'content')} ${String(entry.content_id ?? 'unknown')} media ${String(entry.media_id ?? 'unknown')} evidence`}
+                                  aria-label={t('jobs.recovery.inspectMedia', { content: String(entry._taskContentType ?? t('jobs.recovery.contentFallback')), contentId: String(entry.content_id ?? t('jobs.recovery.unknown')), mediaId: String(entry.media_id ?? t('jobs.recovery.unknown')) })}
                                   onClick={() =>
                                     setSelectedEvidenceId((current) =>
                                       current === evidenceId ? null : evidenceId
@@ -1895,9 +1922,7 @@ function JobExecutionDetailsModal({
                                 >
                                   <span className="jdm-error-item-header">
                                     <span className="jdm-error-item-id">
-                                      {String(entry._taskContentType ?? 'Content')}{' '}
-                                      {String(entry.content_id ?? '?')} · Media{' '}
-                                      {String(entry.media_id ?? '?')}
+                                      {t('jobs.recovery.mediaTitle', { content: String(entry._taskContentType ?? t('jobs.recovery.contentFallback')), contentId: String(entry.content_id ?? '?'), mediaId: String(entry.media_id ?? '?') })}
                                     </span>
                                     <span className="jdm-error-item-badges">
                                       {renderErrorBadges(entry)}
@@ -1910,7 +1935,7 @@ function JobExecutionDetailsModal({
                                   ) : null}
                                   {renderErrorMessages(entry)}
                                   <span className="jdm-evidence-open-hint">
-                                    {isSelected ? 'Hide evidence' : 'Inspect evidence'}
+                                    {isSelected ? t('jobs.recovery.hideEvidence') : t('jobs.recovery.inspectEvidence')}
                                     <span aria-hidden="true">{isSelected ? '−' : '+'}</span>
                                   </span>
                                 </button>
@@ -1930,33 +1955,45 @@ function JobExecutionDetailsModal({
                                 )}
                                 {isSelected
                                   ? renderEvidenceInspector({
-                                      title: `${String(entry._taskContentType ?? 'Content')} ${String(entry.content_id ?? '?')} · Media ${String(entry.media_id ?? '?')}`,
+                                      title: t('jobs.recovery.mediaTitle', { content: String(entry._taskContentType ?? t('jobs.recovery.contentFallback')), contentId: String(entry.content_id ?? '?'), mediaId: String(entry.media_id ?? '?') }),
+                                      // Skipped rows (already on disk, locked, no URL) sit beside
+                                      // failures in this list but are not failures.
                                       description:
-                                        'This is the download-result row attached to the failed task. The values below identify the exact media and destination affected.',
+                                        entry.status === 'skipped'
+                                          ? t('jobs.recovery.downloadRowNoteSkipped')
+                                          : entry.status === 'failed'
+                                            ? t('jobs.recovery.downloadRowNote')
+                                            : t('jobs.recovery.downloadRowNoteOther'),
                                       fields: [
-                                        { label: 'Content ID', value: entry.content_id },
-                                        { label: 'Media ID', value: entry.media_id },
-                                        { label: 'Result state', value: entry.status },
-                                        { label: 'Content type', value: entry._taskContentType },
-                                        { label: 'Account', value: entry._taskUsername },
-                                        { label: 'Site', value: entrySite },
-                                        { label: 'Task ID', value: entry._taskId },
-                                        { label: 'Auth ID', value: entryAuthId },
+                                        { label: t('jobs.recovery.fields.contentId'), value: entry.content_id },
+                                        { label: t('jobs.recovery.fields.mediaId'), value: entry.media_id },
+                                        { label: t('jobs.recovery.fields.resultState'), value: entry.status },
+                                        { label: t('jobs.recovery.fields.contentType'), value: entry._taskContentType },
+                                        { label: t('jobs.recovery.fields.account'), value: entry._taskUsername },
+                                        { label: t('jobs.recovery.fields.site'), value: entrySite },
+                                        { label: t('jobs.recovery.fields.taskId'), value: entry._taskId },
+                                        { label: t('jobs.recovery.fields.authId'), value: entryAuthId },
                                         {
-                                          label: 'Destination',
+                                          label: t('jobs.recovery.fields.destination'),
                                           value: entry.path ?? entry.filepath,
                                         },
-                                        { label: 'Bytes written', value: entry.bytes_written },
+                                        { label: t('jobs.recovery.fields.bytesWritten'), value: entry.bytes_written },
                                         {
-                                          label: 'Expected bytes',
+                                          label: t('jobs.recovery.fields.expectedBytes'),
                                           value:
                                             entry.expected_bytes ??
                                             entry.total_bytes ??
                                             entry.expected_size,
                                         },
-                                        { label: 'Error type', value: entry.error_type },
+                                        { label: t('jobs.recovery.fields.errorType'), value: entry.error_type },
                                       ],
                                       messages: evidenceMessages,
+                                      messagesLabel:
+                                        entry.status === 'skipped'
+                                          ? t('jobs.recovery.recordedSkip')
+                                          : entry.status === 'failed'
+                                            ? undefined
+                                            : t('jobs.recovery.recordedReason'),
                                       rawRecord: rawEvidenceRecord,
                                       sourceLink:
                                         rawUrl && linkUrl
@@ -1995,62 +2032,62 @@ function JobExecutionDetailsModal({
                               disabled={isLoadingMoreTasks}
                               onClick={() => void loadMoreTasks()}
                             >
-                              {isLoadingMoreTasks ? 'Loading more evidence...' : 'Load more task evidence'}
+                              {isLoadingMoreTasks ? t('jobs.recovery.loadingMoreEvidence') : t('jobs.recovery.loadMoreEvidence')}
                             </button>
                           )}
                         </section>
                       </main>
 
-                      <aside className="jdm-recovery-plan" aria-label="Recovery plan">
+                      <aside className="jdm-recovery-plan" aria-label={t('jobs.recovery.planLabel')}>
                         <div className="jdm-recovery-section-label">
-                          <span>Recovery plan</span>
+                          <span>{t('jobs.recovery.planLabel')}</span>
                         </div>
                         <div className={`jdm-recovery-posture is-${selectedRecoveryCause.tone}`}>
                           <strong>{selectedRecoveryCause.posture}</strong>
-                          <small>recorded-cause posture</small>
+                          <small>{t('jobs.recovery.posture')}</small>
                         </div>
                         <ol>
                           <li className="is-complete">
                             <i>✓</i>
                             <span>
-                              <b>Inspect retained evidence</b>
-                              <small>{selectedEvidenceCount} loaded records in this view.</small>
+                              <b>{t('jobs.recovery.stepInspect')}</b>
+                              <small>{t('jobs.recovery.stepInspectDetail', { count: selectedEvidenceCount })}</small>
                             </span>
                           </li>
                           <li>
                             <i>2</i>
                             <span>
-                              <b>Resolve prerequisite</b>
+                              <b>{t('jobs.recovery.stepResolve')}</b>
                               <small>{selectedRecoveryCause.prerequisite}</small>
                             </span>
                           </li>
                           <li>
                             <i>3</i>
                             <span>
-                              <b>Create backend retry</b>
+                              <b>{t('jobs.recovery.stepRetry')}</b>
                               <small>{retryScopeDetail}</small>
                             </span>
                           </li>
                           <li>
                             <i>4</i>
                             <span>
-                              <b>Verify the new job</b>
-                              <small>Confirm the cloned tasks complete without the selected cause.</small>
+                              <b>{t('jobs.recovery.stepVerify')}</b>
+                              <small>{t('jobs.recovery.stepVerifyDetail')}</small>
                             </span>
                           </li>
                         </ol>
                         <dl>
-                          <div><dt>Retry scope</dt><dd>{retryScopeLabel}</dd></div>
-                          <div><dt>Creates</dt><dd>New pending job</dd></div>
-                          <div><dt>Current job</dt><dd>Superseded</dd></div>
+                          <div><dt>{t('jobs.recovery.retryScope')}</dt><dd>{retryScopeLabel}</dd></div>
+                          <div><dt>{t('jobs.recovery.creates')}</dt><dd>{t('jobs.recovery.newPendingJob')}</dd></div>
+                          <div><dt>{t('jobs.recovery.currentJob')}</dt><dd>{t('jobs.recovery.superseded')}</dd></div>
                         </dl>
 
                         {shouldShowRetry && (
                           <div className="jdm-recovery-auth">
-                            <label htmlFor={`jdm-retry-auth-${job.job_id}`}>Replacement auth</label>
-                            <small>Auth {inactiveAuthId} is inactive. Choose an active auth for the cloned tasks.</small>
-                            {isAuthLoading ? <span>Loading active auths...</span> : null}
-                            {authError ? <span className="error-message">Failed to load auths</span> : null}
+                            <label htmlFor={`jdm-retry-auth-${job.job_id}`}>{t('jobs.recovery.replacementAuth')}</label>
+                            <small>{t('jobs.recovery.authInactive', { id: String(inactiveAuthId) })}</small>
+                            {isAuthLoading ? <span>{t('jobs.recovery.loadingActiveAuths')}</span> : null}
+                            {authError ? <span className="error-message">{t('jobs.details.authsFailed')}</span> : null}
                             {!isAuthLoading && !authError ? (
                               <select
                                 id={`jdm-retry-auth-${job.job_id}`}
@@ -2065,11 +2102,11 @@ function JobExecutionDetailsModal({
                                 {retryAuths.length ? (
                                   retryAuths.map((auth) => (
                                     <option key={`${auth.site}-${auth.user_id}`} value={auth.user_id}>
-                                      {auth.username || `Auth ${auth.user_id}`} (ID {auth.user_id})
+                                      {auth.username || t('jobs.creator.taskBuilder.authFallback', { id: auth.user_id })} {t('jobs.creator.taskBuilder.authId', { id: auth.user_id })}
                                     </option>
                                   ))
                                 ) : (
-                                  <option value="">No active auths</option>
+                                  <option value="">{t('jobs.details.noActiveAuths')}</option>
                                 )}
                               </select>
                             ) : null}
@@ -2078,7 +2115,7 @@ function JobExecutionDetailsModal({
 
                         <div className="jdm-recovery-commit">
                           <small className="jdm-recovery-action-note">
-                            This action supersedes the current job. It does not retry only the selected error group.
+                            {t('jobs.recovery.supersedesNote')}
                           </small>
                           <button
                             type="button"
@@ -2099,10 +2136,10 @@ function JobExecutionDetailsModal({
                             }}
                           >
                             {retryAnyMutation.isPending || retryMutation.isPending
-                              ? 'Creating retry...'
+                              ? t('jobs.recovery.creatingRetry')
                               : shouldShowRetry
-                                ? 'Create retry with auth'
-                                : 'Create retry job'}
+                                ? t('jobs.recovery.createRetryWithAuth')
+                                : t('jobs.recovery.createRetry')}
                           </button>
                           {shouldShowRetry && retryMutation.isError ? (
                             <div className="error-message">
@@ -2126,64 +2163,64 @@ function JobExecutionDetailsModal({
               <div className="jdm-config">
                 <div className="jdm-config-grid">
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Job ID</span>
+                    <span className="jdm-config-label">{t('jobs.config.jobId')}</span>
                     <span className="jdm-config-value font-mono">{job.job_id}</span>
                   </div>
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Owner</span>
-                    <span className="jdm-config-value">{job.created_by || 'Unknown'}</span>
+                    <span className="jdm-config-label">{t('jobs.config.owner')}</span>
+                    <span className="jdm-config-value">{job.created_by || t('jobs.config.unknown')}</span>
                   </div>
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Created</span>
+                    <span className="jdm-config-label">{t('jobs.config.created')}</span>
                     <span className="jdm-config-value">
-                      {new Date(job.created_at).toLocaleString()}
+                      {new Date(job.created_at).toLocaleString(locale)}
                     </span>
                   </div>
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Runs</span>
+                    <span className="jdm-config-label">{t('jobs.config.runs')}</span>
                     <span className="jdm-config-value">{details?.run_count ?? 0}</span>
                   </div>
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Last Ran</span>
+                    <span className="jdm-config-label">{t('jobs.config.lastRan')}</span>
                     <span className="jdm-config-value">
                       {formatDateTime(details?.last_ran_at) || '—'}
                     </span>
                   </div>
                   <div className="jdm-config-kv">
-                    <span className="jdm-config-label">Schedule</span>
-                    <span className="jdm-config-value">{scheduleDescription || 'None (manual)'}</span>
+                    <span className="jdm-config-label">{t('jobs.config.schedule')}</span>
+                    <span className="jdm-config-value">{scheduleDescription || t('jobs.config.manual')}</span>
                   </div>
                   {details?.started_at && (
                     <div className="jdm-config-kv">
-                      <span className="jdm-config-label">Started</span>
+                      <span className="jdm-config-label">{t('jobs.config.started')}</span>
                       <span className="jdm-config-value">
-                        {new Date(details.started_at).toLocaleString()}
+                        {new Date(details.started_at).toLocaleString(locale)}
                       </span>
                     </div>
                   )}
                   {details?.completed_at && (
                     <div className="jdm-config-kv">
-                      <span className="jdm-config-label">Completed</span>
+                      <span className="jdm-config-label">{t('jobs.config.completed')}</span>
                       <span className="jdm-config-value">
-                        {new Date(details.completed_at).toLocaleString()}
+                        {new Date(details.completed_at).toLocaleString(locale)}
                       </span>
                     </div>
                   )}
                   {duration !== null && (
                     <div className="jdm-config-kv">
-                      <span className="jdm-config-label">Duration</span>
+                      <span className="jdm-config-label">{t('jobs.config.duration')}</span>
                       <span className="jdm-config-value">{formatDuration(duration)}</span>
                     </div>
                   )}
                   {!details?.completed_at && jobEta.elapsedSeconds !== null && (
                     <div className="jdm-config-kv">
-                      <span className="jdm-config-label">Elapsed</span>
+                      <span className="jdm-config-label">{t('jobs.config.elapsed')}</span>
                       <span className="jdm-config-value">{jobEta.formattedElapsed}</span>
                     </div>
                   )}
                   {!details?.completed_at && jobEta.formattedRemaining && (
                     <div className="jdm-config-kv">
-                      <span className="jdm-config-label">Estimated Completion (ETA)</span>
+                      <span className="jdm-config-label">{t('jobs.config.eta')}</span>
                       <span className="jdm-config-value">
                         ~{jobEta.formattedRemaining}
                         {jobEta.formattedCompletionTime
@@ -2199,17 +2236,17 @@ function JobExecutionDetailsModal({
                     onClick={() => setIsEditOpen(true)}
                     disabled={isLoading || !!error}
                   >
-                    Edit Job
+                    {t('jobs.config.editJob')}
                   </button>
                   <button
                     className="btn btn-secondary"
                     onClick={() => {
-                      const suggestedName = job.job_name || `Job ${job.job_id}`;
-                      const templateName = window.prompt('Template name', suggestedName);
+                      const suggestedName = job.job_name || t('jobs.ledger.jobFallback', { id: job.job_id });
+                      const templateName = window.prompt(t('jobs.config.templatePrompt'), suggestedName);
                       if (!templateName) return;
                       const trimmed = templateName.trim();
                       if (!trimmed) {
-                        setTemplateMessage('Template name is required.');
+                        setTemplateMessage(t('jobs.config.templateRequired'));
                         return;
                       }
                       setTemplateMessage(null);
@@ -2217,7 +2254,7 @@ function JobExecutionDetailsModal({
                     }}
                     disabled={saveTemplateMutation.isPending}
                   >
-                    {saveTemplateMutation.isPending ? 'Saving...' : 'Save as Template'}
+                    {saveTemplateMutation.isPending ? t('jobs.config.saving') : t('jobs.config.saveTemplate')}
                   </button>
                   {templateMessage && (
                     <span
@@ -2239,7 +2276,7 @@ function JobExecutionDetailsModal({
                 onClick={() => retryAnyMutation.mutate()}
                 disabled={retryAnyMutation.isPending}
               >
-                {retryAnyMutation.isPending ? 'Retrying...' : 'Retry Job'}
+                {retryAnyMutation.isPending ? t('jobs.details.retrying') : t('jobs.details.retryJob')}
               </button>
             )}
             {activeTab !== 'pipeline' && activeTab !== 'diagnostics' && isLiveJob && (
@@ -2248,7 +2285,7 @@ function JobExecutionDetailsModal({
                 onClick={() => setShowCancelConfirm(true)}
                 disabled={cancelJobMutation.isPending}
               >
-                {cancelJobMutation.isPending ? 'Cancelling...' : 'Cancel Job'}
+                {cancelJobMutation.isPending ? t('jobs.details.cancelling') : t('jobs.details.cancelJob')}
               </button>
             )}
             {activeTab !== 'errors' && retryAnyMutation.isError && (
@@ -2258,19 +2295,19 @@ function JobExecutionDetailsModal({
             )}
             {cancelJobMutation.isError && (
               <span className="jdm-footer-hint error-message">
-                {getJobActionErrorMessage(cancelJobMutation.error, 'Failed to cancel job.')}
+                {getJobActionErrorMessage(cancelJobMutation.error, t('jobs.details.cancelFailed'))}
               </span>
             )}
             <div className="jdm-footer-spacer" />
             <button className="btn btn-secondary" onClick={onClose}>
-              {isPanel ? 'Clear selection' : 'Close'}
+              {isPanel ? t('jobs.details.clearSelection') : t('jobs.details.closeButton')}
             </button>
           </div>
           <ConfirmDialog
             isOpen={showCancelConfirm}
-            title="Cancel job?"
-            description={`Stop ${job.job_name || job.job_id} immediately. Running tasks will be interrupted and the queue entry will move to cancelled state.`}
-            confirmLabel="Cancel job"
+            title={t('jobs.details.cancelTitle')}
+            description={t('jobs.details.cancelDescription', { name: job.job_name || job.job_id })}
+            confirmLabel={t('jobs.details.cancelConfirm')}
             isPending={cancelJobMutation.isPending}
             onClose={() => setShowCancelConfirm(false)}
             onConfirm={() => {

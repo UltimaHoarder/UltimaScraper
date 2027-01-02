@@ -423,13 +423,15 @@ describe('useUserProfileController', () => {
       expect(mockGetSubscriptions).toHaveBeenCalledWith(
         'onlyfans',
         undefined,
-        true,
+        'none',
         77,
         100,
         0,
         'username',
         'asc',
         undefined,
+        undefined,
+        'none',
       );
     });
 
@@ -476,5 +478,7 @@ describe('useUserProfileController', () => {
     expect(result.current.resolvedProfileSize).toBe(2048);
     expect(result.current.showEstimatedProfileSize).toBe(true);
     expect(result.current.estimatedSizeMeta).toContain('2026-03-08');
+    expect(result.current.sizeTooltip).toContain('Estimated: 4.0 KB');
+    expect(result.current.sizeDataTooltip).toBe('Est. Size: 4.0 KB');
   });
 });

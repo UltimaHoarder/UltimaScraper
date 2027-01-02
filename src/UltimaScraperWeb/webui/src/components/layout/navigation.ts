@@ -21,7 +21,14 @@ export type NavIconName =
   | 'database'
   | 'bolt';
 
+import type { en } from '../../i18n/catalogs/en';
+import { t } from '../../i18n/i18n';
+
 type NavMatchMode = 'default' | 'root' | 'subscriptions' | 'users';
+
+export type NavSectionId = 'monitor' | 'jobs' | 'content' | 'people' | 'platform' | 'settings';
+type NavItemId = keyof typeof en.nav.items;
+type PageId = Exclude<keyof typeof en.pages, 'fallback'>;
 
 export interface NavItem {
   path: string;
@@ -32,6 +39,7 @@ export interface NavItem {
 }
 
 export interface NavSection {
+  id: NavSectionId;
   title: string;
   description: string;
   items: readonly NavItem[];
@@ -45,249 +53,100 @@ export interface PageMeta {
 
 export const APP_TITLE = 'UltimaScraper';
 
-const navigationSections: readonly NavSection[] = [
+interface NavItemDefinition extends Omit<NavItem, 'label'> {
+  id: NavItemId;
+}
+
+// Labels are catalogue keys, translated each time the sections are read.
+const navigationSections: ReadonlyArray<{ id: NavSectionId; items: readonly NavItemDefinition[] }> = [
   {
-    title: 'Monitor',
-    description: 'Live queue, runtime health, and reporting',
+    id: 'monitor',
     items: [
-      { path: '/', label: 'Dashboard', icon: 'dashboard', exact: true, matchMode: 'root' },
-      { path: '/statistics', label: 'Statistics', icon: 'statistics', exact: true },
-      { path: '/logs', label: 'Logs', icon: 'logs', exact: true },
+      { id: 'dashboard', path: '/', icon: 'dashboard', exact: true, matchMode: 'root' },
+      { id: 'statistics', path: '/statistics', icon: 'statistics', exact: true },
+      { id: 'logs', path: '/logs', icon: 'logs', exact: true },
     ],
   },
   {
-    title: 'Jobs',
-    description: 'Create, queue, and fulfill operational work',
+    id: 'jobs',
     items: [
-      { path: '/jobs', label: 'Jobs', icon: 'jobs' },
-      { path: '/orders', label: 'Orders', icon: 'orders', exact: true },
+      { id: 'jobs', path: '/jobs', icon: 'jobs' },
+      { id: 'orders', path: '/orders', icon: 'orders', exact: true },
     ],
   },
   {
-    title: 'Content',
-    description: 'Library, media, and saved discovery views',
+    id: 'content',
     items: [
-      { path: '/content', label: 'Content', icon: 'content', exact: true },
-      { path: '/favourites', label: 'Favourites', icon: 'favourites', exact: true },
+      { id: 'content', path: '/content', icon: 'content', exact: true },
+      { id: 'favourites', path: '/favourites', icon: 'favourites', exact: true },
     ],
   },
   {
-    title: 'People',
-    description: 'Operators, creators, conversations, and auths',
+    id: 'people',
     items: [
-      { path: '/users', label: 'Users', icon: 'users', matchMode: 'users' },
-      {
-        path: '/subscriptions',
-        label: 'Subscriptions',
-        icon: 'subscriptions',
-        exact: true,
-        matchMode: 'subscriptions',
-      },
-      { path: '/chats', label: 'Chats', icon: 'chats', exact: true },
-      { path: '/auths', label: 'Auths', icon: 'auths', exact: true },
+      { id: 'users', path: '/users', icon: 'users', matchMode: 'users' },
+      { id: 'subscriptions', path: '/subscriptions', icon: 'subscriptions', exact: true, matchMode: 'subscriptions' },
+      { id: 'chats', path: '/chats', icon: 'chats', exact: true },
+      { id: 'auths', path: '/auths', icon: 'auths', exact: true },
     ],
   },
   {
-    title: 'Platform',
-    description: 'Infrastructure, hooks, storage, and utilities',
+    id: 'platform',
     items: [
-      { path: '/system', label: 'System', icon: 'system', exact: true },
-      { path: '/network', label: 'Network', icon: 'network', exact: true },
-      { path: '/webhooks', label: 'Webhooks', icon: 'webhooks', exact: true },
-      { path: '/tools', label: 'Tools', icon: 'tools', exact: true },
-      { path: '/plugins', label: 'Plugins', icon: 'bolt', exact: true },
-      { path: '/mock', label: 'Mock', icon: 'scraper', exact: true },
+      { id: 'system', path: '/system', icon: 'system', exact: true },
+      { id: 'network', path: '/network', icon: 'network', exact: true },
+      { id: 'webhooks', path: '/webhooks', icon: 'webhooks', exact: true },
+      { id: 'tools', path: '/tools', icon: 'tools', exact: true },
+      { id: 'plugins', path: '/plugins', icon: 'bolt', exact: true },
+      { id: 'mock', path: '/mock', icon: 'scraper', exact: true },
     ],
   },
   {
-    title: 'Settings',
-    description: 'Application policy, paths, and service config',
-    items: [{ path: '/settings', label: 'Settings', icon: 'settings', exact: true }],
+    id: 'settings',
+    items: [{ id: 'settings', path: '/settings', icon: 'settings', exact: true }],
   },
-] as const;
+];
 
 const pageMetaMatchers: Array<{
   matches: (pathname: string) => boolean;
-  meta: PageMeta;
+  page: PageId;
+  section: NavSectionId;
 }> = [
-  {
-    matches: (pathname) => pathname === '/',
-    meta: {
-      title: 'Dashboard',
-      section: 'Monitor',
-      description: 'Track queue health, worker activity, and recovery signals.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/statistics',
-    meta: {
-      title: 'Statistics',
-      section: 'Monitor',
-      description: 'Review throughput, site activity, and pipeline totals.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/logs',
-    meta: {
-      title: 'Logs',
-      section: 'Monitor',
-      description: 'Inspect runtime events, diagnostics, and system output.',
-    },
-  },
-  {
-    matches: (pathname) => pathname.startsWith('/jobs'),
-    meta: {
-      title: 'Jobs',
-      section: 'Jobs',
-      description: 'Create new work, inspect execution, and recover failures.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/orders',
-    meta: {
-      title: 'Orders',
-      section: 'Jobs',
-      description: 'Review order queues and expand task-level fulfillment details.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/content',
-    meta: {
-      title: 'Content Library',
-      section: 'Content',
-      description: 'Browse indexed media, apply filters, and save loadouts.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/media',
-    meta: {
-      title: 'Media',
-      section: 'Content',
-      description: 'Inspect stored assets and playback-ready content.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/favourites',
-    meta: {
-      title: 'Favourites',
-      section: 'Content',
-      description: 'Keep high-value creators and sources close to hand.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/users',
-    meta: {
-      title: 'Users',
-      section: 'People',
-      description: 'Review creators, segment lists, and trigger actions in bulk.',
-    },
-  },
-  {
-    matches: (pathname) => pathname.startsWith('/users/'),
-    meta: {
-      title: 'User Profile',
-      section: 'People',
-      description: 'Inspect identity, subscriptions, content, and operator actions.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/subscriptions',
-    meta: {
-      title: 'Subscriptions',
-      section: 'People',
-      description: 'Audit active creators, loadouts, and subscription health.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/chats',
-    meta: {
-      title: 'Chats',
-      section: 'People',
-      description: 'Track messages, outreach context, and conversation state.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/auths',
-    meta: {
-      title: 'Auths',
-      section: 'People',
-      description: 'Manage credentials, session health, and verification flows.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/system',
-    meta: {
-      title: 'System',
-      section: 'Platform',
-      description: 'Monitor runtime status, workers, storage, and remote backends.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/network',
-    meta: {
-      title: 'Network',
-      section: 'Platform',
-      description: 'Operate proxies, connection health, and analyzer workflows.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/webhooks',
-    meta: {
-      title: 'Webhooks',
-      section: 'Platform',
-      description: 'Manage outbound hooks, watch lists, and delivery telemetry.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/tools',
-    meta: {
-      title: 'Tools',
-      section: 'Platform',
-      description: 'Run the Mass Profile Scraper and send raw API requests.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/plugins',
-    meta: {
-      title: 'Plugins',
-      section: 'Platform',
-      description: 'Create, inspect, and manage plugin manifests and lifecycle.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/mock',
-    meta: {
-      title: 'Design Lab',
-      section: 'Platform',
-      description: 'Compare interactive Webhooks and Mass Profile Scraper designs.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/settings',
-    meta: {
-      title: 'Settings',
-      section: 'Settings',
-      description: 'Configure services, directories, site defaults, and policies.',
-    },
-  },
-  {
-    matches: (pathname) => pathname === '/setup',
-    meta: {
-      title: 'Setup',
-      section: 'Settings',
-      description: 'Initialize the runtime, database, and support requirements.',
-    },
-  },
-] as const;
+  { matches: (pathname) => pathname === '/', page: 'dashboard', section: 'monitor' },
+  { matches: (pathname) => pathname === '/statistics', page: 'statistics', section: 'monitor' },
+  { matches: (pathname) => pathname === '/logs', page: 'logs', section: 'monitor' },
+  { matches: (pathname) => pathname.startsWith('/jobs'), page: 'jobs', section: 'jobs' },
+  { matches: (pathname) => pathname === '/orders', page: 'orders', section: 'jobs' },
+  { matches: (pathname) => pathname === '/content', page: 'content', section: 'content' },
+  { matches: (pathname) => pathname === '/media', page: 'media', section: 'content' },
+  { matches: (pathname) => pathname === '/favourites', page: 'favourites', section: 'content' },
+  { matches: (pathname) => pathname === '/users', page: 'users', section: 'people' },
+  { matches: (pathname) => pathname.startsWith('/users/'), page: 'userProfile', section: 'people' },
+  { matches: (pathname) => pathname === '/subscriptions', page: 'subscriptions', section: 'people' },
+  { matches: (pathname) => pathname === '/chats', page: 'chats', section: 'people' },
+  { matches: (pathname) => pathname === '/auths', page: 'auths', section: 'people' },
+  { matches: (pathname) => pathname === '/system', page: 'system', section: 'platform' },
+  { matches: (pathname) => pathname === '/network', page: 'network', section: 'platform' },
+  { matches: (pathname) => pathname === '/webhooks', page: 'webhooks', section: 'platform' },
+  { matches: (pathname) => pathname === '/tools', page: 'tools', section: 'platform' },
+  { matches: (pathname) => pathname === '/plugins', page: 'plugins', section: 'platform' },
+  { matches: (pathname) => pathname === '/mock', page: 'mock', section: 'platform' },
+  { matches: (pathname) => pathname === '/settings', page: 'settings', section: 'settings' },
+  { matches: (pathname) => pathname === '/setup', page: 'setup', section: 'settings' },
+];
 
 // Pages that only exist while Developer mode is on.
 const DEV_MODE_PATHS = new Set(['/plugins', '/mock']);
 
+/** The sidebar's sections, in the current language. */
 export function getNavigationSections(devMode = false): readonly NavSection[] {
-  if (devMode) return navigationSections;
   return navigationSections.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => !DEV_MODE_PATHS.has(item.path)),
+    id: section.id,
+    title: t(`nav.sections.${section.id}.title`),
+    description: t(`nav.sections.${section.id}.description`),
+    items: section.items
+      .filter((item) => devMode || !DEV_MODE_PATHS.has(item.path))
+      .map(({ id, ...item }) => ({ ...item, label: t(`nav.items.${id}`) })),
   }));
 }
 
@@ -317,13 +176,17 @@ export function isNavItemActive(
 export function getPageMeta(pathname: string): PageMeta {
   const matched = pageMetaMatchers.find((entry) => entry.matches(pathname));
   if (matched) {
-    return matched.meta;
+    return {
+      title: t(`pages.${matched.page}.title`),
+      section: t(`nav.sections.${matched.section}.title`),
+      description: t(`pages.${matched.page}.description`),
+    };
   }
 
   return {
     title: APP_TITLE,
-    section: 'Workspace',
-    description: 'Operate jobs, people, and platform services from the WebUI shell.',
+    section: t('pages.fallback.section'),
+    description: t('pages.fallback.description'),
   };
 }
 
@@ -338,5 +201,5 @@ export function getDocumentTitle(pathname: string): string {
 
 export function getUserProfileDocumentTitle(username: string | null | undefined): string {
   const normalizedUsername = username?.trim().replace(/^@+/, '') ?? '';
-  return formatDocumentTitle(normalizedUsername || 'User Profile');
+  return formatDocumentTitle(normalizedUsername || t('pages.userProfile.title'));
 }

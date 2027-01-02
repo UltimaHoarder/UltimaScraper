@@ -98,10 +98,17 @@ test('Atlas keeps identity, content, account, and fleet dialogs usable', async (
   await checkSurface(page, '.content-library-filter-modal');
   await capture(page, info, 'identity-filters');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  // The library loads content only after its loadouts.
+  await page.route('**/api/v1/search-loadouts/?type=content', (route) => route.fulfill({ json: { success: true, type: 'content', default_name: null, loadouts: [] } }));
   await page.goto('/content');
   await page.getByRole('button', { name: /^Filters/ }).click();
   await checkSurface(page, '.content-library-filter-modal');
+  await page.getByLabel('Minimum video length in minutes').fill('5');
+  await capture(page, info, 'content-filters');
+  const filtered = page.waitForRequest((request) =>
+    new URL(request.url()).searchParams.get('min_duration') === '300');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await filtered;
   await page.goto('/auths');
   await page.getByRole('button', { name: 'Manage', exact: true }).first().click();
   await checkSurface(page, '.manage-auth-modal');
@@ -127,13 +134,14 @@ test('Atlas setup keeps the same onboarding flow', async ({ page }, info) => {
 test('Atlas tool surfaces use flat framing and semantic badges', async ({ page }, info) => {
   await setup(page);
   await page.route('**/api/v1/api-requests/methods', (route) => route.fulfill({ json: { methods: {} } }));
-  await page.goto('/tools');
+  await page.goto('/tools?tool=mps');
   // The MPS tool opens on its ID-space map, which carries its own framing.
   await expect(page.locator('.mps-space-map')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ID-space map' })).toBeAttached();
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await expect(page.locator('html')).toHaveCSS('scrollbar-color', 'rgb(72, 85, 87) rgb(26, 31, 32)');
   await capture(page, info, 'mps-flat');
+  await page.getByRole('button', { name: 'Close Mass Profile Scraper' }).click();
   await page.getByRole('button', { name: 'API Requests', exact: true }).click();
   await expect(page.locator('.tools-step')).toHaveCSS('border-radius', '2px');
   await expect(page.locator('.tools-step')).toHaveCSS('color', 'rgb(36, 170, 195)');

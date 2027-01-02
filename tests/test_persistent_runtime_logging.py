@@ -174,3 +174,32 @@ def test_error_file_changes_at_day_boundary(runtime_logs, monkeypatch):
     handler.handle(record)
     assert (runtime_logs / "errors-2026-10-14.log").read_text() == "daily error\n"
     assert (runtime_logs / "errors-2026-10-15.log").read_text() == "daily error\n"
+
+
+def test_configure_runtime_logging_prunes_stale_runtime_logs(runtime_logs, monkeypatch):
+    import time
+
+    monkeypatch.setenv("LOG_RETENTION_DAYS", "7")
+    stale_pid_log = runtime_logs / "api-999999.log"
+    stale_error_log = runtime_logs / "errors-2025-01-01.log"
+    fresh_log = runtime_logs / "worker-12345.log"
+    for path in (stale_pid_log, stale_error_log, fresh_log):
+        path.write_text("log\n", encoding="utf-8")
+    old_mtime = time.time() - (10 * 24 * 60 * 60)
+    os.utime(stale_pid_log, (old_mtime, old_mtime))
+    os.utime(stale_error_log, (old_mtime, old_mtime))
+
+    configure_runtime_logging("api", console=False)
+
+    assert not stale_pid_log.exists()
+    assert not stale_error_log.exists()
+    assert fresh_log.exists()
+
+
+def test_pytest_isolates_runtime_log_directory():
+    from pathlib import Path
+
+    from ultima_scraper_backend.logging_utils import get_runtime_log_directory
+
+    repo_runtime = (Path(__file__).resolve().parents[1] / "logs" / "runtime").resolve()
+    assert get_runtime_log_directory() != repo_runtime

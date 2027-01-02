@@ -79,6 +79,7 @@
 
 .user-card > .card-header,
 .user-card > .description,
+.user-card > .user-card-bio,
 .user-card > .stats,
 .user-card > .card-actions {
   padding: 0 16px;
@@ -472,6 +473,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: break-word;
+}
+
+/* A translated bio: the note sits under the text, inside the bio's spacing. */
+.user-card > .user-card-bio {
+  margin-bottom: 12px;
+}
+
+.user-card > .user-card-bio .description {
+  margin-bottom: 0;
 }
 
 .user-card .stats {

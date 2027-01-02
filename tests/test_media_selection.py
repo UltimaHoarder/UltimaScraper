@@ -327,6 +327,47 @@ def test_archive_staging_pages_dedup_and_metadata_use_selected_signatures(store)
     assert remaining[0].medias[0].media_id == 121
 
 
+def test_a_download_takes_its_accounts_link_unless_it_expired(store):
+    expired = "https://own.test/a.mp4?Expires=1"
+    plan = spec()
+    with store.session_factory() as session:
+        session.execute(
+            text("INSERT INTO x_posts(id,user_id,text,created_at) VALUES (910,7,'','2026-09-01')")
+        )
+        for media_id, url in ((920, "https://global.test/a.mp4"), (921, "https://global.test/b.mp4"),
+                              (922, "https://global.test/c.mp4"), (923, None)):
+            session.execute(
+                text("INSERT INTO media(id,user_id,url,created_at) VALUES (:id,7,:url,'2026-09-01')"),
+                {"id": media_id, "url": url},
+            )
+            session.execute(
+                text("INSERT INTO content_media_asso(post_id,media_id) VALUES (910,:id)"),
+                {"id": media_id},
+            )
+        for media_id, auth_id, url in ((920, 99, "https://own.test/ok.mp4"), (921, 99, expired),
+                                       (922, 100, "https://other.test/c.mp4"), (923, 99, expired)):
+            session.execute(
+                text("INSERT INTO media_urls(media_id,auth_id,url) VALUES (:id,:auth,:url)"),
+                {"id": media_id, "auth": auth_id, "url": url},
+            )
+        store.archive_page(
+            session, plan, user_id=7, content_type="posts", cursor=None, limit=10,
+            content_ids=[910],
+        )
+        store.seal(session, plan)
+        session.commit()
+    items = store.download_page(
+        plan["selection_id"], user_id=7, content_type="posts", auth_id=99,
+        after=0, limit=10, max_bytes=100_000,
+    )
+    assert [item.medias[0].urls for item in items] == [
+        ["https://own.test/ok.mp4"],
+        ["https://global.test/b.mp4"],
+        ["https://global.test/c.mp4"],
+        [expired],
+    ]
+
+
 def test_copy_page_rejects_another_auth_and_preserves_empty_selection(store):
     source = spec()
     target = {**source, "selection_id": uuid4().hex, "task_id": uuid4().hex}

@@ -8,6 +8,30 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Added
 
+- **Languages:** the WebUI can be shown in Chinese (Simplified), Japanese, Hindi,
+  Spanish, German or French. It follows your browser, and **Settings →
+  Appearance** changes it. Settings, the Dashboard, Jobs and the navigation are
+  translated so far; other pages are still in English. The translations are
+  machine drafts that fluent speakers haven't reviewed yet.
+- **Translation:** bios, captions and chat messages in another language are shown in
+  yours, with the original a click away. It happens in your browser: Chrome uses
+  its own translator, and other browsers a model the WebUI server downloads from
+  Mozilla once. The text isn't sent to a translation service. You can turn it off
+  in **Settings → Appearance**.
+- **Dashboard:** a live diagram shows your clusters, hosts, workers, proxies and
+  drives, and how work moves through them.
+- **Chats:** one list shows the chats of all your accounts, loads more as you
+  scroll, and has filters and an unread-only switch.
+- **Profiles:** a **Statistics** tab charts a creator's posts and totals over time,
+  and a button searches the web for them.
+- **Accounts:** **Scrape Paid Subscription Messages** gets the messages of every paid subscription,
+  active or expired.
+- **Orders:** an item can be moved to another order or a new one, and an incomplete
+  order shows what it still needs.
+- **Subscriptions:** search by description, and filter by active or expired. Users,
+  Subscriptions and Favourites can be filtered by downloaded.
+- **Network:** the address in many proxies can be replaced at once, with a preview.
+- **System:** the site folder names used to find existing downloads can be edited.
 - **Settings:** a **DRM Devices** tab shows which Widevine device files the backend
   uses and lets you change them. Before, they could only be set during setup.
 - **Uploads:** **Tools → Upload** copies a performer's downloaded media to your
@@ -23,6 +47,8 @@ All notable changes to UltimaScraper are listed here. The format follows
   while the site still has the video, and the old file is kept unless the new
   one is sound. Upgrading adds a `file_checks` table to each site's database.
 
+- **Content library:** **Filters** has a video length range, in minutes. It is
+  kept in saved loadouts.
 - **Content cards:** "View Content" in the card menu opens the post on OnlyFans
   or Fansly.
 - **Protected videos:** the player has a quality menu. Videos start in the
@@ -42,6 +68,19 @@ All notable changes to UltimaScraper are listed here. The format follows
 
 ### Changed
 
+- **Downloads:** changed download limits apply to downloads that are already running.
+- **Accounts:** when a proxy is rate limited, a task moves to another of its account's
+  proxies instead of waiting. Tasks that start together spread over the proxies, and
+  proxy changes reach running workers without a restart.
+- **Merge Performers:** folders under a site's other folder names count too, and
+  performers merge in the order you tick them, so space one frees counts for the next.
+- **Tools:** each tool opens in its own window from a searchable list.
+- **Jobs:** a job's tasks can be searched and filtered by type, and a waiting download
+  names the scrape it waits for.
+- **Docker:** new installs run PostgreSQL 18. Installs with a PostgreSQL 16 archive
+  stay on 16: upgrades from the WebUI see to it, and with your own Compose files
+  you add three lines to `.env` first. See the upgrade guide, which also explains
+  how to move to 18.
 - **Jobs:** when several of your accounts follow a creator and a job names none,
   it picks one in a fixed order: the creator's preferred account, then the
   subscription that runs longest, then the lowest account ID.
@@ -49,9 +88,27 @@ All notable changes to UltimaScraper are listed here. The format follows
   only when the site can't serve them. If the file doesn't play either, the post
   or message is fetched from the site again and the video retried with its new
   link. DRM video still plays from the file first.
+- **Media links:** each account's link to every file is kept in the site's
+  `media_urls` table, not only its links to protected videos. The player and
+  downloads use the account's own unexpired link first and fall back to
+  `media.url`, which holds the last link any account saved.
+- **Playback:** when a video can't be opened, the player says whether the post
+  was probably deleted, your accounts have no access, or the site refused the
+  account's login. If the site gave no reason, it says that.
 
 ### Fixed
 
+- **Security:** Vite, which serves the WebUI when you run it from source, is updated to
+  close a hole that let others on your network run code on your machine. Docker
+  installs weren't affected. Axios and other packages are updated too.
+- **Downloads:** files that were already on disk are marked as downloaded and get the
+  post's date. Copy-protected videos you already have are no longer fetched again.
+- **Jobs:** tasks a busy worker holds no longer lose their place while they wait.
+- **Logs:** old runtime logs are deleted after the retention time.
+- **Media links:** scraping an item again with an account that can't view it no
+  longer removes the link another account saved in `media.url`.
+- **Profiles:** opening a profile whose last refresh failed more than 5 minutes
+  ago tries again after a restart instead of showing the old error.
 - **Users:** sorting by date, price, post count or last check no longer times
   out on large databases. Creators who were never checked come last. Upgrading
   adds two small indexes on post counts, which can take several minutes on a

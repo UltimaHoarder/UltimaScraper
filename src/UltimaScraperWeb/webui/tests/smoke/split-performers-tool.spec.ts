@@ -162,14 +162,14 @@ for (const scanning of [false, true]) {
       const bella = page.getByRole('listitem').filter({ hasText: 'bella_example' }).first();
       const bellaTick = page.getByRole('checkbox', { name: 'Select OnlyFans/B/bella_example' });
       await bella.getByRole('button', { name: 'Move OnlyFans/B/bella_example to /mnt/UltimaDrive3/DHS' }).click();
-      await expect(bellaNote).toHaveText(/^Not enough space on \/mnt\/UltimaDrive3\/DHS: needs .+, .+ free\.$/);
+      await expect(bellaNote).toHaveText(/^Not enough space on \/mnt\/UltimaDrive3\/DHS: needs .+, .+ left\.$/);
       await expect(bellaNote).toHaveClass(/is-error/);
       await expect(bellaTick).not.toBeChecked();
 
       // Drive2 takes bella alone, but not beside alice: it stays unticked, and can't be ticked.
       await bella.getByRole('button', { name: 'Move OnlyFans/B/bella_example to /mnt/UltimaDrive2/DHS' }).click();
       await expect(bellaNote).toHaveText(
-        /^Not enough space on \/mnt\/UltimaDrive2\/DHS with the other ticked performers: needs .+, .+ left\.$/,
+        /^Not enough space on \/mnt\/UltimaDrive2\/DHS with the performers ticked before it: needs .+, .+ left\.$/,
       );
       await expect(bellaNote).toHaveClass(/is-error/);
       await expect(bellaTick).not.toBeChecked();

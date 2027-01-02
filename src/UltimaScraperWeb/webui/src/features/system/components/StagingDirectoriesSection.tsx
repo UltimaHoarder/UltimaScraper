@@ -4,6 +4,7 @@ import {
   STAGING_POLICIES,
   STAGING_POLICY_LABELS,
   STAGING_USAGES,
+  STAGING_USAGE_HINTS,
   type StagingDirectory,
   type StagingPolicy,
   type StagingUsage,
@@ -112,7 +113,7 @@ export function StagingDirectoriesSection({ settings, onSaveSettings }: StagingD
                   <span>Usage</span>
                   <div className="fleet-staging-usage">
                     {STAGING_USAGES.map((usage) => (
-                      <label key={usage}>
+                      <label key={usage} title={STAGING_USAGE_HINTS[usage]}>
                         <input
                           type="checkbox"
                           checked={directory.usage.includes(usage)}

@@ -18,6 +18,11 @@ export interface ConsolidationFolder {
   reserve_bytes?: number | null;
   /** Bytes that would move here if this drive were the target; duplicates need none. */
   needed_bytes?: number | null;
+  /**
+   * Bytes this drive loses when the performer merges into its target (the chosen
+   * drive's, even when that is short of space today).
+   */
+  freed_bytes?: number | null;
 }
 
 export interface SplitPerformer {

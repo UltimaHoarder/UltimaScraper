@@ -3,7 +3,7 @@
 .chats-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   height: calc(100vh - 60px);
   height: calc(100dvh - 60px);
   min-height: 0;
@@ -12,10 +12,36 @@
 }
 
 :root[data-theme='ultima-atlas'] .ultimur-chats-v2 {
-  padding: 1.1rem 0;
-  height: auto;
-  min-height: calc(100vh - 60px);
-  min-height: calc(100dvh - 60px);
+  padding: 0;
+  height: calc(100dvh - 145px);
+  min-height: 0;
+  gap: 8px;
+}
+
+:root[data-theme='ultima-atlas'] .ultimur-chats-v2 .chats-slab {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  gap: 0 !important;
+  padding: 0 !important;
+}
+
+:root[data-theme='ultima-atlas'] .ultimur-chats-v2 .chats-slab .ultimur-v2-slab__header {
+  flex-shrink: 0 !important;
+  padding: 8px 0 10px !important;
+  margin-bottom: 0 !important;
+}
+
+:root[data-theme='ultima-atlas'] .ultimur-chats-v2 .chats-slab .ultimur-v2-slab__body {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  gap: 0 !important;
 }
 
 :root[data-theme='ultima-atlas'] .ultimur-chats-v2__selectors {
@@ -66,7 +92,9 @@
 
 .chats-container {
   display: flex;
-  flex: 1;
+  flex: 1 1 0%;
+  height: 100%;
+  max-height: 100%;
   overflow: hidden;
   position: relative;
   min-height: 0;
@@ -76,7 +104,7 @@
 }
 
 :root[data-theme='ultima-atlas'] .chats-container {
-  min-height: 680px;
+  min-height: 0;
   border-radius: 18px 10px 14px 8px;
   border-color: rgb(var(--color-success-rgb) / 0.14);
   background:
@@ -89,11 +117,13 @@
   width: 350px;
   min-width: 280px;
   max-width: 400px;
+  height: 100%;
   background: var(--bg-secondary, #16213e);
   border-right: 1px solid var(--border-color, #2a2a4e);
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 :root[data-theme='ultima-atlas'] .chat-list-panel {
@@ -107,6 +137,7 @@
 }
 
 .chat-list-header {
+  flex-shrink: 0;
   padding: 12px;
   border-bottom: 1px solid var(--border-color, #2a2a4e);
   display: flex;
@@ -130,13 +161,13 @@
 }
 
 :root[data-theme='ultima-atlas'] .chat-search {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(0, 0, 0, 0.12);
-  color: rgba(18, 22, 17, 0.88);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--atlas-line, rgba(255, 255, 255, 0.12));
+  color: var(--color-text-primary, #e4e4e4);
 }
 
 :root[data-theme='ultima-atlas'] .chat-search::placeholder {
-  color: rgba(18, 22, 17, 0.48);
+  color: var(--color-text-tertiary, #8a8a9e);
 }
 
 .chat-search::placeholder {
@@ -163,8 +194,10 @@
 }
 
 .chat-list {
-  flex: 1;
+  flex: 1 1 0%;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .chat-list-loading,
@@ -281,13 +314,104 @@
   font-size: 0.8rem;
 }
 
+.chat-unread-badge {
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--color-primary, #4f8cff);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.chat-auth-tag {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  color: var(--color-text-secondary, #9a9ab8);
+  font-size: 0.68rem;
+  line-height: 1.1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-unread-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--color-text-secondary, #9a9ab8);
+  font-size: 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Filter button, sized down from the Users toolbar's for the narrow list header. */
+.chat-list-header .chat-filters-btn {
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.chat-list-count {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  color: var(--color-text-secondary, #9a9ab8);
+  font-size: 0.7rem;
+  border-bottom: 1px solid var(--border-color, #2a2a4e);
+}
+
+:root[data-theme='ultima-atlas'] .chat-list-count {
+  border-bottom-color: var(--ultimur-dossier-border);
+}
+
+.chat-list-sentinel {
+  height: 1px;
+}
+
+.chat-list-loading.chat-list-more {
+  padding: 12px;
+  font-size: 0.8rem;
+}
+
+/* Narrow list panels: the search takes its own row, the toggles wrap under it. */
+.chat-list-panel {
+  container-type: inline-size;
+}
+
+@container (max-width: 300px) {
+  .chat-list-header {
+    flex-wrap: wrap;
+  }
+
+  .chat-list-header .chat-search {
+    flex-basis: 100%;
+  }
+}
+
+.chat-send-as {
+  padding: 0.35rem 1rem 0;
+  color: var(--color-text-secondary, #9a9ab8);
+  font-size: 0.75rem;
+}
+
 /* Message Panel */
 .message-panel {
-  flex: 1;
+  flex: 1 1 0%;
   display: flex;
   flex-direction: column;
+  height: 100%;
   background: var(--bg-primary, #1a1a2e);
   min-height: 0;
+  overflow: hidden;
 }
 
 :root[data-theme='ultima-atlas'] .message-panel {
@@ -297,6 +421,7 @@
 }
 
 .message-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -359,8 +484,9 @@
 }
 
 .message-list {
-  flex: 1;
+  flex: 1 1 0%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -522,6 +648,7 @@
 
 /* Message Input Area */
 .message-input-area {
+  flex-shrink: 0;
   display: flex;
   gap: 12px;
   padding: 16px 20px;

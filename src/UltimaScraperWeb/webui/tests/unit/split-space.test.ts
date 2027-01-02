@@ -5,6 +5,7 @@ import {
   bytesFor,
   driveSpaces,
   driveUsage,
+  mergeTarget,
   performerFit,
   tickWhereTheyFit,
 } from '../../src/features/tools/lib/splitSpace';
@@ -62,8 +63,73 @@ describe('split performer space', () => {
   it('adds up what each drive takes', () => {
     const previews = { p1: preview('p1', '/a', 600), p2: preview('p2', '/a', 300), p3: preview('p3', null, 50) };
     expect(driveUsage(previews, ['p1', 'p2', 'p3'], driveSpaces(Object.values(previews)))).toEqual([
-      { root: '/a', used: 900, performers: 2, free: 1000, reserve: 100 },
+      { root: '/a', used: 900, added: 900, freed: 0, performers: 2, free: 1000, reserve: 100 },
     ]);
+  });
+
+  describe('space a merge frees', () => {
+    // cherry merges onto /a, moving 420 off /b; goldie wants /b, short of room today.
+    function setup() {
+      const cherry = preview('cherry', '/a', 420);
+      cherry.folders = [
+        { ...cherry.folders[0], free_bytes: 800, reserve_bytes: 100, freed_bytes: 0 },
+        { ...cherry.folders[1], bytes: 420, free_bytes: 42, reserve_bytes: 10, freed_bytes: 420 },
+      ];
+      const goldie = preview('goldie', null, 0);
+      goldie.no_space = true;
+      goldie.folders = [
+        {
+          root: '/b',
+          path: '/b/goldie',
+          priority: 0,
+          files: 1,
+          bytes: 500,
+          free_bytes: 42,
+          reserve_bytes: 10,
+          needed_bytes: 78,
+        },
+        {
+          root: '/c',
+          path: '/c/goldie',
+          priority: 0,
+          files: 1,
+          bytes: 78,
+          free_bytes: 700,
+          reserve_bytes: 10,
+          needed_bytes: 500,
+        },
+      ];
+      const previews = { cherry, goldie };
+      return { previews, spaces: driveSpaces(Object.values(previews)), targets: { goldie: '/b' } };
+    }
+
+    it('takes a drive refused only for space today as the target', () => {
+      const { previews, targets } = setup();
+      expect(mergeTarget(previews.goldie, targets.goldie)).toEqual({ root: '/b', needed: 78 });
+      expect(mergeTarget(previews.goldie)).toBeNull();
+    });
+
+    it('counts what merges ticked before it move off the drive', () => {
+      const { previews, spaces, targets } = setup();
+      expect(performerFit('goldie', previews, [], spaces, targets)?.fit).toBe('no_space');
+      expect(performerFit('goldie', previews, ['cherry'], spaces, targets)).toMatchObject({ fit: 'ok', freed: 420 });
+    });
+
+    it('only merges that run first free space', () => {
+      const { previews, spaces, targets } = setup();
+      expect(tickWhereTheyFit(['goldie', 'cherry'], previews, [], spaces, targets)).toEqual(['cherry']);
+      expect(tickWhereTheyFit(['cherry', 'goldie'], previews, [], spaces, targets)).toEqual(['cherry', 'goldie']);
+      // Unticking cherry drops goldie, which counted on its space.
+      expect(tickWhereTheyFit(['goldie'], previews, [], spaces, targets)).toEqual([]);
+    });
+
+    it('shows each target drive at its fullest, in tick order', () => {
+      const { previews, spaces, targets } = setup();
+      expect(driveUsage(previews, ['cherry', 'goldie'], spaces, targets)).toEqual([
+        { root: '/a', used: 420, added: 420, freed: 0, performers: 1, free: 800, reserve: 100 },
+        { root: '/b', used: 0, added: 78, freed: 420, performers: 1, free: 42, reserve: 10 },
+      ]);
+    });
   });
 
   it('works out what a refused drive would have needed', () => {

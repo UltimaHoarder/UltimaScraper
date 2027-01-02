@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { ClusterInviteResult } from '../../connections/ClusterInviteResult';
 import { useClusterInvite } from '../../connections/lib/useClusterInvite';
+import './ClusterSection.css';
 
 function Action({ title, text, onClick }: { title: string; text: string; onClick: () => void }) {
   return (
@@ -52,8 +53,10 @@ export function ManageClusterModal({
       >
         <div className="modal-header">
           <div>
-            <span className="fleet-register-kicker">Manage cluster</span>
-            <h3 id="manage-cluster-title">{clusterName}</h3>
+            <span className="fleet-register-kicker">
+              {inviting ? `Manage cluster · ${clusterName}` : 'Manage cluster'}
+            </span>
+            <h3 id="manage-cluster-title">{inviting ? 'Invite a WebUI' : clusterName}</h3>
           </div>
           <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
             ×
@@ -61,23 +64,59 @@ export function ManageClusterModal({
         </div>
         <div className="modal-body">
           {inviting ? (
-            <div className="connections-form">
-              <button type="button" className="fleet-register-link add-host-back" onClick={() => setInviting(false)}>
-                ← Other actions
+            <div className="connections-form manage-cluster-invite-pane">
+              <button
+                type="button"
+                className="fleet-register-link add-host-back manage-cluster-back-btn"
+                onClick={() => setInviting(false)}
+              >
+                <span className="manage-cluster-back-arrow">←</span> Other actions
               </button>
-              <ol className="add-host-steps">
-                <li>Copy an invite for {clusterName}.</li>
-                <li>
-                  On the other WebUI, open <strong>Set up</strong>, choose <strong>Join a cluster</strong> and paste it.
+              <ol className="add-host-steps manage-cluster-steps">
+                <li className="manage-cluster-step">
+                  <span className="manage-cluster-step-num">1</span>
+                  <div className="manage-cluster-step-text">
+                    <strong>Generate invite</strong>
+                    <span>Copy an invite for <em>{clusterName}</em>.</span>
+                  </div>
                 </li>
-                <li>It appears under its host once it checks in.</li>
+                <li className="manage-cluster-step">
+                  <span className="manage-cluster-step-num">2</span>
+                  <div className="manage-cluster-step-text">
+                    <strong>Join from remote WebUI</strong>
+                    <span>
+                      On the other WebUI, open <strong>Set up</strong>, choose <strong>Join a cluster</strong> and paste it.
+                    </span>
+                  </div>
+                </li>
+                <li className="manage-cluster-step">
+                  <span className="manage-cluster-step-num">3</span>
+                  <div className="manage-cluster-step-text">
+                    <strong>Automatic enrollment</strong>
+                    <span>It appears under its host once it checks in.</span>
+                  </div>
+                </li>
               </ol>
-              <div className="connections-actions">
+              <div className="connections-actions manage-cluster-actions">
                 <button
                   type="button"
-                  className="fleet-register-button fleet-register-button--primary"
+                  className="fleet-register-button fleet-register-button--primary manage-cluster-copy-btn"
                   onClick={() => void invite.copy()}
                 >
+                  <svg
+                    className="manage-cluster-btn-icon"
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
                   Copy invite
                 </button>
               </div>

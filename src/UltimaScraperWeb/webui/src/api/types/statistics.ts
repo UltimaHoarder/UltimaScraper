@@ -67,6 +67,7 @@ export interface StatisticsHistoryResponse {
   sites: SiteStatisticsHistory[];
 }
 
+export type StatisticsSource = 'snapshot' | 'live';
 export type StatisticsActivityMetric = 'accounts' | 'posts';
 export type StatisticsActivityInterval = 'minute' | 'hour' | 'day' | 'month' | 'year';
 export type StatisticsActivityRange = '1h' | '24h' | '7d' | '30d' | '90d' | '1y' | 'all' | 'custom';
@@ -89,6 +90,9 @@ export interface StatisticsActivityResponse {
   bucket_count?: number;
   bucket_offset?: number;
   completed_bucket_count?: number;
+  /** "snapshot" when read from the saved chart, with the UTC day it was saved for. */
+  source?: StatisticsSource;
+  snapshot_date?: string | null;
   sites: Array<{
     site: string;
     available: boolean;
@@ -112,5 +116,8 @@ export interface StatisticsSeasonalityResponse {
   end_date: string;
   calculated_at: string;
   exposures: number[];
+  /** "snapshot" when read from the saved chart, with the UTC day it was saved for. */
+  source?: StatisticsSource;
+  snapshot_date?: string | null;
   sites: Array<{ site: string; available: boolean; availability_error: string | null; counts: number[] }>;
 }

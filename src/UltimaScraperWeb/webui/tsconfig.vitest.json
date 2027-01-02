@@ -4,5 +4,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vitest.tsbuildinfo",
     "types": ["vite/client", "node", "vitest/globals"]
   },
-  "include": ["tests/unit/**/*.ts", "tests/unit/**/*.tsx"]
+  "include": ["tests/unit/**/*.ts", "tests/unit/**/*.tsx", "src/types/**/*.d.ts"]
 }

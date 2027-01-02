@@ -12,6 +12,8 @@ import {
 } from '../lib/jobUtils';
 import './JobsOperationsLedger.css';
 import { copyText } from '../../../utils/clipboard';
+import { formatNumber, getFormatLocale, t, useI18n, type MessageKey } from '../../../i18n/i18n';
+import { jobStatusLabel } from '../../../i18n/statusLabels';
 
 type LedgerSort = 'created' | 'priority' | 'progress';
 type SortDirection = 'asc' | 'desc';
@@ -63,35 +65,35 @@ interface JobsOperationsLedgerProps {
   onNotice: (message: string) => void;
 }
 
-const STATUS_OPTIONS = [
-  { key: 'all', label: 'All' },
-  { key: 'running', label: 'Running' },
-  { key: 'pending', label: 'Queued' },
-  { key: 'failed', label: 'Failed' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
-  { key: 'deleting', label: 'Deleting' },
+const STATUS_OPTIONS: Array<{ key: string; label: MessageKey }> = [
+  { key: 'all', label: 'jobs.ledger.statuses.all' },
+  { key: 'running', label: 'jobs.ledger.statuses.running' },
+  { key: 'pending', label: 'jobs.ledger.statuses.pending' },
+  { key: 'failed', label: 'jobs.ledger.statuses.failed' },
+  { key: 'completed', label: 'jobs.ledger.statuses.completed' },
+  { key: 'cancelled', label: 'jobs.ledger.statuses.cancelled' },
+  { key: 'deleting', label: 'jobs.ledger.statuses.deleting' },
 ] as const;
 
-const OPTIONAL_COLUMNS: Array<{ key: OptionalColumn; label: string }> = [
-  { key: 'owner', label: 'Owner' },
-  { key: 'type', label: 'Type' },
-  { key: 'target', label: 'Target' },
-  { key: 'priority', label: 'Priority' },
-  { key: 'progress', label: 'Progress' },
-  { key: 'workers', label: 'Workers' },
-  { key: 'success', label: 'Success' },
-  { key: 'errors', label: 'Errors' },
-  { key: 'schedule', label: 'Schedule' },
+const OPTIONAL_COLUMNS: Array<{ key: OptionalColumn; label: MessageKey }> = [
+  { key: 'owner', label: 'jobs.ledger.columns.owner' },
+  { key: 'type', label: 'jobs.ledger.columns.type' },
+  { key: 'target', label: 'jobs.ledger.columns.target' },
+  { key: 'priority', label: 'jobs.ledger.columns.priority' },
+  { key: 'progress', label: 'jobs.ledger.columns.progress' },
+  { key: 'workers', label: 'jobs.ledger.columns.workers' },
+  { key: 'success', label: 'jobs.ledger.columns.success' },
+  { key: 'errors', label: 'jobs.ledger.columns.errors' },
+  { key: 'schedule', label: 'jobs.ledger.columns.schedule' },
 ];
 
 const DEFAULT_COLUMNS = new Set<OptionalColumn>(OPTIONAL_COLUMNS.map(({ key }) => key));
 
-const DELETE_AGE_OPTIONS = [
-  { hours: 24, label: 'Older than 24 hours', detail: 'Remove jobs created before yesterday' },
-  { hours: 24 * 7, label: 'Older than 7 days', detail: 'Remove jobs created before last week' },
-  { hours: 24 * 30, label: 'Older than 30 days', detail: 'Remove jobs created before last month' },
-  { hours: 24 * 90, label: 'Older than 90 days', detail: 'Remove jobs created before last quarter' },
+const DELETE_AGE_OPTIONS: Array<{ hours: number; label: MessageKey; detail: MessageKey }> = [
+  { hours: 24, label: 'jobs.ledger.deleteAges.day.label', detail: 'jobs.ledger.deleteAges.day.detail' },
+  { hours: 24 * 7, label: 'jobs.ledger.deleteAges.week.label', detail: 'jobs.ledger.deleteAges.week.detail' },
+  { hours: 24 * 30, label: 'jobs.ledger.deleteAges.month.label', detail: 'jobs.ledger.deleteAges.month.detail' },
+  { hours: 24 * 90, label: 'jobs.ledger.deleteAges.quarter.label', detail: 'jobs.ledger.deleteAges.quarter.detail' },
 ] as const;
 
 function isScheduled(job: Job): boolean {
@@ -130,7 +132,7 @@ function primaryTaskType(job: Job): string {
     const remainder = Math.max(0, typeCounts.length - 1);
     return `${taskTypeLabel(taskType)}${remainder > 0 ? ` +${remainder}` : ''}${count > 1 ? ` · ${count}` : ''}`;
   }
-  return 'General job';
+  return t('jobs.ledger.generalJob');
 }
 
 function compactTaskCount(count: number): string {
@@ -145,8 +147,7 @@ function jobTarget(job: Job): { label: string; detail: string; compactDetail: st
     new Set((job.tasks ?? []).map((task) => task.username).filter((value): value is string => Boolean(value)))
   );
   const stats = jobStats(job);
-  const taskLabel = stats.total === 1 ? 'task' : 'tasks';
-  const detail = `${stats.total.toLocaleString()} ${taskLabel}`;
+  const detail = t('jobs.ledger.tasks', { count: stats.total });
   const compactDetail = compactTaskCount(stats.total);
   if (usernames.length > 0) {
     return {
@@ -166,7 +167,7 @@ function jobTarget(job: Job): { label: string; detail: string; compactDetail: st
   return {
     label: siteKey
       ? knownSites[siteKey] ?? job.site!.replace(/(^|[-_])([a-z])/g, (_match, lead: string, char: string) => `${lead ? ' ' : ''}${char.toUpperCase()}`)
-      : 'Cross-site',
+      : t('jobs.ledger.crossSite'),
     detail,
     compactDetail,
   };
@@ -174,20 +175,20 @@ function jobTarget(job: Job): { label: string; detail: string; compactDetail: st
 
 function priorityDetails(job: Job): { label: string; tone: string; rank: number } {
   const priority = Number(job.priority ?? 0);
-  if (priority < 0) return { label: 'Front', tone: 'front', rank: 3 };
-  if (priority === 0) return { label: 'Standard', tone: 'standard', rank: 2 };
+  if (priority < 0) return { label: t('jobs.ledger.priorityFront'), tone: 'front', rank: 3 };
+  if (priority === 0) return { label: t('jobs.ledger.priorityStandard'), tone: 'standard', rank: 2 };
   return { label: `P${priority}`, tone: 'deferred', rank: 1 };
 }
 
 function jobCreatedLabel(job: Job): { primary: string; secondary: string; title: string } {
   const parsed = new Date(job.created_at);
   if (Number.isNaN(parsed.getTime())) {
-    return { primary: job.created_at || '—', secondary: 'unknown time', title: job.created_at || '' };
+    return { primary: job.created_at || '—', secondary: t('jobs.ledger.unknownTime'), title: job.created_at || '' };
   }
   return {
-    primary: parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    primary: parsed.toLocaleTimeString(getFormatLocale(), { hour: '2-digit', minute: '2-digit' }),
     secondary: timeAgo(job.created_at),
-    title: parsed.toLocaleString(),
+    title: parsed.toLocaleString(getFormatLocale()),
   };
 }
 
@@ -244,6 +245,8 @@ export function JobsOperationsLedger({
   onNewJob,
   onNotice,
 }: JobsOperationsLedgerProps) {
+  // Shadows the module `t` with the one that changes with the language.
+  const { t } = useI18n();
   const [sort, setSort] = useState<LedgerSort>('created');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -251,7 +254,7 @@ export function JobsOperationsLedger({
   const [localTypeFilter, setLocalTypeFilter] = useState('all');
   const [localScheduleFilter, setLocalScheduleFilter] = useState<ScheduleFilter>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [utilityMenu, setUtilityMenu] = useState<'views' | 'columns' | 'deletion' | null>(null);
+  const [utilityMenu, setUtilityMenu] = useState<'columns' | 'deletion' | null>(null);
   const [rowMenu, setRowMenu] = useState<{
     jobId: string;
     top: number;
@@ -447,20 +450,12 @@ export function JobsOperationsLedger({
     });
   };
 
-  const selectSavedView = (status: string) => {
-    onStatusFilterChange(status);
-    setOwnerFilter('all');
-    setTypeFilter('all');
-    setScheduleFilter('all');
-    setUtilityMenu(null);
-  };
-
   const copySelectedIds = async () => {
     try {
       await copyText(selectedJobs.map((job) => job.job_id).join('\n'));
-      onNotice(`Copied ${selectedJobs.length} job ${selectedJobs.length === 1 ? 'ID' : 'IDs'}.`);
+      onNotice(t('jobs.ledger.copiedIds', { count: selectedJobs.length }));
     } catch {
-      onNotice('Clipboard access is unavailable in this browser.');
+      onNotice(t('jobs.ledger.clipboardUnavailable'));
     }
   };
 
@@ -468,42 +463,14 @@ export function JobsOperationsLedger({
   const columnCount = visibleColumns.size + 5;
 
   return (
-    <section className="jobs-ledger" aria-label="Operations ledger">
+    <section className="jobs-ledger" aria-label={t('jobs.ledger.label')}>
       <WorkspacePageHeader
-        eyebrow="Jobs"
-        title="Operations ledger"
-        subtitle={`${total.toLocaleString()} matching jobs · High-density queue and history management`}
+        eyebrow={t('jobs.page.eyebrow')}
+        title={t('jobs.ledger.title')}
+        subtitle={t('jobs.ledger.subtitle', { count: total })}
         icon="◇"
         meta={(
           <div className="jobs-ledger-header-actions">
-          <div className="jobs-ledger-popover-anchor">
-            <button
-              type="button"
-              className="jobs-ledger-button"
-              aria-expanded={utilityMenu === 'views'}
-              aria-controls="jobs-ledger-saved-views"
-              onClick={() => setUtilityMenu((current) => current === 'views' ? null : 'views')}
-            >
-              Saved views <span aria-hidden="true">⌄</span>
-            </button>
-            {utilityMenu === 'views' ? (
-              <div id="jobs-ledger-saved-views" className="jobs-ledger-popover" role="menu">
-                <span>Queue views</span>
-                {STATUS_OPTIONS.map((option) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    key={option.key}
-                    className={statusFilter === option.key ? 'is-active' : ''}
-                    onClick={() => selectSavedView(option.key)}
-                  >
-                    <span>{option.label}</span>
-                    <small>{option.key === 'all' ? 'Complete history' : `${option.label} jobs only`}</small>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
           <div className="jobs-ledger-popover-anchor">
             <button
               type="button"
@@ -512,11 +479,11 @@ export function JobsOperationsLedger({
               aria-controls="jobs-ledger-delete-options"
               onClick={() => setUtilityMenu((current) => current === 'deletion' ? null : 'deletion')}
             >
-              Delete jobs <span aria-hidden="true">⌄</span>
+              {t('jobs.ledger.deleteJobs')} <span aria-hidden="true">⌄</span>
             </button>
             {utilityMenu === 'deletion' ? (
               <div id="jobs-ledger-delete-options" className="jobs-ledger-popover" role="menu">
-                <span>Cleanup options</span>
+                <span>{t('jobs.ledger.cleanupOptions')}</span>
                 <button
                   type="button"
                   role="menuitem"
@@ -526,8 +493,8 @@ export function JobsOperationsLedger({
                     onRequestDeleteJobs(selectedJobs.map((job) => job.job_id));
                   }}
                 >
-                  <span>Delete selected</span>
-                  <small>{selectedJobs.length > 0 ? `${selectedJobs.length} selected jobs` : 'Select jobs in the ledger first'}</small>
+                  <span>{t('jobs.ledger.deleteSelected')}</span>
+                  <small>{selectedJobs.length > 0 ? t('jobs.page.selectedJobs', { count: selectedJobs.length }) : t('jobs.ledger.selectFirst')}</small>
                 </button>
                 {DELETE_AGE_OPTIONS.map((option) => (
                   <button
@@ -540,15 +507,15 @@ export function JobsOperationsLedger({
                       onRequestDeleteOlderThan(option.hours);
                     }}
                   >
-                    <span>{option.label}</span>
-                    <small>{option.detail}</small>
+                    <span>{t(option.label)}</span>
+                    <small>{t(option.detail)}</small>
                   </button>
                 ))}
               </div>
             ) : null}
           </div>
           <button type="button" className="jobs-ledger-new" onClick={onNewJob}>
-            <span aria-hidden="true">＋</span> New job
+            <span aria-hidden="true">＋</span> {t('jobs.ledger.newJob')}
           </button>
           </div>
         )}
@@ -559,13 +526,13 @@ export function JobsOperationsLedger({
           <span aria-hidden="true">⌕</span>
           <input
             type="search"
-            aria-label="Search operations ledger"
-            placeholder="Search job, ID, target, owner…"
+            aria-label={t('jobs.ledger.searchLabel')}
+            placeholder={t('jobs.ledger.searchPlaceholder')}
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
           />
         </label>
-        <div className="jobs-ledger-statuses" role="group" aria-label="Job status filter">
+        <div className="jobs-ledger-statuses" role="group" aria-label={t('jobs.ledger.statusFilter')}>
           {STATUS_OPTIONS.map((option) => (
             <button
               type="button"
@@ -574,7 +541,7 @@ export function JobsOperationsLedger({
               className={statusFilter === option.key ? 'is-active' : ''}
               onClick={() => onStatusFilterChange(option.key)}
             >
-              {option.label}
+              {t(option.label)}
             </button>
           ))}
         </div>
@@ -589,19 +556,19 @@ export function JobsOperationsLedger({
               setUtilityMenu(null);
             }}
           >
-            Filters {activeFilterCount > 0 ? <b>{activeFilterCount}</b> : null}
+            {t('jobs.ledger.filters')} {activeFilterCount > 0 ? <b>{activeFilterCount}</b> : null}
           </button>
           {filtersOpen ? (
             <div
               id="jobs-ledger-advanced-filters"
               className="jobs-ledger-popover jobs-ledger-filters-popover"
               role="region"
-              aria-label="Advanced filters"
+              aria-label={t('jobs.ledger.advancedFilters')}
             >
               <div className="jobs-ledger-filters-popover-header">
                 <div>
-                  <span>Advanced filters</span>
-                  <small>{isServerFiltered ? 'Filter across all server jobs.' : 'These refine the currently loaded server result.'}</small>
+                  <span>{t('jobs.ledger.advancedFilters')}</span>
+                  <small>{isServerFiltered ? t('jobs.ledger.serverFiltered') : t('jobs.ledger.localFiltered')}</small>
                 </div>
                 <button
                   type="button"
@@ -613,7 +580,7 @@ export function JobsOperationsLedger({
                   }}
                   disabled={activeFilterCount === 0}
                 >
-                  Clear filters
+                  {t('jobs.ledger.clearFilters')}
                 </button>
               </div>
 
@@ -625,17 +592,17 @@ export function JobsOperationsLedger({
                       checked={showApiCommands}
                       onChange={(event) => onShowApiCommandsChange(event.target.checked)}
                     />
-                    <span>Show API commands</span>
+                    <span>{t('jobs.ledger.showApiCommands')}</span>
                   </label>
                 ) : null}
 
                 <label className="jobs-ledger-filter-field">
-                  <span className="jobs-ledger-filter-label">Owner</span>
+                  <span className="jobs-ledger-filter-label">{t('jobs.ledger.columns.owner')}</span>
                   <select
                     value={ownerFilter}
                     onChange={(event) => setOwnerFilter(event.target.value)}
                   >
-                    <option value="all">All owners</option>
+                    <option value="all">{t('jobs.ledger.allOwners')}</option>
                     {owners.map((owner) => (
                       <option key={owner} value={owner}>{owner}</option>
                     ))}
@@ -643,12 +610,12 @@ export function JobsOperationsLedger({
                 </label>
 
                 <label className="jobs-ledger-filter-field">
-                  <span className="jobs-ledger-filter-label">Type</span>
+                  <span className="jobs-ledger-filter-label">{t('jobs.ledger.columns.type')}</span>
                   <select
                     value={typeFilter}
                     onChange={(event) => setTypeFilter(event.target.value)}
                   >
-                    <option value="all">All types</option>
+                    <option value="all">{t('jobs.ledger.allTypes')}</option>
                     {types.map((type) => (
                       <option key={type} value={type}>{type}</option>
                     ))}
@@ -656,14 +623,14 @@ export function JobsOperationsLedger({
                 </label>
 
                 <label className="jobs-ledger-filter-field">
-                  <span className="jobs-ledger-filter-label">Schedule</span>
+                  <span className="jobs-ledger-filter-label">{t('jobs.ledger.columns.schedule')}</span>
                   <select
                     value={scheduleFilter}
                     onChange={(event) => setScheduleFilter(event.target.value as ScheduleFilter)}
                   >
-                    <option value="all">All schedules</option>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="manual">Manual</option>
+                    <option value="all">{t('jobs.ledger.allSchedules')}</option>
+                    <option value="scheduled">{t('jobs.ledger.scheduled')}</option>
+                    <option value="manual">{t('jobs.ledger.manual')}</option>
                   </select>
                 </label>
               </div>
@@ -678,11 +645,11 @@ export function JobsOperationsLedger({
             aria-controls="jobs-ledger-columns"
             onClick={() => setUtilityMenu((current) => current === 'columns' ? null : 'columns')}
           >
-            Columns <b>{columnCount}</b>
+            {t('jobs.ledger.columnsButton')} <b>{columnCount}</b>
           </button>
           {utilityMenu === 'columns' ? (
-            <div id="jobs-ledger-columns" className="jobs-ledger-popover jobs-ledger-columns" role="group" aria-label="Visible columns">
-              <span>Visible columns</span>
+            <div id="jobs-ledger-columns" className="jobs-ledger-popover jobs-ledger-columns" role="group" aria-label={t('jobs.ledger.visibleColumns')}>
+              <span>{t('jobs.ledger.visibleColumns')}</span>
               {OPTIONAL_COLUMNS.map((column) => (
                 <label key={column.key}>
                   <input
@@ -690,28 +657,28 @@ export function JobsOperationsLedger({
                     checked={columnVisible(column.key)}
                     onChange={() => toggleColumn(column.key)}
                   />
-                  {column.label}
+                  {t(column.label)}
                 </label>
               ))}
             </div>
           ) : null}
         </div>
         <span className={`jobs-ledger-refresh ${isFetching ? 'is-refreshing' : ''}`} role="status">
-          <i aria-hidden="true" /> {isFetching ? 'Refreshing' : `${jobs.length.toLocaleString()} loaded`}
+          <i aria-hidden="true" /> {isFetching ? t('jobs.ledger.refreshing') : t('jobs.ledger.loaded', { count: jobs.length })}
         </span>
       </div>
 
       {activeFilterCount > 0 || (showApiCommands && onShowApiCommandsChange) ? (
-        <div className="jobs-ledger-active-filters" role="group" aria-label="Active filters">
-          <span className="jobs-ledger-active-filters-label">Active filters:</span>
+        <div className="jobs-ledger-active-filters" role="group" aria-label={t('jobs.ledger.activeFilters')}>
+          <span className="jobs-ledger-active-filters-label">{t('jobs.ledger.activeFiltersLabel')}</span>
           {typeFilter !== 'all' ? (
             <button
               type="button"
               className="jobs-ledger-filter-chip"
               onClick={() => setTypeFilter('all')}
-              aria-label={`Remove Type: ${typeFilter} filter`}
+              aria-label={t('jobs.ledger.removeFilter', { name: t('jobs.ledger.columns.type'), value: typeFilter })}
             >
-              <span>Type: <b>{typeFilter}</b></span>
+              <span>{t('jobs.ledger.filterChip', { name: t('jobs.ledger.columns.type') })} <b>{typeFilter}</b></span>
               <span className="jobs-ledger-chip-x" aria-hidden="true">✕</span>
             </button>
           ) : null}
@@ -720,9 +687,9 @@ export function JobsOperationsLedger({
               type="button"
               className="jobs-ledger-filter-chip"
               onClick={() => setOwnerFilter('all')}
-              aria-label={`Remove Owner: ${ownerFilter} filter`}
+              aria-label={t('jobs.ledger.removeFilter', { name: t('jobs.ledger.columns.owner'), value: ownerFilter })}
             >
-              <span>Owner: <b>{ownerFilter}</b></span>
+              <span>{t('jobs.ledger.filterChip', { name: t('jobs.ledger.columns.owner') })} <b>{ownerFilter}</b></span>
               <span className="jobs-ledger-chip-x" aria-hidden="true">✕</span>
             </button>
           ) : null}
@@ -731,9 +698,9 @@ export function JobsOperationsLedger({
               type="button"
               className="jobs-ledger-filter-chip"
               onClick={() => setScheduleFilter('all')}
-              aria-label={`Remove Schedule: ${scheduleFilter} filter`}
+              aria-label={t('jobs.ledger.removeFilter', { name: t('jobs.ledger.columns.schedule'), value: scheduleFilter })}
             >
-              <span>Schedule: <b>{scheduleFilter}</b></span>
+              <span>{t('jobs.ledger.filterChip', { name: t('jobs.ledger.columns.schedule') })} <b>{scheduleFilter}</b></span>
               <span className="jobs-ledger-chip-x" aria-hidden="true">✕</span>
             </button>
           ) : null}
@@ -742,9 +709,9 @@ export function JobsOperationsLedger({
               type="button"
               className="jobs-ledger-filter-chip"
               onClick={() => onShowApiCommandsChange(false)}
-              aria-label="Hide API commands"
+              aria-label={t('jobs.ledger.hideApiCommands')}
             >
-              <span>API commands: <b>Visible</b></span>
+              <span>{t('jobs.ledger.apiCommands')} <b>{t('jobs.ledger.visible')}</b></span>
               <span className="jobs-ledger-chip-x" aria-hidden="true">✕</span>
             </button>
           ) : null}
@@ -758,36 +725,36 @@ export function JobsOperationsLedger({
               if (onShowApiCommandsChange) onShowApiCommandsChange(false);
             }}
           >
-            Clear all
+            {t('jobs.ledger.clearAll')}
           </button>
         </div>
       ) : null}
 
       {selected.size > 0 ? (
-        <div className="jobs-ledger-bulk" role="toolbar" aria-label="Selected jobs actions">
-          <strong>{selected.size} {selected.size === 1 ? 'job' : 'jobs'} selected</strong>
+        <div className="jobs-ledger-bulk" role="toolbar" aria-label={t('jobs.ledger.bulkLabel')}>
+          <strong>{t('jobs.ledger.jobsSelected', { count: selected.size })}</strong>
           <button
             type="button"
             disabled={selectedActiveIds.length === 0 || isMutating}
             onClick={() => onPrioritizeJobs(selectedActiveIds)}
           >
-            Move to front{selectedActiveIds.length > 0 ? ` (${selectedActiveIds.length})` : ''}
+            {t('jobs.ledger.moveToFront')}{selectedActiveIds.length > 0 ? ` (${selectedActiveIds.length})` : ''}
           </button>
           <button
             type="button"
             disabled={selectedFailedIds.length === 0 || isMutating}
             onClick={() => onRetryJobs(selectedFailedIds)}
           >
-            Retry failed{selectedFailedIds.length > 0 ? ` (${selectedFailedIds.length})` : ''}
+            {t('jobs.ledger.retryFailed')}{selectedFailedIds.length > 0 ? ` (${selectedFailedIds.length})` : ''}
           </button>
-          <button type="button" disabled={isMutating} onClick={() => void copySelectedIds()}>Copy IDs</button>
+          <button type="button" disabled={isMutating} onClick={() => void copySelectedIds()}>{t('jobs.ledger.copyIds')}</button>
           <button
             type="button"
             className="is-danger"
             disabled={selectedActiveIds.length === 0 || isMutating}
             onClick={() => onRequestCancelJobs(selectedActiveIds)}
           >
-            Cancel jobs{selectedActiveIds.length > 0 ? ` (${selectedActiveIds.length})` : ''}
+            {t('jobs.ledger.cancelJobs')}{selectedActiveIds.length > 0 ? ` (${selectedActiveIds.length})` : ''}
           </button>
           <button
             type="button"
@@ -795,47 +762,47 @@ export function JobsOperationsLedger({
             disabled={isMutating}
             onClick={() => onRequestDeleteJobs(selectedJobs.map((job) => job.job_id))}
           >
-            Delete jobs ({selectedJobs.length})
+            {t('jobs.ledger.deleteJobs')} ({selectedJobs.length})
           </button>
-          <button type="button" className="jobs-ledger-bulk-clear" onClick={() => setSelected(new Set())}>Clear ×</button>
+          <button type="button" className="jobs-ledger-bulk-clear" onClick={() => setSelected(new Set())}>{t('jobs.ledger.clearSelection')}</button>
         </div>
       ) : null}
 
       <div className="jobs-ledger-table-viewport">
-        <table className="jobs-ledger-table" aria-label="Jobs operations ledger">
+        <table className="jobs-ledger-table" aria-label={t('jobs.ledger.tableLabel')}>
           <thead>
             <tr>
               <th className="jobs-ledger-cell-select">
                 <input
                   type="checkbox"
-                  aria-label="Select all visible jobs"
+                  aria-label={t('jobs.ledger.selectAll')}
                   checked={allVisibleSelected}
                   onChange={toggleVisibleSelection}
                 />
               </th>
               <th className="jobs-ledger-cell-created" aria-sort={sort === 'created' ? (sortDirection === 'desc' ? 'descending' : 'ascending') : 'none'}>
-                <button type="button" onClick={() => toggleSort('created')}>Created {sort === 'created' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
+                <button type="button" onClick={() => toggleSort('created')}>{t('jobs.ledger.columns.created')} {sort === 'created' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
               </th>
-              <th className="jobs-ledger-cell-status">Status</th>
-              <th className="jobs-ledger-cell-job">Job / ID</th>
-              {columnVisible('owner') ? <th className="jobs-ledger-cell-owner">Owner</th> : null}
-              {columnVisible('type') ? <th className="jobs-ledger-cell-type">Type</th> : null}
-              {columnVisible('target') ? <th className="jobs-ledger-cell-target">Target</th> : null}
+              <th className="jobs-ledger-cell-status">{t('jobs.ledger.columns.status')}</th>
+              <th className="jobs-ledger-cell-job">{t('jobs.ledger.columns.job')}</th>
+              {columnVisible('owner') ? <th className="jobs-ledger-cell-owner">{t('jobs.ledger.columns.owner')}</th> : null}
+              {columnVisible('type') ? <th className="jobs-ledger-cell-type">{t('jobs.ledger.columns.type')}</th> : null}
+              {columnVisible('target') ? <th className="jobs-ledger-cell-target">{t('jobs.ledger.columns.target')}</th> : null}
               {columnVisible('priority') ? (
                 <th className="jobs-ledger-cell-priority" aria-sort={sort === 'priority' ? (sortDirection === 'desc' ? 'descending' : 'ascending') : 'none'}>
-                  <button type="button" onClick={() => toggleSort('priority')}>Priority {sort === 'priority' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
+                  <button type="button" onClick={() => toggleSort('priority')}>{t('jobs.ledger.columns.priority')} {sort === 'priority' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
                 </th>
               ) : null}
               {columnVisible('progress') ? (
                 <th className="jobs-ledger-cell-progress" aria-sort={sort === 'progress' ? (sortDirection === 'desc' ? 'descending' : 'ascending') : 'none'}>
-                  <button type="button" onClick={() => toggleSort('progress')}>Progress {sort === 'progress' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
+                  <button type="button" onClick={() => toggleSort('progress')}>{t('jobs.ledger.columns.progress')} {sort === 'progress' ? (sortDirection === 'desc' ? '↓' : '↑') : ''}</button>
                 </th>
               ) : null}
-              {columnVisible('workers') ? <th className="jobs-ledger-cell-workers">Workers</th> : null}
-              {columnVisible('success') ? <th className="jobs-ledger-cell-success">Success</th> : null}
-              {columnVisible('errors') ? <th className="jobs-ledger-cell-errors">Errors</th> : null}
-              {columnVisible('schedule') ? <th className="jobs-ledger-cell-schedule">Schedule</th> : null}
-              <th className="jobs-ledger-cell-actions"><span className="sr-only">Actions</span></th>
+              {columnVisible('workers') ? <th className="jobs-ledger-cell-workers">{t('jobs.ledger.columns.workers')}</th> : null}
+              {columnVisible('success') ? <th className="jobs-ledger-cell-success">{t('jobs.ledger.columns.success')}</th> : null}
+              {columnVisible('errors') ? <th className="jobs-ledger-cell-errors">{t('jobs.ledger.columns.errors')}</th> : null}
+              {columnVisible('schedule') ? <th className="jobs-ledger-cell-schedule">{t('jobs.ledger.columns.schedule')}</th> : null}
+              <th className="jobs-ledger-cell-actions"><span className="sr-only">{t('jobs.ledger.columns.actions')}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -848,13 +815,17 @@ export function JobsOperationsLedger({
               const activity = job.last_activity_at || job.updated_at || job.last_ran_at;
               const preparation = job.status === 'deleting' ? null : getJobPreparationProgress(job);
               const deletionDetail = job.status === 'deleting'
-                ? `${job.deletion_progress?.completed_stages ?? 0}/${job.deletion_progress?.total_stages ?? 10} stages · ${(job.deletion_progress?.rows ?? 0).toLocaleString()} rows removed${job.deletion_progress?.partitions_dropped ? ` + ${job.deletion_progress.partitions_dropped} partitions dropped` : ''} · ${job.deletion_progress?.error ? 'Retrying cleanup' : job.deletion_progress?.table ?? 'Queued'}`
+                ? `${t('jobs.ledger.deletionStages', {
+                  completed: job.deletion_progress?.completed_stages ?? 0,
+                  total: job.deletion_progress?.total_stages ?? 10,
+                  rows: job.deletion_progress?.rows ?? 0,
+                })}${job.deletion_progress?.partitions_dropped ? t('jobs.ledger.partitionsDropped', { count: job.deletion_progress.partitions_dropped }) : ''} · ${job.deletion_progress?.error ? t('jobs.ledger.retryingCleanup') : job.deletion_progress?.table ?? t('jobs.ledger.queued')}`
                 : undefined;
               const statusLabel = preparation
                 ? preparation.label
                 : stats.effectiveStatus === 'pending'
-                  ? 'Queued'
-                  : stats.effectiveStatus;
+                  ? t('jobs.ledger.queued')
+                  : jobStatusLabel(t, stats.effectiveStatus as Job['status']);
               return (
                 <tr
                   key={job.job_id}
@@ -863,23 +834,23 @@ export function JobsOperationsLedger({
                   <td className="jobs-ledger-cell-select">
                     <input
                       type="checkbox"
-                      aria-label={`Select ${job.job_name || job.job_id}`}
+                      aria-label={t('jobs.ledger.selectJob', { name: job.job_name || job.job_id })}
                       checked={selected.has(job.job_id)}
                       onChange={() => toggleSelection(job.job_id)}
                     />
                   </td>
-                  <td className="jobs-ledger-cell-created" data-label="Created" title={created.title}><strong>{created.primary}</strong><small>{created.secondary}</small></td>
-                  <td className="jobs-ledger-cell-status" data-label="Status"><span className={`jobs-ledger-status is-${stats.effectiveStatus}`}><i aria-hidden="true" />{statusLabel}</span></td>
+                  <td className="jobs-ledger-cell-created" data-label={t('jobs.ledger.columns.created')} title={created.title}><strong>{created.primary}</strong><small>{created.secondary}</small></td>
+                  <td className="jobs-ledger-cell-status" data-label={t('jobs.ledger.columns.status')}><span className={`jobs-ledger-status is-${stats.effectiveStatus}`}><i aria-hidden="true" />{statusLabel}</span></td>
                   <th scope="row" className="jobs-ledger-cell-job">
                     <button type="button" onClick={() => onJobClick(job)}>
-                      <strong>{job.job_name || `Job ${job.job_id}`}</strong>
+                      <strong>{job.job_name || t('jobs.ledger.jobFallback', { id: job.job_id })}</strong>
                       <code>{job.job_id}</code>
                     </button>
                   </th>
-                  {columnVisible('owner') ? <td className="jobs-ledger-cell-owner" data-label="Owner">{job.created_by || 'system'}</td> : null}
-                  {columnVisible('type') ? <td className="jobs-ledger-cell-type" data-label="Type" title={primaryTaskType(job)}>{primaryTaskType(job)}</td> : null}
+                  {columnVisible('owner') ? <td className="jobs-ledger-cell-owner" data-label={t('jobs.ledger.columns.owner')}>{job.created_by || t('jobs.ledger.systemOwner')}</td> : null}
+                  {columnVisible('type') ? <td className="jobs-ledger-cell-type" data-label={t('jobs.ledger.columns.type')} title={primaryTaskType(job)}>{primaryTaskType(job)}</td> : null}
                   {columnVisible('target') ? (
-                    <td className="jobs-ledger-cell-target" data-label="Target">
+                    <td className="jobs-ledger-cell-target" data-label={t('jobs.ledger.columns.target')}>
                       <strong>{target.label}</strong>
                       <small>
                         <span className="jobs-ledger-target-detail-full">{target.detail}</span>
@@ -887,18 +858,18 @@ export function JobsOperationsLedger({
                           className="jobs-ledger-target-detail-compact"
                           title={target.detail}
                         >
-                          {target.compactDetail}<span className="sr-only"> tasks</span>
+                          {target.compactDetail}<span className="sr-only">{t('jobs.ledger.tasksSuffix')}</span>
                         </span>
                       </small>
                     </td>
                   ) : null}
-                  {columnVisible('priority') ? <td className="jobs-ledger-cell-priority" data-label="Priority"><span className={`jobs-ledger-priority is-${priority.tone}`}>{priority.label}</span></td> : null}
+                  {columnVisible('priority') ? <td className="jobs-ledger-cell-priority" data-label={t('jobs.ledger.columns.priority')}><span className={`jobs-ledger-priority is-${priority.tone}`}>{priority.label}</span></td> : null}
                   {columnVisible('progress') ? (
-                    <td className="jobs-ledger-cell-progress" data-label="Progress">
+                    <td className="jobs-ledger-cell-progress" data-label={t('jobs.ledger.columns.progress')}>
                       <div
                         className={`jobs-ledger-progress is-${stats.effectiveStatus}`}
                         role="progressbar"
-                        aria-label={`${job.job_name || job.job_id} progress`}
+                        aria-label={t('jobs.ledger.progressLabel', { name: job.job_name || job.job_id })}
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={stats.progress}
@@ -911,21 +882,21 @@ export function JobsOperationsLedger({
                     </td>
                   ) : null}
                   {columnVisible('workers') ? (
-                    <td className="jobs-ledger-cell-workers is-mono" data-label="Workers" title={job.worker_id || undefined}>
+                    <td className="jobs-ledger-cell-workers is-mono" data-label={t('jobs.ledger.columns.workers')} title={job.worker_id || undefined}>
                       {job.worker_id || stats.active || '—'}
                     </td>
                   ) : null}
                   {columnVisible('success') ? (
-                    <td className={`jobs-ledger-cell-success is-mono ${stats.success !== null && stats.success < 95 ? 'is-bad' : ''}`} data-label="Success">{formatSuccess(stats.success)}</td>
+                    <td className={`jobs-ledger-cell-success is-mono ${stats.success !== null && stats.success < 95 ? 'is-bad' : ''}`} data-label={t('jobs.ledger.columns.success')}>{formatSuccess(stats.success)}</td>
                   ) : null}
-                  {columnVisible('errors') ? <td className={`jobs-ledger-cell-errors is-mono ${stats.errors > 0 ? 'is-bad' : ''}`} data-label="Errors">{stats.errors.toLocaleString()}</td> : null}
+                  {columnVisible('errors') ? <td className={`jobs-ledger-cell-errors is-mono ${stats.errors > 0 ? 'is-bad' : ''}`} data-label={t('jobs.ledger.columns.errors')}>{formatNumber(stats.errors)}</td> : null}
                   {columnVisible('schedule') ? (
-                    <td className="jobs-ledger-cell-schedule" data-label="Schedule"><strong>{schedule || 'Manual'}</strong><small>{activity ? `updated ${timeAgo(activity)}` : `${job.run_count || 0} runs`}</small></td>
+                    <td className="jobs-ledger-cell-schedule" data-label={t('jobs.ledger.columns.schedule')}><strong>{schedule || t('jobs.ledger.manual')}</strong><small>{activity ? t('jobs.ledger.updatedAgo', { ago: timeAgo(activity) }) : t('jobs.ledger.runs', { count: job.run_count || 0 })}</small></td>
                   ) : null}
                   <td className="jobs-ledger-cell-actions jobs-ledger-row-actions">
                     <button
                       type="button"
-                      aria-label={`Actions for ${job.job_name || job.job_id}`}
+                      aria-label={t('jobs.ledger.rowActions', { name: job.job_name || job.job_id })}
                       aria-expanded={rowMenu?.jobId === job.job_id}
                       onClick={(event) => handleToggleRowMenu(job.job_id, event.currentTarget)}
                     >
@@ -939,40 +910,40 @@ export function JobsOperationsLedger({
         </table>
 
         {isLoading ? (
-          <div className="jobs-ledger-state" role="status"><i aria-hidden="true" /><strong>Loading jobs</strong><span>Refreshing queue state and recent executions.</span></div>
+          <div className="jobs-ledger-state" role="status"><i aria-hidden="true" /><strong>{t('jobs.ledger.loadingTitle')}</strong><span>{t('jobs.ledger.loadingDetail')}</span></div>
         ) : visibleJobs.length === 0 ? (
-          <div className="jobs-ledger-state"><strong>No jobs in this view</strong><span>Adjust the search or filters, or create a new job.</span><button type="button" onClick={onNewJob}>Create job</button></div>
+          <div className="jobs-ledger-state"><strong>{t('jobs.ledger.emptyTitle')}</strong><span>{t('jobs.ledger.emptyDetail')}</span><button type="button" onClick={onNewJob}>{t('jobs.ledger.createJob')}</button></div>
         ) : null}
       </div>
 
       <footer className="jobs-ledger-pagination">
         <span>
           {hasLocalFilters
-            ? `${visibleJobs.length} of ${jobs.length} loaded rows · ${total.toLocaleString()} server matches`
+            ? t('jobs.ledger.localRows', { visible: visibleJobs.length, loaded: jobs.length, total })
             : total === 0
-              ? '0 matching jobs'
-              : `${firstVisible.toLocaleString()}–${lastVisible.toLocaleString()} of ${total.toLocaleString()}`}
+              ? t('jobs.ledger.noMatches')
+              : t('jobs.ledger.range', { first: firstVisible, last: lastVisible, total })}
         </span>
-        <nav aria-label="Jobs pages">
-          <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>‹</button>
+        <nav aria-label={t('jobs.ledger.pagesLabel')}>
+          <button type="button" aria-label={t('jobs.ledger.previousPage')} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>‹</button>
           {pageNumbers(page, pageCount).map((value, index) => value === 'ellipsis'
             ? <span key={`ellipsis-${index}`}>…</span>
             : (
               <button
                 type="button"
                 key={value}
-                aria-label={`Page ${value}`}
+                aria-label={t('jobs.ledger.pageNumber', { page: value })}
                 aria-current={value === page ? 'page' : undefined}
                 className={value === page ? 'is-active' : ''}
                 onClick={() => onPageChange(value)}
               >
-                {value.toLocaleString()}
+                {formatNumber(value)}
               </button>
             ))}
-          <button type="button" aria-label="Next page" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>›</button>
+          <button type="button" aria-label={t('jobs.ledger.nextPage')} disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>›</button>
         </nav>
         <label>
-          Rows
+          {t('jobs.ledger.rows')}
           <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
             <option value={25}>25</option>
             <option value={50}>50</option>
@@ -1002,7 +973,7 @@ export function JobsOperationsLedger({
               onJobClick(activeMenuJob);
             }}
           >
-            Open details
+            {t('jobs.ledger.openDetails')}
           </button>
           {canControlActive ? (
             <button
@@ -1013,7 +984,7 @@ export function JobsOperationsLedger({
                 onPrioritizeJobs([activeMenuJob.job_id]);
               }}
             >
-              Move to front
+              {t('jobs.ledger.moveToFront')}
             </button>
           ) : null}
           {pauseResumeAction ? (
@@ -1025,7 +996,7 @@ export function JobsOperationsLedger({
                 onPauseResumeJob?.(activeMenuJob.job_id, pauseResumeAction);
               }}
             >
-              {pauseResumeAction === 'resume' ? 'Resume job' : 'Pause job'}
+              {pauseResumeAction === 'resume' ? t('jobs.ledger.resumeJob') : t('jobs.ledger.pauseJob')}
             </button>
           ) : null}
           {activeMenuJob.status === 'failed' ? (
@@ -1037,7 +1008,7 @@ export function JobsOperationsLedger({
                 onRetryJobs([activeMenuJob.job_id]);
               }}
             >
-              Retry job
+              {t('jobs.ledger.retryJob')}
             </button>
           ) : null}
           {canControlActive ? (
@@ -1050,7 +1021,7 @@ export function JobsOperationsLedger({
                 onRequestCancelJobs([activeMenuJob.job_id]);
               }}
             >
-              Cancel job
+              {t('jobs.ledger.cancelJob')}
             </button>
           ) : null}
           <button
@@ -1062,7 +1033,7 @@ export function JobsOperationsLedger({
               onRequestDeleteJobs([activeMenuJob.job_id]);
             }}
           >
-            Delete job
+            {t('jobs.ledger.deleteJob')}
           </button>
         </div>,
         document.body

@@ -403,6 +403,20 @@
   height: 1px;
 }
 
+.subscriptions-load-more-error {
+  align-items: center;
+  color: var(--color-danger, #e06c75);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.subscriptions-grid > :nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 320px;
+}
+
 /* Note: .subscription-card base styles are defined below with selected state support */
 
 .subscription-card.inactive {

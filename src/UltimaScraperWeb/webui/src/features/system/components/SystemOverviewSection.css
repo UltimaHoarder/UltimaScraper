@@ -119,6 +119,7 @@
 .system-overview-metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .system-overview-metric > span { color: var(--color-text-tertiary); font: 10px/1.4 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
 .system-overview-metric strong { color: var(--color-text-primary); font: 600 18px/1.2 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.system-overview-metric strong.system-overview-metric-wrap { white-space: normal; overflow-wrap: anywhere; }
 .system-overview-metric strong small { color: var(--color-text-tertiary); font-size: 12px; font-weight: 400; }
 .system-overview-metric strong.is-warning { color: var(--color-warning); }
 .system-overview-metric > small { color: var(--color-text-tertiary); font-size: 11px; overflow-wrap: anywhere; }

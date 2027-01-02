@@ -8,6 +8,7 @@ import { stripHtml } from '../../utils/sanitize';
 import './UserCard.css';
 import { useCachedUserCard } from '../../features/users/useCachedUserCard';
 import { FavouriteButton } from '../../features/favourites/FavouriteButton';
+import { TranslatableText } from '../../features/content-translation/TranslatableText';
 
 export interface UserCardItem {
   id: number;
@@ -401,9 +402,13 @@ export function UserCard<T extends UserCardItem>({
       </div>
 
       {description && (
-        <div className="description" title={description}>
-          {description}
-        </div>
+        <TranslatableText text={description} className="user-card-bio">
+          {(translated) => (
+            <div className="description" title={translated ?? description}>
+              {translated ?? description}
+            </div>
+          )}
+        </TranslatableText>
       )}
 
       <div className="stats">

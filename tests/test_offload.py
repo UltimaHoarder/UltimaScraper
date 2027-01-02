@@ -510,7 +510,7 @@ async def test_profile_media_go_to_the_owner_from_a_backend_without_drives(monke
     user = SimpleNamespace(get_usernames=lambda: ["tester"])
 
     result = await handler._handle_profile_download(
-        task=task, context=SimpleNamespace(database_writes=None), user=user, db_user=None,
+        task=task, context=SimpleNamespace(database_writes=None, context={}), user=user, db_user=None,
         db_manager=db_manager, authed=None, user_manager=None, config=None, offload=Offload(),
     )
 

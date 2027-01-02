@@ -951,3 +951,28 @@ def test_webui_children_end_with_the_runtime_that_started_them(tmp_path) -> None
     wrapped = exits_with_this_process(["vite"])
     assert wrapped[-1] == "vite"
     assert "python" not in Path(wrapped[0]).name.lower()
+
+
+@pytest.mark.skipif(runtime_main.RESTART_SIGNAL is None, reason="no SIGUSR1 on this platform")
+def test_launcher_receives_restart_signal_when_started_with_it_blocked() -> None:
+    # Terminals inside Electron apps (the Claude desktop app's) start shells with
+    # SIGUSR1 blocked; the power API's restart must still reach the launcher.
+    script = (
+        "import os, signal, sys\n"
+        "signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGUSR1})\n"
+        "import main\n"
+        "shutdown = main.ShutdownRequest.install()\n"
+        "assert signal.SIGUSR1 not in signal.pthread_sigmask(signal.SIG_BLOCK, set())\n"
+        "os.kill(os.getpid(), signal.SIGUSR1)\n"
+        "print(shutdown.requested, shutdown.restart)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(runtime_main.__file__).parent,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True", "True"]

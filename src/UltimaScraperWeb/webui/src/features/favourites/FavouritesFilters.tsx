@@ -23,7 +23,11 @@ export function FavouritesFilters({ params, onApply }: { params: URLSearchParams
     return next;
   });
   const values = parseFavouriteFilters(draft);
-  const userFilters: UserFilterMap = { performer: values.performer ?? 'none', subscribed: values.subscribed ?? 'none' };
+  const userFilters: UserFilterMap = {
+    performer: values.performer ?? 'none',
+    subscribed: values.subscribed ?? 'none',
+    downloaded: values.downloaded ?? 'none',
+  };
   const count = Object.keys(parseFavouriteFilters(params)).length;
   const apply = () => {
     for (const name of ranges) {
@@ -56,7 +60,11 @@ export function FavouritesFilters({ params, onApply }: { params: URLSearchParams
       draftActiveOnly={values.active_only ?? false}
       onDraftActiveOnlyChange={value => change('active_only', value ? 'true' : '')}
       draftUserFilters={userFilters}
-      onDraftUserFiltersChange={value => { change('performer', value.performer === 'none' ? '' : value.performer); change('subscribed', value.subscribed === 'none' ? '' : value.subscribed); }}
+      onDraftUserFiltersChange={value => {
+        change('performer', value.performer === 'none' ? '' : value.performer);
+        change('subscribed', value.subscribed === 'none' ? '' : value.subscribed);
+        change('downloaded', value.downloaded === 'none' ? '' : value.downloaded);
+      }}
       draftSexFilter={values.sex ?? []} onDraftSexFilterChange={value => change('sex', value.join(','))}
       draftGenderFilter={values.gender ?? []} onDraftGenderFilterChange={value => change('gender', value.join(','))}
       draftProfileTypeFilter={values.profile_type ?? []} onDraftProfileTypeFilterChange={value => change('profile_type', value.join(','))}

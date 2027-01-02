@@ -3,13 +3,18 @@ import { Link, useLocation } from 'react-router-dom';
 import { FilterBar, FilterSelect } from '../../../components/shared/FilterBar';
 import type { AuthCredential } from '../../../api/types/auths';
 import type { SearchLoadoutsResponse } from '../../../api/types/loadouts';
-import type { SubscriptionInfo } from '../../../api/types/subscriptions';
+import type {
+  SubscriptionActiveFilter,
+  SubscriptionDownloadedFilter,
+  SubscriptionInfo,
+} from '../../../api/types/subscriptions';
 import { SubscriptionsFiltersModal } from '../../subscriptions/components/SubscriptionsFiltersModal';
 import { SubscriptionsLoadoutModal } from '../../subscriptions/components/SubscriptionsLoadoutModal';
 import { SUBSCRIPTION_SORT_OPTIONS } from '../../subscriptions/lib/subscriptionsUtils';
 import { OperationsState } from '../../../shared/ui/operations/OperationsChrome';
 import { formatNumber, formatPrice } from '../lib/userProfileUtils';
 import { stripHtml } from '../../../utils/sanitize';
+import { TranslatableText } from '../../content-translation/TranslatableText';
 import { siteLabel } from '../../../shared/lib/sites';
 
 interface UserProfileSubscriptionsTabProps {
@@ -31,7 +36,8 @@ interface UserProfileSubscriptionsTabProps {
   selectedLoadoutIsDefault: boolean;
   loadoutNameInput: string;
   filtersModalOpen: boolean;
-  draftActiveOnly: boolean;
+  draftActiveFilter: SubscriptionActiveFilter;
+  draftDownloadedFilter: SubscriptionDownloadedFilter;
   draftMinPrice: string;
   draftMaxPrice: string;
   draftSexFilter: number[];
@@ -46,7 +52,8 @@ interface UserProfileSubscriptionsTabProps {
   buildAutoLoadoutName: () => string;
   onOpenFilters: () => void;
   onCloseFilters: () => void;
-  onDraftActiveOnlyChange: (value: boolean) => void;
+  onDraftActiveFilterChange: (value: SubscriptionActiveFilter) => void;
+  onDraftDownloadedFilterChange: (value: SubscriptionDownloadedFilter) => void;
   onDraftMinPriceChange: (value: string) => void;
   onDraftMaxPriceChange: (value: string) => void;
   onDraftSexFilterChange: (value: number[]) => void;
@@ -95,7 +102,8 @@ export function UserProfileSubscriptionsTab({
   selectedLoadoutIsDefault,
   loadoutNameInput,
   filtersModalOpen,
-  draftActiveOnly,
+  draftActiveFilter,
+  draftDownloadedFilter,
   draftMinPrice,
   draftMaxPrice,
   draftSexFilter,
@@ -110,7 +118,8 @@ export function UserProfileSubscriptionsTab({
   buildAutoLoadoutName,
   onOpenFilters,
   onCloseFilters,
-  onDraftActiveOnlyChange,
+  onDraftActiveFilterChange,
+  onDraftDownloadedFilterChange,
   onDraftMinPriceChange,
   onDraftMaxPriceChange,
   onDraftSexFilterChange,
@@ -309,7 +318,11 @@ export function UserProfileSubscriptionsTab({
                   </div>
 
                   {description ? (
-                    <p className="profile-subscription-card__description">{description}</p>
+                    <TranslatableText text={description}>
+                      {(translated) => (
+                        <p className="profile-subscription-card__description">{translated ?? description}</p>
+                      )}
+                    </TranslatableText>
                   ) : null}
 
                   <div className="profile-subscription-card__actions">
@@ -364,12 +377,14 @@ export function UserProfileSubscriptionsTab({
 
       {filtersModalOpen && (
         <SubscriptionsFiltersModal
-          draftActiveOnly={draftActiveOnly}
+          draftActive={draftActiveFilter}
+          draftDownloaded={draftDownloadedFilter}
           draftMinPrice={draftMinPrice}
           draftMaxPrice={draftMaxPrice}
           draftSexFilter={draftSexFilter}
           onClose={onCloseFilters}
-          onDraftActiveOnlyChange={onDraftActiveOnlyChange}
+          onDraftActiveChange={onDraftActiveFilterChange}
+          onDraftDownloadedChange={onDraftDownloadedFilterChange}
           onDraftMinPriceChange={onDraftMinPriceChange}
           onDraftMaxPriceChange={onDraftMaxPriceChange}
           onDraftSexFilterChange={onDraftSexFilterChange}

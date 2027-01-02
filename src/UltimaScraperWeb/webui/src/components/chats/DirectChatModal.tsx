@@ -15,8 +15,9 @@ import { proxyMediaUrls } from '../../features/chats/lib/chatUtils';
 import { useWebSocket, type WebSocketEvent } from '../../hooks/useWebSocket';
 import { MediaCarousel } from '../MediaCarousel';
 import { LazyVideoPlayer } from '../LazyVideoPlayer';
-import { sanitizeHtmlWithSafeLinks } from '../../utils/sanitize';
+import { sanitizeHtmlWithSafeLinks, stripHtml } from '../../utils/sanitize';
 import './DirectChatModal.css';
+import { TranslatableText } from '../../features/content-translation/TranslatableText';
 
 const MESSAGE_PAGE_SIZE = 100;
 
@@ -232,7 +233,11 @@ export function DirectChatModal({
     const container = messageListRef.current;
 
     if (pageCount <= 1) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      if (container) {
+        requestAnimationFrame(() => {
+          container.scrollTop = container.scrollHeight;
+        });
+      }
     } else if (pageCount > prevPageCountRef.current && container) {
       const prevScrollHeight = container.scrollHeight;
       const prevScrollTop = container.scrollTop;
@@ -376,10 +381,18 @@ export function DirectChatModal({
                 <div key={msg.id} className={`message ${msg.is_from_me ? 'sent' : 'received'}`}>
                   <div className="message-bubble">
                     {msg.text ? (
-                      <div
-                        className="message-text"
-                        dangerouslySetInnerHTML={{ __html: sanitizeHtmlWithSafeLinks(msg.text) }}
-                      />
+                      <TranslatableText text={stripHtml(msg.text)}>
+                        {(translated) =>
+                          translated !== null ? (
+                            <div className="message-text">{translated}</div>
+                          ) : (
+                            <div
+                              className="message-text"
+                              dangerouslySetInnerHTML={{ __html: sanitizeHtmlWithSafeLinks(msg.text) }}
+                            />
+                          )
+                        }
+                      </TranslatableText>
                     ) : msg.media_count > 0 ? null : (
                       <div className="message-text message-text-empty">(Empty message)</div>
                     )}

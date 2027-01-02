@@ -645,6 +645,7 @@ describe('JobDetailsModal', () => {
         state: undefined,
         task_type: undefined,
         error_only: undefined,
+        search: undefined,
       });
     });
     await waitFor(() => {
@@ -655,7 +656,7 @@ describe('JobDetailsModal', () => {
       target: { value: 'failed' },
     });
     fireEvent.change(screen.getByLabelText(/task type filter/i), {
-      target: { value: 'download_media' },
+      target: { value: 'download' },
     });
     fireEvent.click(screen.getByLabelText(/errors only filter/i));
 
@@ -663,10 +664,140 @@ describe('JobDetailsModal', () => {
       expect(getJobTasks).toHaveBeenLastCalledWith(jobFixture.job_id, {
         limit: 100,
         state: 'failed',
-        task_type: 'download_media',
+        task_type: 'download',
         error_only: true,
+        search: undefined,
       });
     });
+  });
+
+  it('lists a download task type once, whatever name the tasks and counts use', async () => {
+    const typedTask: TaskDetail = {
+      task_id: 'task',
+      task_type: 'download',
+      status: 'completed',
+      site: 'onlyfans',
+      username: 'alice',
+      content_type: 'Posts',
+      started_at: null,
+      completed_at: null,
+      progress: 1,
+      items_processed: 1,
+      items_total: 1,
+      error: null,
+      result: null,
+    };
+    vi.mocked(getJobDetails).mockResolvedValue({
+      ...detailFixture,
+      status: 'completed',
+      task_stats: { ...jobFixture.task_stats!, task_type_counts: { download: 3, scrape: 1 } },
+    });
+    vi.mocked(getJobTasks).mockResolvedValue({
+      tasks: [
+        { ...typedTask, task_id: 'task-d', task_type: 'download_media' },
+        { ...typedTask, task_id: 'task-s', task_type: 'scrape_user' },
+      ],
+      next_cursor: null,
+      has_more: false,
+      scanned_count: 2,
+      offset: 0,
+      limit: 100,
+    });
+    vi.mocked(streamJobTasks).mockImplementation(() => () => {});
+    vi.mocked(getAuthList).mockResolvedValue({ success: true, total: 0, auths: [] });
+
+    renderWithProviders(
+      <JobDetailsModal job={{ ...jobFixture, status: 'completed' }} onClose={() => {}} layout="panel" />,
+    );
+
+    const select = await screen.findByLabelText(/task type filter/i);
+    await waitFor(() => {
+      expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'All task types',
+        'Scrape',
+        'Download media',
+      ]);
+    });
+  });
+
+  it('links the performer title to their profile', async () => {
+    const task: TaskDetail = {
+      task_id: 'task-y',
+      task_type: 'scrape',
+      status: 'completed',
+      site: 'onlyfans',
+      username: 'demo_creator',
+      content_type: 'Posts',
+      payload: { user_id: 4242 },
+      started_at: null,
+      completed_at: null,
+      progress: 1,
+      items_processed: 1,
+      items_total: 1,
+      error: null,
+      result: null,
+    };
+    vi.mocked(getJobDetails).mockResolvedValue({ ...detailFixture, status: 'completed' });
+    vi.mocked(getJobTasks).mockResolvedValue({
+      tasks: [task], next_cursor: null, has_more: false, scanned_count: 1, offset: 0, limit: 100,
+    });
+    vi.mocked(streamJobTasks).mockImplementation(() => () => {});
+    vi.mocked(getAuthList).mockResolvedValue({ success: true, total: 0, auths: [] });
+
+    renderWithProviders(
+      <JobDetailsModal job={{ ...jobFixture, status: 'completed' }} onClose={() => {}} layout="panel" />,
+    );
+
+    const link = await screen.findByRole('link', { name: '@demo_creator' });
+    expect(link).toHaveAttribute('href', '/users/4242?site=onlyfans');
+  });
+
+  it('searches tasks on the server after typing pauses', async () => {
+    vi.mocked(getJobDetails).mockResolvedValue({ ...detailFixture, status: 'completed' });
+    vi.mocked(getJobTasks).mockResolvedValue({
+      tasks: [],
+      next_cursor: null,
+      has_more: false,
+      scanned_count: 0,
+      offset: 0,
+      limit: 100,
+    });
+    vi.mocked(streamJobTasks).mockImplementation(() => () => {});
+    vi.mocked(getAuthList).mockResolvedValue({ success: true, total: 0, auths: [] });
+
+    renderWithProviders(
+      <JobDetailsModal job={{ ...jobFixture, status: 'completed' }} onClose={() => {}} layout="panel" />,
+    );
+
+    const search = await screen.findByRole('searchbox', { name: /search tasks/i });
+    await waitFor(() => expect(getJobTasks).toHaveBeenCalled());
+    vi.mocked(getJobTasks).mockClear();
+
+    fireEvent.change(search, { target: { value: '  @alice ' } });
+    fireEvent.change(search, { target: { value: '  @alice 429' } });
+
+    await waitFor(() => {
+      expect(getJobTasks).toHaveBeenCalledWith(jobFixture.job_id, {
+        limit: 100,
+        state: undefined,
+        task_type: undefined,
+        error_only: undefined,
+        search: '@alice 429',
+      });
+    });
+    expect(vi.mocked(getJobTasks).mock.calls.map(([, options]) => options?.search)).not.toContain('@alice');
+
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    await waitFor(() => {
+      expect(getJobTasks).toHaveBeenLastCalledWith(jobFixture.job_id, {
+        limit: 100,
+        state: undefined,
+        task_type: undefined,
+        error_only: undefined,
+        search: undefined,
+      });
+    });
+    expect(search).toHaveValue('');
   });
 
   it('keeps live media telemetry inside the selected download pipeline step', async () => {
@@ -746,7 +877,7 @@ describe('JobDetailsModal', () => {
       />,
     );
 
-    expect(await screen.findByLabelText('Selected file transfer')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /^783\.mp4, downloading/ }));
     expect(screen.getAllByText('783.mp4').length).toBeGreaterThan(0);
     expect(screen.getByText(/Posts · #783/i)).toBeInTheDocument();
     expect(screen.getAllByText('downloading').length).toBeGreaterThan(0);
@@ -810,7 +941,7 @@ describe('JobDetailsModal', () => {
       <JobDetailsModal job={jobFixture} onClose={() => {}} layout="panel" />,
     );
 
-    expect((await screen.findAllByText('Download Profile')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('@alice · Download Profile')).length).toBeGreaterThan(0);
     const previews = Array.from(
       container.querySelectorAll<HTMLImageElement>('.jdm-runbook-media-preview img'),
     );
@@ -962,6 +1093,8 @@ describe('JobDetailsModal', () => {
     expect(
       within(evidenceInspector).getByText(/url_expired: the source url expired/i),
     ).toBeInTheDocument();
+    expect(within(evidenceInspector).getByText(/this media failed to download/i)).toBeInTheDocument();
+    expect(within(evidenceInspector).getByText('Recorded failure')).toBeInTheDocument();
     expect(
       within(evidenceInspector).getByRole('link', { name: /open affected source media/i }),
     ).toHaveAttribute('target', '_blank');
@@ -1005,6 +1138,66 @@ describe('JobDetailsModal', () => {
       expect(retryJob).toHaveBeenCalledWith(failedJob.job_id);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('words a skipped download row as a skip, not a failure', async () => {
+    const completedJob: Job = { ...jobFixture, status: 'completed' };
+    const completedTask: TaskDetail = {
+      task_id: 'task-download-messages',
+      task_type: 'download_media',
+      status: 'completed',
+      site: 'onlyfans',
+      username: 'alice',
+      content_type: 'Messages',
+      payload: { auth_id: 101 },
+      started_at: new Date().toISOString(),
+      completed_at: new Date().toISOString(),
+      progress: 1,
+      items_processed: 1,
+      items_total: 1,
+      error: null,
+      result: {
+        message: 'Downloaded 0 file(s) to /mnt/DHS',
+        output: {
+          failure_breakdown: { no_url: 1 },
+          download_results: [
+            {
+              content_id: 8900,
+              media_id: 9100,
+              status: 'skipped',
+              errors: [{ reason: 'no_url', message: 'MediaMetadata 9100 has no URLs to download' }],
+            },
+          ],
+        },
+      },
+    };
+    vi.mocked(getJobDetails).mockResolvedValue({
+      ...detailFixture,
+      status: 'completed',
+      completed_at: new Date().toISOString(),
+    });
+    vi.mocked(getJobTasks).mockResolvedValue({
+      tasks: [completedTask],
+      next_cursor: null,
+      has_more: false,
+      scanned_count: 1,
+      offset: 0,
+      limit: 100,
+    });
+    vi.mocked(streamJobTasks).mockImplementation(() => () => {});
+
+    renderWithProviders(<JobDetailsModal job={completedJob} onClose={vi.fn()} layout="panel" />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /errors/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /inspect messages 8900 media 9100 evidence/i }),
+    );
+
+    const inspector = screen.getByRole('region', { name: 'Selected affected evidence' });
+    expect(within(inspector).getByText(/this media was skipped, not failed/i)).toBeInTheDocument();
+    expect(within(inspector).getByText('Skip reason')).toBeInTheDocument();
+    expect(within(inspector).queryByText(/failed task/i)).not.toBeInTheDocument();
+    expect(within(inspector).queryByText('Recorded failure')).not.toBeInTheDocument();
   });
 
   it('renders live ETA timer badge, subtitle metrics, and pipeline ETA for a running job', async () => {
@@ -1315,7 +1508,7 @@ describe('JobDetailsModal', () => {
       { queryClient },
     );
 
-    expect(await screen.findByText('3 Hops Evaluated in Order')).toBeInTheDocument();
+    expect(await screen.findByText('us.proxy.com:8080')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Minimum hops used'), {
       target: { value: '3' },
     });
@@ -1330,23 +1523,18 @@ describe('JobDetailsModal', () => {
     expect(screen.getByText('🇩🇪 Germany')).toBeInTheDocument();
     expect(screen.getByText('Hop 2 of 3')).toBeInTheDocument();
 
-    // 2. Verify ordered route sequence section
-    expect(screen.getByText('Proxy Route Sequence')).toBeInTheDocument();
-    expect(screen.getByText('3 Hops Evaluated in Order')).toBeInTheDocument();
-    expect(screen.getByText('Resolved Hop 2')).toBeInTheDocument();
-
-    // Verify each hop card and status
-    expect(screen.getByText('Hop 1')).toBeInTheDocument();
-    expect(screen.getByText('Primary')).toBeInTheDocument();
-    expect(screen.getByText('us.proxy.com:8080')).toBeInTheDocument();
-
-    expect(screen.getByText('Hop 2')).toBeInTheDocument();
-    expect(screen.getByText('Fallback 1')).toBeInTheDocument();
-    expect(screen.getByText('de.proxy.com:8080')).toBeInTheDocument();
-
-    expect(screen.getByText('Hop 3')).toBeInTheDocument();
-    expect(screen.getByText('Fallback 2 (Direct)')).toBeInTheDocument();
-    expect(screen.getByText('Direct Connection')).toBeInTheDocument();
+    // 2. Verify the ordered route line
+    const hops = within(screen.getByRole('region', { name: /proxy routes/ })).getAllByRole('listitem');
+    expect(hops).toHaveLength(3);
+    expect(hops[0]).toHaveTextContent('us.proxy.com:8080');
+    expect(hops[0]).toHaveTextContent('failed');
+    expect(hops[0]).toHaveAttribute('title', expect.stringContaining('Primary'));
+    expect(hops[1]).toHaveTextContent('de.proxy.com:8080');
+    expect(hops[1]).toHaveTextContent('used');
+    expect(hops[1]).toHaveAttribute('title', expect.stringContaining('Fallback 1'));
+    expect(hops[2]).toHaveTextContent('Direct');
+    expect(hops[2]).toHaveTextContent('untried');
+    expect(hops[2]).toHaveAttribute('title', expect.stringContaining('Fallback 2 (Direct)'));
 
     // 3. Verify compact proxy badge on stage task button
     expect(screen.getByText(/🇩🇪 Hop 2\/3/)).toBeInTheDocument();

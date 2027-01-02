@@ -68,15 +68,87 @@ def test_one_folder_seen_through_two_mounts_is_not_split(tmp_path: Path) -> None
     assert consolidation.find_split_performers(_setup((real, 0), (tmp_path / "second_mount", 0)), "OnlyFans") == []
 
 
-def test_find_only_site_folders_are_not_consolidated(tmp_path: Path) -> None:
+def _with_aliases(setup: DownloadPathSetup) -> DownloadPathSetup:
+    setup.site_directory_aliases = {"onlyfans": ["OnlyFans (G)", "OnlyFansImages"]}
+    setup.find_only_site_directories = {"onlyfans": ["OnlyFansImages"]}
+    return setup
+
+
+def test_find_only_folders_on_two_drives_merge_under_the_site_folder(tmp_path: Path) -> None:
     a, b = tmp_path / "a", tmp_path / "b"
     _write(a / "OnlyFansImages/T/tester/1.jpg", 10)
     _write(b / "OnlyFansImages/T/tester/2.jpg", 10)
-    setup = _setup((a, 0), (b, 0))
-    setup.site_directory_aliases = {"onlyfans": ["OnlyFansImages"]}
-    setup.find_only_site_directories = {"onlyfans": ["OnlyFansImages"]}
 
-    assert consolidation.find_split_performers(setup, "OnlyFans") == []
+    performer = _only_split(_with_aliases(_setup((a, 0), (b, 0))))
+
+    # Downloads never write to a find-only folder, so it is never the target.
+    assert performer.relative_path == PERFORMER
+    assert [folder.path for folder in performer.folders] == [
+        a / "OnlyFansImages/T/tester",
+        b / "OnlyFansImages/T/tester",
+    ]
+
+
+def test_a_find_only_folder_joins_the_performers_folder_on_another_drive(tmp_path: Path) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write(a / PERFORMER / "Posts/1.jpg", 10)
+    _write(b / "OnlyFansImages/T/tester/Posts/2.jpg", 10)
+    _write(b / "OnlyFansImages/O/only_here/Posts/3.jpg", 10)
+
+    performer = _only_split(_with_aliases(_setup((a, 0), (b, 0))))
+
+    assert performer.relative_path == PERFORMER
+    assert [folder.path for folder in performer.folders] == [a / PERFORMER, b / "OnlyFansImages/T/tester"]
+
+
+def test_site_folder_aliases_merge_into_the_site_folder_on_one_drive(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    a = tmp_path / "a"
+    _write(a / "OnlyFansImages/T/tester/Posts/1.jpg", 10)
+    _write(a / "OnlyFans (G)/T/tester/Posts/2.jpg", 10)
+    _write(a / PERFORMER / "Posts/3.jpg", 10)
+    _write(a / "OnlyFansImages/O/other/Posts/4.jpg", 10)
+    _free_space(monkeypatch, {a: 0})
+    performer = _only_split(_with_aliases(_setup((a, 0))))
+
+    plan = consolidation.plan_consolidation(performer)
+    result = consolidation.execute_consolidation(plan, lambda pairs: None)
+
+    assert plan.target is not None and plan.target.path == a / PERFORMER
+    assert result.moved == 2
+    assert sorted(p.relative_to(a).as_posix() for p in a.rglob("*.jpg")) == [
+        "OnlyFans/T/tester/Posts/1.jpg",
+        "OnlyFans/T/tester/Posts/2.jpg",
+        "OnlyFans/T/tester/Posts/3.jpg",
+        "OnlyFansImages/O/other/Posts/4.jpg",
+    ]
+    # The emptied alias folders go, up to their site folders.
+    assert not (a / "OnlyFansImages/T").exists() and (a / "OnlyFansImages").is_dir()
+    assert not (a / "OnlyFans (G)/T").exists()
+
+
+def test_a_writable_alias_folder_is_the_target_when_the_site_folder_is_missing(tmp_path: Path) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write(a / "OnlyFansImages/T/tester/1.jpg", 10)
+    _write(b / "OnlyFans (G)/T/tester/2.jpg", 10)
+
+    performer = _only_split(_with_aliases(_setup((a, 0), (b, 0))))
+
+    assert performer.relative_path == Path("OnlyFans (G)/T/tester")
+
+
+def test_a_renamed_performer_in_a_find_only_folder_merges_under_the_new_name(tmp_path: Path) -> None:
+    a = tmp_path / "a"
+    _write(a / "OnlyFansImages/O/oldname/Posts/1.jpg", 10)
+    _write(a / "OnlyFansImages/O/older/Posts/2.jpg", 10)
+    owners = _owners(oldname=(7, "newname"), older=(7, "newname"))
+
+    (performer,) = consolidation.find_split_performers(
+        _with_aliases(_setup((a, 0))), "OnlyFans", owners=owners
+    )
+
+    assert performer.relative_path == NEW_NAME
 
 
 def test_the_highest_priority_drive_with_room_is_the_target(
@@ -182,6 +254,38 @@ def test_a_chosen_drive_may_use_its_reserve_with_a_warning(
     assert plan.needed == 20
     assert (plan.folder_free[a], plan.folder_reserve[a]) == (60, 50)
     assert [move.size for move in plan.of_kind("move")] == [20]
+
+
+def test_a_plan_reports_what_each_other_drive_frees(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+    _write(a / PERFORMER / "big.mp4", 100)
+    _write(b / PERFORMER / "small.jpg", 20)
+    _write(b / PERFORMER / "big.mp4", 100)
+    _write(c / PERFORMER / "clash.jpg", 5)
+    _write(a / PERFORMER / "clash.jpg", 7)
+    _free_space(monkeypatch, {a: 10**6, b: 10**6, c: 10**6})
+
+    plan = consolidation.plan_consolidation(_only_split(_setup((a, 5), (b, 0), (c, 0))))
+
+    assert plan.target is not None and plan.target.root == a
+    # b's copy of big.mp4 is a duplicate, deleted; c's clash stays behind.
+    assert plan.folder_freed == {b: 120}
+
+
+def test_a_chosen_drive_short_of_space_still_reports_what_would_move(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write(a / PERFORMER / "big.mp4", 100)
+    _write(b / PERFORMER / "small.jpg", 20)
+    _free_space(monkeypatch, {a: 10, b: 10**6})
+
+    plan = consolidation.plan_consolidation(_only_split(_setup((a, 0), (b, 0))), target_root=a)
+
+    # Refused today, but a merge that frees 10 bytes on a first would let it run.
+    assert plan.target is None and plan.no_space
+    assert (plan.folder_needed[a], plan.folder_free[a]) == (20, 10)
+    assert plan.folder_freed == {b: 20}
 
 
 def test_the_best_drive_is_one_that_keeps_its_reserve(
@@ -959,6 +1063,28 @@ def test_a_renamed_performer_with_no_current_folder_merges_under_the_new_name(tm
     assert len(performer.folders) == 3
 
 
+def test_a_shared_name_and_a_performer_renamed_to_it_are_one_entry(tmp_path: Path) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    # "newname" was used by two performers, so its own folders have no owner.
+    _write(a / NEW_NAME / "Posts/1.jpg", 10)
+    _write(b / NEW_NAME / "Posts/2.jpg", 10)
+    # 7's old folders merge into a folder named after its current name, newname.
+    _write(a / OLD_NAME / "Posts/3.jpg", 10)
+    _write(b / "OnlyFans/O/older/Posts/4.jpg", 10)
+    owners = _owners(oldname=(7, "newname"), older=(7, "newname"))
+
+    (performer,) = consolidation.find_split_performers(_setup((a, 0), (b, 0)), "OnlyFans", owners=owners)
+
+    assert performer.relative_path == NEW_NAME
+    assert (performer.user_id, performer.username) == (7, "newname")
+    assert sorted(folder.path.relative_to(tmp_path).as_posix() for folder in performer.folders) == [
+        "a/OnlyFans/N/newname",
+        "a/OnlyFans/O/oldname",
+        "b/OnlyFans/N/newname",
+        "b/OnlyFans/O/older",
+    ]
+
+
 def test_the_folder_name_follows_the_download_format(tmp_path: Path) -> None:
     names = consolidation._FolderNames(["{site_name}", "{first_letter}", "{user_id}_{user_username}"], ["OnlyFans"])
 
@@ -1017,3 +1143,27 @@ async def test_the_routes_list_and_merge_a_renamed_performer(
     assert status["performers"][0]["moved"] == 1
     assert status["performers"][0]["target_path"] == str(a / NEW_NAME)
     assert after["performers"] == []
+
+
+def test_an_older_scan_listing_a_folder_twice_reads_as_one_entry() -> None:
+    from ultima_scraper_backend.api.routes import consolidation as routes
+
+    def folder(path: str) -> dict[str, object]:
+        return {"root": "/a", "path": path, "relative_path": path[3:], "priority": 0}
+
+    stored = [
+        {"relative_path": "OnlyFans/N/newname", "folders": [folder("/a/OnlyFans/N/newname")], "user_id": None, "username": None},
+        {"relative_path": "OnlyFans/O/other", "folders": [folder("/a/OnlyFans/O/other")], "user_id": None, "username": None},
+        {
+            "relative_path": "OnlyFans/N/newname",
+            "folders": [folder("/a/OnlyFans/O/oldname"), folder("/a/OnlyFans/N/newname")],
+            "user_id": 7,
+            "username": "newname",
+        },
+    ]
+
+    combined = routes._one_per_target(stored)
+
+    assert [entry["relative_path"] for entry in combined] == ["OnlyFans/N/newname", "OnlyFans/O/other"]
+    assert [f["path"] for f in combined[0]["folders"]] == ["/a/OnlyFans/N/newname", "/a/OnlyFans/O/oldname"]
+    assert (combined[0]["user_id"], combined[0]["username"]) == (7, "newname")

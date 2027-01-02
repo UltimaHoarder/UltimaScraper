@@ -71,6 +71,7 @@ export interface DirectoryConfigInfo {
   store: boolean;
   scan_existing: boolean;
   overflow: boolean;
+  priority?: number;
 }
 
 export interface DirectoryConfigRequest {
@@ -80,6 +81,7 @@ export interface DirectoryConfigRequest {
   store?: boolean;
   scan_existing?: boolean;
   overflow?: boolean;
+  priority?: number;
   target_backend_id?: string;
   expected_version?: number;
 }

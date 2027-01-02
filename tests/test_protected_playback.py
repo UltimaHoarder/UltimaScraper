@@ -421,7 +421,7 @@ def _save(media: list[Any], auth_user_id: int | None) -> list[tuple[str, Any]]:
     return [entry for entry in executed if "media_urls" in entry[0]]
 
 
-def test_a_protected_videos_links_are_saved_for_the_account():
+def test_links_are_saved_for_the_account():
     protected = _QueuedMedia({
         "id": 1, "url": "https://cdn/a.mpd", "type": "video", "drm": True,
         "drm_payload": {"dash_manifest": "https://cdn/a.mpd"}, "thumbnail_url": "https://cdn/t.jpg",
@@ -432,8 +432,11 @@ def test_a_protected_videos_links_are_saved_for_the_account():
     assert rows == [{
         "media_id": 1, "auth_id": 30, "url": "https://cdn/a.mpd",
         "thumbnail_url": "https://cdn/t.jpg", "expires_at": None,
+    }, {
+        "media_id": 2, "auth_id": 30, "url": "https://cdn/b.mp4",
+        "thumbnail_url": None, "expires_at": None,
     }]
-    assert _save([protected], None) == []
+    assert _save([protected, plain], None) == []
 
 
 def _onlyfans_post(authed_drm: Any) -> Any:

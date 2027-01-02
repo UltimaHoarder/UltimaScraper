@@ -73,6 +73,8 @@
 .atlas-sidebar footer small { color: #9caeaf; font-size: 10px; overflow-wrap: anywhere; }
 .atlas-shell-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: var(--atlas-header-height, 57px); padding: 14px var(--atlas-grid-size, 44px); border-bottom: 1px solid #343a3b; background: #202526; font-size: 11px; font-weight: 700; }
 .atlas-shell-header small { color: #9caeaf; font-size: 10px; font-weight: 400; margin-left: 8px; }
+.atlas-shell-header__actions { display: flex; align-items: center; gap: 10px; }
+.atlas-shell-clock { padding: 0 6px; color: #bec8c9; font: 400 11px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .atlas-theme select { font: 10px var(--font-mono); background: transparent; min-height: 30px; padding: 5px 8px; max-width: 140px; }
 .atlas-main {
   box-sizing: border-box;

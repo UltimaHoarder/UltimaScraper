@@ -1,6 +1,6 @@
 import { backendResourceUrl } from '../../../api/http';
 import { getMediaProxyUrl } from '../../../api/media';
-import type { MediaItemInfo } from '../../../api/types/chats';
+import type { ChatInfo, MediaItemInfo } from '../../../api/types/chats';
 
 export const MESSAGE_PAGE_SIZE = 100;
 
@@ -54,4 +54,9 @@ export function formatMessageTime(dateStr: string) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+/** One row per conversation: the same user can chat with several of our auths. */
+export function chatKey(chat: Pick<ChatInfo, 'id' | 'auth_user_id'>): string {
+  return `${chat.auth_user_id ?? 'any'}:${chat.id}`;
 }

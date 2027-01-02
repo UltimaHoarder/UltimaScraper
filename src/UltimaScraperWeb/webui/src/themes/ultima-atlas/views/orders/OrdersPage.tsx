@@ -164,6 +164,9 @@ export function OrdersPage() {
               onDeleteItem={(item) => setConfirmState({ kind: 'item', item })}
               onDeleteOrder={(order) => setConfirmState({ kind: 'order', order })}
               onExecuteOrder={controller.onExecuteOrder}
+              onMoveItem={controller.onMoveItem}
+              movePending={controller.movePending}
+              moveTargets={controller.moveTargets}
               onFormPriceChange={controller.setFormPrice}
               onFormSiteChange={controller.setFormSite}
               onFormUserIdChange={controller.setFormUserId}

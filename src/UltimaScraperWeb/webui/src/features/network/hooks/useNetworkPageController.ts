@@ -31,6 +31,7 @@ import {
   type AnalyzerTab,
   type AuthAccount,
   type BulkProxyItem,
+  type BulkProxyReplaceResponse,
   type BulkSyncProxiesRequest,
   type BulkTestItem,
   type BulkTestItemResult,
@@ -81,6 +82,7 @@ export function useNetworkPageController() {
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkModalMode, setBulkModalMode] = useState<'import' | 'edit'>('import');
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
+  const [showReplaceHostsModal, setShowReplaceHostsModal] = useState(false);
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<string | null>(null);
   const [selectedProxyIds, setSelectedProxyIds] = useState<Set<string>>(new Set());
   const [showAnalyzerModal, setShowAnalyzerModal] = useState(false);
@@ -991,6 +993,23 @@ export function useNetworkPageController() {
     });
   };
 
+  const handleProxyReplaceApplied = (data: BulkProxyReplaceResponse) => {
+    // Renamed proxies get new ids, so selection and expansion keyed by the
+    // old URLs no longer point at anything.
+    setSelectedProxyIds(new Set());
+    setExpandedProxy(null);
+    void queryClient.invalidateQueries({ queryKey: ['proxies'] });
+    void queryClient.invalidateQueries({ queryKey: ['proxy-auths'] });
+    void queryClient.invalidateQueries({ queryKey: ['auths'] });
+    if (data.changed_count > 0) invalidateMpsProxyPreview();
+    setShowReplaceHostsModal(false);
+    setApplySettingsNotice(
+      data.errors.length > 0
+        ? { tone: 'danger', title: 'Host Replace Partly Applied', detail: `${data.message}. ${data.errors.join(' ')}` }
+        : { tone: 'success', title: 'Host Replace Applied', detail: data.message },
+    );
+  };
+
   const handleBulkEnableSelected = (urls: string[]) => {
     if (urls.length === 0) return;
     bulkUpdateStateMutation.mutate({ proxyUrls: urls, enabled: true });
@@ -1299,6 +1318,7 @@ export function useNetworkPageController() {
     handleBulkDisableSelected,
     handleBulkEditSelected,
     handleBulkEnableSelected,
+    handleProxyReplaceApplied,
     handleBulkTest,
     handleBulkTestSelected,
     handleClearSelectedProxies,
@@ -1353,11 +1373,13 @@ export function useNetworkPageController() {
     setShowAnalyzerModal,
     setShowBulkModal,
     setShowBulkEditModal,
+    setShowReplaceHostsModal,
     setUseLiveCdn,
     showAddModal,
     showAnalyzerModal,
     showBulkModal,
     showBulkEditModal,
+    showReplaceHostsModal,
     startAnalysis,
     stopAnalysis,
     testLatencyMs,

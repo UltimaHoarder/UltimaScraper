@@ -1,11 +1,12 @@
 import { useSiteColors } from './statisticsChartSettings';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStatisticsSeasonality } from '../../../../api/statistics';
 import type { SeasonalityCycle, StatisticsActivityMetric } from '../../../../api/types/statistics';
 import { StatisticsThreeChart } from './StatisticsThreeChart';
 import { StatisticsPanel } from './StatisticsPanel';
 import { StatisticsDateRange } from './StatisticsDateRange';
+import { StatisticsLiveButton, StatisticsSourceFooter } from './StatisticsSourceFooter';
 import { formatCount, formatSiteLabel } from './statisticsModel';
 
 const LABELS = {
@@ -22,8 +23,24 @@ export function StatisticsSeasonality({ siteScope }: { siteScope: string }) {
   const [range, setRange] = useState('all');
   const [dates, setDates] = useState<{ start: string; end: string }>();
   const [normalized, setNormalized] = useState(true);
+  const [live, setLive] = useState(false);
+  const queryClient = useQueryClient();
   const bounds = range === 'custom' ? dates : undefined;
-  const query = useQuery({ queryKey: ['statistics-seasonality', metric, cycle, dateField, siteScope, bounds], queryFn: () => getStatisticsSeasonality(metric, cycle, dateField, siteScope === 'all' ? undefined : siteScope, bounds), enabled: range !== 'custom' || !!bounds, staleTime: 60_000 });
+  const chartKey = ['statistics-seasonality', metric, cycle, dateField, siteScope, bounds];
+  // Snapshot by default; Live recalculates every minute while it stays on.
+  const query = useQuery({
+    queryKey: [...chartKey, live ? 'live' : 'snapshot'],
+    queryFn: () => live
+      ? getStatisticsSeasonality(metric, cycle, dateField, siteScope === 'all' ? undefined : siteScope, bounds, true)
+      : getStatisticsSeasonality(metric, cycle, dateField, siteScope === 'all' ? undefined : siteScope, bounds),
+    enabled: range !== 'custom' || !!bounds,
+    staleTime: live ? 0 : 60_000,
+    refetchInterval: live ? 60_000 : false,
+  });
+  const changeLive = (next: boolean) => {
+    if (!next) void queryClient.invalidateQueries({ queryKey: [...chartKey, 'snapshot'] });
+    setLive(next);
+  };
   const data = query.data;
   const siteColors = useSiteColors();
   const sites = data?.sites.filter((s) => s.available) ?? [];
@@ -44,7 +61,7 @@ export function StatisticsSeasonality({ siteScope }: { siteScope: string }) {
     </div>
     {range === 'custom' && <StatisticsDateRange label="Seasonality" initialStart={dates?.start ?? customStart} onApply={setDates} />}
   </>;
-  return <StatisticsPanel className="statistics-seasonality" label="Seasonality" settings={settings}>
+  return <StatisticsPanel className="statistics-seasonality" label="Seasonality" settings={settings} actions={<StatisticsLiveButton label="seasonality" live={live} onLiveChange={changeLive} busy={query.isFetching} disabled={range === 'custom' && !bounds} />}>
     <div className="statistics-panel__header"><div><p className="statistics-eyebrow">03 / Recurring behaviour</p><h2>Seasonality</h2><p>Compare daily, weekly, monthly and annual calendar patterns across completed UTC days.</p></div><span className="statistics-state-chip">{cycle === 'hour' ? 'Daily' : cycle === 'weekday' ? 'Weekly' : cycle === 'monthday' ? 'Monthly' : 'Annual'} cycle</span></div>
     <StatisticsThreeChart label="Seasonality bar graph" labels={labels} series={series} stacked />
     {range === 'custom' && !bounds ? <p className="statistics-coverage-note">Apply dates to compare your own period.</p> : query.isLoading ? <div className="statistics-empty-chart" role="status">Loading calendar patterns</div> : query.error ? <div className="statistics-inline-error" role="alert">Could not load seasonality. Choose a range with completed days.<button type="button" onClick={() => void query.refetch()}>Retry</button></div> : sites.length ? <>
@@ -55,8 +72,9 @@ export function StatisticsSeasonality({ siteScope }: { siteScope: string }) {
       </div>
       <p className="statistics-footnote">{normalized ? 'Counts divided by observed occurrences: hours, weekdays and month days by occurrence count; months by calendar-month equivalents, including partial months.' : 'Raw counts reflect differing exposure lengths. Use averages to compare fairly.'} {data?.date_field === 'join_date' ? 'Undated accounts are excluded; date-only join timestamps appear at midnight.' : ''}</p>
       {repetitions < 2 && <p className="statistics-coverage-note">Fewer than two occurrences in at least one bin. Extend the range before interpreting this profile as a repeating pattern.</p>}
-      <p className="statistics-footnote">Calendar profiles describe archived records, and can reflect collection coverage as well as source behaviour. Calculated {data?.calculated_at ? new Date(data.calculated_at).toLocaleString('en-GB', { timeZone: 'UTC' }) : ''} UTC.</p>
+      <p className="statistics-footnote">Calendar profiles describe archived records, and can reflect collection coverage as well as source behaviour..</p>
     </> : <div className="statistics-empty-chart">Seasonality counts unavailable</div>}
     <p className="statistics-footnote">{sites.length ? formatCount(sites.reduce((sum, s) => sum + s.counts.reduce((a, b) => a + b, 0), 0)) : '—'} dated records in this analysis window.</p>
+    <StatisticsSourceFooter live={live} data={data} />
   </StatisticsPanel>;
 }

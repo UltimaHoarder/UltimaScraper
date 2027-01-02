@@ -1,4 +1,5 @@
 import type { Job, JobDetail, TaskDetail, TaskStats, TaskSummary } from '../../../api/types/jobs';
+import { formatNumber, getFormatLocale, t } from '../../../i18n/i18n';
 
 export type JobPreparationPhase = 'queued' | 'materializing' | 'finalizing';
 
@@ -12,7 +13,8 @@ interface JobPreparationSource {
 
 export interface JobPreparationProgress {
   phase: JobPreparationPhase;
-  label: 'Queued' | 'Materializing' | 'Finalizing';
+  // In the current language; compare `phase`, not this.
+  label: string;
   completed: number;
   total: number;
   percent: number;
@@ -93,10 +95,10 @@ export function getJobPreparationProgress(
   const percent = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
   const label =
     normalizedPhase === 'queued'
-      ? 'Queued'
+      ? t('jobs.config.prepQueued')
       : normalizedPhase === 'finalizing'
-        ? 'Finalizing'
-        : 'Materializing';
+        ? t('jobs.config.prepFinalizing')
+        : t('jobs.config.prepMaterializing');
 
   return { phase: normalizedPhase, label, completed, total, percent };
 }
@@ -133,11 +135,11 @@ export function getJobActionErrorMessage(error: unknown, fallback: string): stri
 }
 
 export function getRetryErrorMessage(error: unknown): string {
-  return getJobActionErrorMessage(error, 'Failed to retry job.');
+  return getJobActionErrorMessage(error, t('jobs.config.retryFailed'));
 }
 
 export function getTemplateErrorMessage(error: unknown): string {
-  return getJobActionErrorMessage(error, 'Failed to save template.');
+  return getJobActionErrorMessage(error, t('jobs.config.templateFailed'));
 }
 
 export function formatDateTime(value?: string | null): string | null {
@@ -153,27 +155,27 @@ export function timeAgo(value?: string | null): string {
   if (Number.isNaN(parsed.getTime())) return value;
   const now = Date.now();
   const diffMs = now - parsed.getTime();
-  if (diffMs < 0) return 'in the future';
+  if (diffMs < 0) return t('time.inFuture');
   const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 60) return 'just now';
+  if (seconds < 60) return t('time.justNow');
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t('time.minutesAgo', { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('time.hoursAgo', { count: hours });
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return parsed.toLocaleDateString();
+  if (days < 30) return t('time.daysAgo', { count: days });
+  return parsed.toLocaleDateString(getFormatLocale());
 }
 
 export function getScheduleLabel(job: Job): string | null {
   if (job.interval_seconds) {
     const secs = job.interval_seconds;
-    if (secs % 86400 === 0) return `every ${secs / 86400}d`;
-    if (secs % 3600 === 0) return `every ${secs / 3600}h`;
-    return `every ${Math.round(secs / 60)}m`;
+    if (secs % 86400 === 0) return t('time.everyDays', { count: secs / 86400 });
+    if (secs % 3600 === 0) return t('time.everyHours', { count: secs / 3600 });
+    return t('time.everyMinutes', { count: Math.round(secs / 60) });
   }
-  if (job.cron) return `cron: ${job.cron}`;
-  if (job.scheduled_for) return `at ${new Date(job.scheduled_for).toLocaleString()}`;
+  if (job.cron) return t('time.cron', { expression: job.cron });
+  if (job.scheduled_for) return t('time.at', { time: new Date(job.scheduled_for).toLocaleString(getFormatLocale()) });
   return null;
 }
 
@@ -198,14 +200,19 @@ export function getIntervalParts(
   return { value: Math.max(1, Math.round(intervalSeconds / 60)), unit: 'minutes' };
 }
 
+/** Short units in the current language: "41m 3s" in English, "41分 3秒" in Japanese. */
+function unit(value: number, unitName: 'hour' | 'minute' | 'second'): string {
+  return formatNumber(value, { style: 'unit', unit: unitName, unitDisplay: 'narrow', useGrouping: false });
+}
+
 export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return unit(seconds, 'second');
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  if (mins < 60) return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  if (mins < 60) return secs > 0 ? `${unit(mins, 'minute')} ${unit(secs, 'second')}` : unit(mins, 'minute');
   const hrs = Math.floor(mins / 60);
   const remainMins = mins % 60;
-  return remainMins > 0 ? `${hrs}h ${remainMins}m` : `${hrs}h`;
+  return remainMins > 0 ? `${unit(hrs, 'hour')} ${unit(remainMins, 'minute')}` : unit(hrs, 'hour');
 }
 
 function positiveNumber(value: unknown): number | null {

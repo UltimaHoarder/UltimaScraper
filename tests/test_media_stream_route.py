@@ -838,24 +838,17 @@ async def test_stream_local_media_uses_valid_media_url_when_direct_url_expired(
     fake_media = SimpleNamespace(
         id=125,
         user_id=458,
-        url="https://cdn.example.test/expired.mp4",
+        url="https://cdn.example.test/old.mp4?Expires=1",
         media_urls=[
             SimpleNamespace(
                 auth_id=901,
                 url="https://cdn.example.test/fresh.mp4",
                 expires_at=None,
-                is_expired=lambda: False,
             )
         ],
         drm_manifest=None,
         filepaths=[],
     )
-
-    def fake_diagnose_url(url: str) -> SimpleNamespace:
-        return SimpleNamespace(
-            error=None,
-            policy=SimpleNamespace(is_expired=url.endswith("expired.mp4")),
-        )
 
     monkeypatch.setattr(
         media_module, "MultiSiteDatabaseManager", lambda: _FakeDBManager(fake_media)
@@ -866,7 +859,6 @@ async def test_stream_local_media_uses_valid_media_url_when_direct_url_expired(
         AsyncMock(return_value=None),
     )
     monkeypatch.setattr(media_module, "proxy_stream_url", proxy_mock)
-    monkeypatch.setattr(media_module, "diagnose_url", fake_diagnose_url)
 
     response = await media_module.stream_local_media(
         "OnlyFans",
@@ -938,11 +930,6 @@ async def test_stream_local_media_resolves_drm_stream_when_urls_missing(
         media_module,
         "decode_cloudfront_policy",
         lambda _policy: SimpleNamespace(is_expired=False),
-    )
-    monkeypatch.setattr(
-        media_module,
-        "diagnose_url",
-        lambda _url: SimpleNamespace(error=None, policy=None),
     )
 
     response = await media_module.stream_local_media(

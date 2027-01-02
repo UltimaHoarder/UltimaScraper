@@ -1,4 +1,5 @@
 import type { JobRuntimeSample, MPSRefillTraceEvent } from '../../../api/types/jobs';
+import { getFormatLocale, t } from '../../../i18n/i18n';
 
 export interface ChartSeries {
   name: string;
@@ -6,6 +7,8 @@ export interface ChartSeries {
   color: string;
   strokeWidth?: number;
   isDashed?: boolean;
+  // Fills the area under the line. Set it explicitly: series names are translated.
+  area?: boolean;
 }
 
 export interface ChartMarker {
@@ -138,7 +141,7 @@ export function rollingRuntimeThroughput(
 }
 
 export function formatChartClock(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], {
+  return new Date(timestamp).toLocaleTimeString(getFormatLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -146,23 +149,9 @@ export function formatChartClock(timestamp: number): string {
 }
 
 export function refillStageLabel(stage: string): string {
-  const labels: Record<string, string> = {
-    queued: 'Refill queued',
-    materializer_dequeued: 'Materializer dequeued',
-    materializer_started: 'Materializer started',
-    archive_started: 'Archive started',
-    archive_finished: 'Archive finished',
-    tasks_published: 'Ready tasks published',
-    tasks_activated: 'Tasks activated',
-    runtime_controls: 'Effective refill controls',
-    cleanup_started: 'Cleanup started',
-    cleanup_finished: 'Cleanup finished',
-    manifest_read_started: 'Manifest read started',
-    manifest_read_finished: 'Manifest read finished',
-    publication_started: 'Publication started',
-    refill_stopped: 'Refill stopped',
-  };
-  return labels[stage] ?? stage.replaceAll('_', ' ');
+  const known = new Set(['queued', 'materializer_dequeued', 'materializer_started', 'archive_started', 'archive_finished', 'tasks_published', 'tasks_activated', 'runtime_controls', 'cleanup_started', 'cleanup_finished', 'manifest_read_started', 'manifest_read_finished', 'publication_started', 'refill_stopped']);
+  if (known.has(stage)) return t(`jobs.chart.refillStages.${stage as 'queued'}`);
+  return stage.replaceAll('_', ' ');
 }
 
 export function formatElapsedMs(value: number): string {
@@ -171,9 +160,9 @@ export function formatElapsedMs(value: number): string {
 }
 
 export function refillBatchLabel(event: MPSRefillTraceEvent): string {
-  if (event.ready_added != null) return `${event.ready_added.toLocaleString()} ready`;
+  if (event.ready_added != null) return t('jobs.chart.refillBatch.ready', { count: event.ready_added });
   if (event.task_count == null) return '—';
-  if (event.stage === 'archive_started') return `${event.task_count.toLocaleString()} to archive`;
-  if (event.stage === 'archive_finished') return `${event.task_count.toLocaleString()} archived`;
-  return `${event.task_count.toLocaleString()} tasks`;
+  if (event.stage === 'archive_started') return t('jobs.chart.refillBatch.toArchive', { count: event.task_count });
+  if (event.stage === 'archive_finished') return t('jobs.chart.refillBatch.archived', { count: event.task_count });
+  return t('jobs.chart.refillBatch.tasks', { count: event.task_count });
 }

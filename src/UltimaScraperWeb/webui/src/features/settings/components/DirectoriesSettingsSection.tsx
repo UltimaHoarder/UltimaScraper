@@ -4,6 +4,7 @@ import {
   STAGING_POLICIES,
   STAGING_POLICY_LABELS,
   STAGING_USAGES,
+  STAGING_USAGE_HINTS,
   type StagingDirectory,
   type StagingPolicy,
   type StagingUsage,
@@ -329,7 +330,7 @@ export function DirectoriesSettingsSection({
             />
             <div className="setting-description">
               {STAGING_USAGES.map((usage) => (
-                <label key={usage} style={{ marginRight: '1rem' }}>
+                <label key={usage} style={{ marginRight: '1rem' }} title={STAGING_USAGE_HINTS[usage]}>
                   <input
                     type="checkbox"
                     checked={directory.usage.includes(usage)}

@@ -1,3 +1,5 @@
+import { useI18n } from '../../../../i18n/i18n';
+
 interface JobCreatorScheduleSectionProps {
   scheduleEnabled: boolean;
   onScheduleEnabledChange: (value: boolean) => void;
@@ -31,11 +33,12 @@ export function JobCreatorScheduleSection({
   cronExpression,
   onCronExpressionChange,
 }: JobCreatorScheduleSectionProps) {
+  const { t } = useI18n();
   return (
     <div className="creator-section">
       <h3 className="section-title">
         <span className="section-icon">⏰</span>
-        Schedule
+        {t('jobs.creator.schedule.title')}
       </h3>
       <div className="form-field">
         <label className="checkbox-label">
@@ -45,17 +48,17 @@ export function JobCreatorScheduleSection({
             onChange={(event) => onScheduleEnabledChange(event.target.checked)}
             className="field-checkbox"
           />
-          <span>Enable scheduling</span>
+          <span>{t('jobs.creator.schedule.enable')}</span>
         </label>
         <span className="field-hint">
-          Run this job at a specific time or on a recurring interval.
+          {t('jobs.creator.schedule.enableHint')}
         </span>
       </div>
 
       {scheduleEnabled && (
         <>
           <div className="form-field">
-            <label className="field-label">Schedule Type</label>
+            <label className="field-label">{t('jobs.creator.schedule.type')}</label>
             <select
               value={scheduleType}
               onChange={(event) =>
@@ -63,26 +66,26 @@ export function JobCreatorScheduleSection({
               }
               className="field-select"
             >
-              <option value="interval">Run every...</option>
-              <option value="once">Run once at...</option>
-              <option value="cron">Cron expression</option>
+              <option value="interval">{t('jobs.creator.schedule.every')}</option>
+              <option value="once">{t('jobs.creator.schedule.once')}</option>
+              <option value="cron">{t('jobs.creator.schedule.cron')}</option>
             </select>
           </div>
 
           {scheduleType === 'once' ? (
             <div className="form-field">
-              <label className="field-label">Run at</label>
+              <label className="field-label">{t('jobs.creator.schedule.runAt')}</label>
               <input
                 type="datetime-local"
                 value={scheduleAt}
                 onChange={(event) => onScheduleAtChange(event.target.value)}
                 className="field-input"
               />
-              <span className="field-hint">Local time; will be converted to UTC on save.</span>
+              <span className="field-hint">{t('jobs.creator.schedule.runAtHint')}</span>
             </div>
           ) : scheduleType === 'interval' ? (
             <div className="form-field">
-              <label className="field-label">Run every</label>
+              <label className="field-label">{t('jobs.creator.schedule.runEvery')}</label>
               <div className="schedule-row">
                 <input
                   type="number"
@@ -98,9 +101,9 @@ export function JobCreatorScheduleSection({
                   }
                   className="field-select"
                 >
-                  <option value="minutes">Minutes</option>
-                  <option value="hours">Hours</option>
-                  <option value="days">Days</option>
+                  <option value="minutes">{t('jobs.creator.schedule.minutes')}</option>
+                  <option value="hours">{t('jobs.creator.schedule.hours')}</option>
+                  <option value="days">{t('jobs.creator.schedule.days')}</option>
                 </select>
               </div>
               <label className="checkbox-label">
@@ -110,24 +113,24 @@ export function JobCreatorScheduleSection({
                   onChange={(event) => onStartImmediatelyChange(event.target.checked)}
                   className="field-checkbox"
                 />
-                <span>Start immediately, then repeat</span>
+                <span>{t('jobs.creator.schedule.startImmediately')}</span>
               </label>
               <span className="field-hint">
-                Minimum 1 minute. Starts immediately if enabled, then repeats on this interval.
+                {t('jobs.creator.schedule.intervalHint')}
               </span>
             </div>
           ) : (
             <div className="form-field">
-              <label className="field-label">Cron expression</label>
+              <label className="field-label">{t('jobs.creator.schedule.cron')}</label>
               <input
                 type="text"
                 value={cronExpression}
                 onChange={(event) => onCronExpressionChange(event.target.value)}
-                placeholder="e.g., */15 * * * *"
+                placeholder={t('jobs.creator.schedule.cronPlaceholder')}
                 className="field-input"
               />
               <span className="field-hint">
-                Standard 5-field cron (minute hour day month weekday).
+                {t('jobs.creator.schedule.cronHint')}
               </span>
             </div>
           )}

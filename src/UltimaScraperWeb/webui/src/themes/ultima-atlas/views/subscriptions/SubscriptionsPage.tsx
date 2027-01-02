@@ -158,6 +158,15 @@ export function SubscriptionsPage() {
           controller.setSearchTerm('');
           controller.setSearchQuery('');
         }}
+        searchDescriptionTerm={controller.searchDescriptionTerm}
+        onSearchDescriptionChange={(value) => {
+          controller.setSearchDescriptionTerm(value);
+          if (!value) controller.setSearchDescriptionQuery('');
+        }}
+        onSearchDescriptionClear={() => {
+          controller.setSearchDescriptionTerm('');
+          controller.setSearchDescriptionQuery('');
+        }}
         selectedSite={controller.selectedSite}
         onSelectedSiteChange={controller.setSelectedSite}
         extraControls={
@@ -209,6 +218,7 @@ export function SubscriptionsPage() {
           priceRangeActive={Boolean(controller.minPrice.trim() || controller.maxPrice.trim())}
           isLoading={controller.isLoading}
           error={controller.error}
+          loadMoreError={controller.loadMoreError}
           hasNextPage={controller.hasNextPage}
           isFetchingNextPage={controller.isFetchingNextPage}
           isActionPending={controller.createJobMutation.isPending || controller.authPickerLoading}
@@ -265,12 +275,14 @@ export function SubscriptionsPage() {
 
       {controller.filtersModalOpen && (
         <SubscriptionsFiltersModal
-          draftActiveOnly={controller.draftActiveOnly}
+          draftActive={controller.draftActiveFilter}
+          draftDownloaded={controller.draftDownloadedFilter}
           draftMinPrice={controller.draftMinPrice}
           draftMaxPrice={controller.draftMaxPrice}
           draftSexFilter={controller.draftSexFilter}
           onClose={() => controller.setFiltersModalOpen(false)}
-          onDraftActiveOnlyChange={controller.setDraftActiveOnly}
+          onDraftActiveChange={controller.setDraftActiveFilter}
+          onDraftDownloadedChange={controller.setDraftDownloadedFilter}
           onDraftMinPriceChange={controller.setDraftMinPrice}
           onDraftMaxPriceChange={controller.setDraftMaxPrice}
           onDraftSexFilterChange={controller.setDraftSexFilter}

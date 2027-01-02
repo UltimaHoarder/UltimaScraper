@@ -10,6 +10,7 @@ import { AboutSettingsSection } from '../../../../features/settings/components/A
 import { SettingsTabs } from '../../../../features/settings/components/SettingsTabs';
 import { useAppBootstrap } from '../../../../app/bootstrap/AppBootstrapProvider';
 import type { SettingsTab, WebUISettingsTab } from '../../../../features/settings/lib/settingsUtils';
+import { useI18n } from '../../../../i18n/i18n';
 import './SettingsPage.css';
 
 const VALID_TABS: WebUISettingsTab[] = ['security', 'connections', 'drm', 'appearance', 'developer', 'about'];
@@ -17,6 +18,7 @@ const VALID_TABS: WebUISettingsTab[] = ['security', 'connections', 'drm', 'appea
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { statusText } = useAppBootstrap();
+  const { t } = useI18n();
 
   const tabParam = searchParams.get('tab') as WebUISettingsTab | null;
   const activeTab: WebUISettingsTab = tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'security';
@@ -30,15 +32,15 @@ export function SettingsPage() {
   return (
     <div className="settings-page ultimur-settings" data-testid="webui-settings-page">
       <WorkspacePageHeader
-        eyebrow="Configuration / Platform Deck"
-        title="Settings"
-        subtitle="Configure WebUI security credentials, backend fleet connections, appearance, and local diagnostics."
+        eyebrow={t('settings.page.eyebrow')}
+        title={t('settings.page.title')}
+        subtitle={t('settings.page.subtitle')}
         icon="⚙"
         meta={(
           <div className="settings-topbar__actions">
             <span className="settings-topbar__status settings-topbar__status--ok">
               <span className="settings-topbar__dot" />
-              WebUI Active
+              {t('settings.page.webuiActive')}
             </span>
             <span className="settings-topbar__pill" title={statusText}>
               {statusText}
@@ -54,9 +56,9 @@ export function SettingsPage() {
                 alignItems: 'center',
                 gap: '0.35rem',
               }}
-              title="Configure drives, worker pools, database mappings, and site parameters per backend node"
+              title={t('settings.page.systemFleetHint')}
             >
-              System Fleet (Scraper Config) →
+              {t('settings.page.systemFleetLink')}
             </NavLink>
           </div>
         )}

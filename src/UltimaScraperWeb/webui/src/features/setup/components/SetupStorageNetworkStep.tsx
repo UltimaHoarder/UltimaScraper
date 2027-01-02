@@ -6,6 +6,7 @@ import {
   STAGING_POLICIES,
   STAGING_POLICY_LABELS,
   STAGING_USAGES,
+  STAGING_USAGE_HINTS,
   type NetworkConfig,
   type SetupProxy,
   type StagingDirectory,
@@ -54,11 +55,6 @@ const STAGING_POLICY_HINTS: Record<StagingPolicy, string> = {
   prefer: 'Used before other staging directories while there is room, e.g. a RAM disk with disk overflow.',
 };
 
-const STAGING_USAGE_HINTS: Record<StagingUsage, string> = {
-  downloads: 'Files are downloaded here first, then moved to a download directory.',
-  merge: 'Split media is joined here before it is moved.',
-  drm: 'Protected media is decrypted here.',
-};
 
 export function SetupStorageNetworkStep({
   downloadDirs,

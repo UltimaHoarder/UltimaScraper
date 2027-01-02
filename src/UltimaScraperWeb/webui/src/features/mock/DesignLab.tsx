@@ -7,6 +7,7 @@ import { ChartsShowcaseMock } from './charts-showcase/ChartsShowcaseMock';
 import { DrivesRedesignsMock } from './drives-redesigns/DrivesRedesignsMock';
 import { ToolsRedesignsMock } from './tools-redesigns/ToolsRedesignsMock';
 import { DashboardRedesignsMock } from './dashboard-redesigns/DashboardRedesignsMock';
+import { SchematicRedesignsMock } from './schematic-redesigns/SchematicRedesignsMock';
 import { JobCreatorRedesignsMock } from './job-creator-redesigns/JobCreatorRedesignsMock';
 import { AuthsRedesignsMock } from './auths-redesigns/AuthsRedesignsMock';
 import { WorkspacePageHeader } from '../../shared/ui/WorkspacePageHeader';
@@ -20,6 +21,7 @@ export function DesignLab() {
     requestedCategory === 'auths' ||
     requestedCategory === 'create-job' ||
     requestedCategory === 'dashboard' ||
+    requestedCategory === 'schematic' ||
     requestedCategory === 'drives' ||
     requestedCategory === 'tools' ||
     requestedCategory === 'mps' ||
@@ -32,6 +34,7 @@ export function DesignLab() {
     { id: 'auths', label: 'Auths & Accounts', href: '/auths', current: 'Auths' },
     { id: 'create-job', label: 'Create Job', href: '/jobs?creator=1', current: 'Create Job' },
     { id: 'dashboard', label: 'Dashboard', href: '/', current: 'Dashboard' },
+    { id: 'schematic', label: 'System Schematic', href: '/', current: 'Dashboard', count: 10 },
     { id: 'charts', label: 'ECharts Showcase', href: '/statistics', current: 'Charts' },
     { id: 'drives', label: 'Drive Configure Modal', href: '/system', current: 'Fleet & Drives' },
     { id: 'tools', label: 'Tools Workspace', href: '/tools', current: 'Tools' },
@@ -52,7 +55,7 @@ export function DesignLab() {
       <nav className="mock-categories" aria-label="Mock categories">
         {categories.map((item) => (
           <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setParams({ category: item.id })}>
-            {item.label}<span>5 concepts</span>
+            {item.label}<span>{'count' in item ? item.count : 5} concepts</span>
           </button>
         ))}
         <a href={activeCategory.href}>Open current {activeCategory.current} ↗</a>
@@ -63,6 +66,8 @@ export function DesignLab() {
         <JobCreatorRedesignsMock />
       ) : category === 'dashboard' ? (
         <DashboardRedesignsMock />
+      ) : category === 'schematic' ? (
+        <SchematicRedesignsMock />
       ) : category === 'charts' ? (
         <ChartsShowcaseMock />
       ) : category === 'drives' ? (

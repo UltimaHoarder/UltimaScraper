@@ -8,6 +8,8 @@
   padding: 20px;
   z-index: 600;
 }
+/* Notifications raised from inside a dialog stay above it. */
+:root[data-theme='ultima-atlas'] body .toast-container { z-index: 700; }
 :root[data-theme='ultima-atlas'] body :is(
   .modal-content, .modal-dialog, .modal, .conflict-modal, .confirm-modal,
   .confirm-dialog, .jdm-modal.jdm-runbook-modal, .migration-issue-modal__dialog,

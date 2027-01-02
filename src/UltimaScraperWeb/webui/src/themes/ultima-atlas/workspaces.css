@@ -262,7 +262,7 @@
 :root[data-theme='ultima-atlas'] body .atlas-main :is(table tbody tr:hover, .auth-picker-option:hover) { background: var(--color-bg-hover); }
 
 /* Chats are a bounded workspace; only its list and transcript scroll. */
-:root[data-theme='ultima-atlas'] body .atlas-main .chats-page { height: calc(100dvh - 150px); min-height: 520px; }
+:root[data-theme='ultima-atlas'] body .atlas-main .chats-page { height: calc(100dvh - 150px); min-height: 0; }
 :root[data-theme='ultima-atlas'] body .atlas-main .chats-container { min-height: 0; }
 :root[data-theme='ultima-atlas'] body .atlas-main .message-bubble {
   background: var(--color-bg-tertiary); border: 1px solid var(--atlas-line); border-radius: 3px;
@@ -288,7 +288,7 @@
   :root[data-theme='ultima-atlas'] body .atlas-main :is(.ultimur-topbar__title, .settings-topbar__title, .system-topbar__title, .ultimur-v2-header__title, .statistics-header h1) { font-size: 24px; }
   :root[data-theme='ultima-atlas'] body .atlas-main :is(.ultimur-topbar__actions, .settings-topbar__actions, .chats-filters, .ultimur-chats-v2__selectors) { flex-wrap: wrap; }
   :root[data-theme='ultima-atlas'] body .atlas-main .proxies-list { grid-template-columns: minmax(0, 1fr); }
-  :root[data-theme='ultima-atlas'] body .atlas-main .chats-page { height: calc(100dvh - 135px); min-height: 440px; }
+  :root[data-theme='ultima-atlas'] body .atlas-main .chats-page { height: calc(100dvh - 135px); min-height: 0; }
   :root[data-theme='ultima-atlas'] body .atlas-main .ultimur-profile-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.5rem; }
   :root[data-theme='ultima-atlas'] body .toast { left: 12px; right: 12px; }
 }

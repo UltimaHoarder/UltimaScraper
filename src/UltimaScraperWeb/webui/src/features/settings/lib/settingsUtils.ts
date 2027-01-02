@@ -47,30 +47,6 @@ export const RESERVED_CONFLICT_FIELDS = new Set([
   'request_id',
 ]);
 
-export const WEBUI_TAB_META: Record<WebUISettingsTab, { label: string; description: string }> = {
-  security: { label: 'Security & Access', description: 'WebUI password, active sessions and credentials' },
-  connections: { label: 'Fleet Connections', description: 'Active scraper backends and auto-failover' },
-  drm: { label: 'DRM Devices', description: 'Widevine files for protected videos' },
-  appearance: { label: 'Appearance & UI', description: 'Theme selection, visual density and telemetry polling' },
-  developer: { label: 'Developer', description: 'Developer mode for plugins and mocks' },
-  about: { label: 'About & Diagnostics', description: 'System versions, connected cluster and local state' },
-};
-
-export const TAB_META: Record<SettingsTab, { label: string; description: string }> = {
-  security: { label: 'Security & Access', description: 'WebUI password, active sessions and credentials' },
-  connections: { label: 'Fleet Connections', description: 'Active scraper backends and auto-failover' },
-  drm: { label: 'DRM Devices', description: 'Widevine files for protected videos' },
-  appearance: { label: 'Appearance & UI', description: 'Theme selection, visual density and telemetry polling' },
-  developer: { label: 'Developer', description: 'Developer mode for plugins and mocks' },
-  about: { label: 'About & Diagnostics', description: 'System versions, connected cluster and local state' },
-  general: { label: 'General', description: 'Identity and runtime behavior' },
-  network: { label: 'Network', description: 'Workers and transfer throughput' },
-  redis: { label: 'Redis', description: 'Distributed mode and queue behavior' },
-  directories: { label: 'Directories', description: 'Download and metadata paths' },
-  sites: { label: 'Sites', description: 'Per-platform scraping rules' },
-  database: { label: 'Database', description: 'Direct row editing and backend mapping' },
-};
-
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

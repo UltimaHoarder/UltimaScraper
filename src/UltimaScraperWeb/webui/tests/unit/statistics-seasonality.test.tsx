@@ -35,3 +35,22 @@ it('uses join_date for account seasonality and pre-fills custom dates from the f
   expect(screen.getByLabelText('Seasonality from')).toHaveValue('2024-01-01');
   expect(screen.getByLabelText('Seasonality through')).toHaveValue(new Date().toISOString().slice(0, 10));
 });
+
+it('opens on the saved snapshot and switches to live numbers on request', async () => {
+  api.getStatisticsSeasonality.mockResolvedValueOnce({
+    metric: 'posts', cycle: 'weekday', date_field: 'created_at', start_date: '2024-01-01', end_date: '2024-01-14',
+    calculated_at: '2024-01-15T06:00:00Z', source: 'snapshot', snapshot_date: '2024-01-15',
+    exposures: [2, 2, 2, 2, 2, 2, 2], sites: [{ site: 'onlyfans', available: true, counts: [2, 4, 6, 8, 10, 12, 14] }],
+  });
+  renderWithProviders(<StatisticsSeasonality siteScope="all" />);
+
+  expect(await screen.findByText(/Snapshot · 15 Jan, 06:00 UTC · updating in the background/)).toBeInTheDocument();
+  expect(api.getStatisticsSeasonality).toHaveBeenCalledWith('posts', 'weekday', 'join_date', undefined, undefined);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show live seasonality' }));
+  await waitFor(() => expect(api.getStatisticsSeasonality).toHaveBeenCalledWith('posts', 'weekday', 'join_date', undefined, undefined, true));
+  expect(await screen.findByText(/^Live · updated/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the seasonality snapshot' }));
+  expect(await screen.findByText(/^Snapshot ·/)).toBeInTheDocument();
+});

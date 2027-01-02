@@ -10,7 +10,7 @@ export function StatisticsVisualizationRow({ children }: { children: ReactNode }
   </RowContext.Provider>;
 }
 
-export function StatisticsPanel({ label, className = '', settings, children }: { label: string; className?: string; settings?: ReactNode; children: ReactNode }) {
+export function StatisticsPanel({ label, className = '', settings, actions, children }: { label: string; className?: string; settings?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const id = useId();
   const row = useContext(RowContext);
   const [standaloneExpanded, setStandaloneExpanded] = useState(false);
@@ -18,6 +18,7 @@ export function StatisticsPanel({ label, className = '', settings, children }: {
 
   return <StatisticsChartSettingsContext.Provider value={{ label, settings }}><section className={`statistics-panel statistics-visualization ${className}${expanded ? ' is-expanded' : ''}`} aria-label={label} hidden={!!row?.expanded && !expanded}>
     <div className="statistics-panel__actions">
+    {actions}
     <button
       type="button"
       className="statistics-expand"

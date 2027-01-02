@@ -195,4 +195,36 @@ describe('unified favourites', () => {
     act(() => mocks.event?.({type:'resync'}));
     await waitFor(() => expect(mocks.states.mock.calls.length).toBeGreaterThan(before));
   });
+
+  it('toggles displayLabel between Favourite and Unfavourite with activeClassName', async () => {
+    const client = createClient();
+    mocks.states.mockImplementation(async (keys: FavouriteKey[]) => keys.map(key => state(key, true)));
+    mocks.set.mockResolvedValue(state(key, true));
+    wrap(
+      client,
+      <FavouriteButton
+        entity={key}
+        initialFavorite={false}
+        displayLabel="Favourite"
+        className="btn-secondary"
+        activeClassName="btn-primary"
+      />,
+    );
+    const button = await screen.findByRole('button', { name: 'Add favourite user 1' });
+    expect(button).toHaveTextContent('Favourite');
+    expect(button).toHaveClass('btn-secondary');
+    expect(button).not.toHaveClass('btn-primary');
+
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveTextContent('Unfavourite'));
+    expect(button).toHaveClass('btn-primary');
+    expect(button).not.toHaveClass('btn-secondary');
+
+    mocks.states.mockImplementation(async (keys: FavouriteKey[]) => keys.map(key => state(key, false)));
+    mocks.set.mockResolvedValue(state(key, false));
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveTextContent('Favourite'));
+    expect(button).toHaveClass('btn-secondary');
+    expect(button).not.toHaveClass('btn-primary');
+  });
 });

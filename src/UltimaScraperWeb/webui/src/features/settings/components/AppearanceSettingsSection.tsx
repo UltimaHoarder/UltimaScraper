@@ -1,21 +1,66 @@
 import { useTheme } from '../../../app/theme/useTheme';
+import { useI18n } from '../../../i18n/i18n';
+import { getLocaleInfo, isLocaleCode, LOCALES } from '../../../i18n/locales';
 import { useWebUIPreferences } from '../hooks/useWebUIPreferences';
 
 export function AppearanceSettingsSection() {
   const { theme, themes, setTheme } = useTheme();
   const { preferences, updatePreferences } = useWebUIPreferences();
   const canSwitchThemes = themes.length > 1;
+  const { t, locale, setLocale } = useI18n();
+  const localeInfo = getLocaleInfo(locale);
 
   return (
     <div className="settings-section" data-testid="appearance-settings-section">
-      <h2>Appearance & UI Display</h2>
+      <h2>{t('settings.appearance.title')}</h2>
       <p className="section-description">
-        Customize the visual presentation, interface density, telemetry refresh intervals, and alerts for this WebUI client.
+        {t('settings.appearance.description')}
       </p>
+
+      <div className="setting-item">
+        <label htmlFor="language-select">{t('settings.appearance.language.label')}</label>
+        <select
+          id="language-select"
+          value={locale}
+          onChange={(event) => {
+            if (isLocaleCode(event.target.value)) void setLocale(event.target.value);
+          }}
+        >
+          {LOCALES.map((option) => (
+            <option key={option.code} value={option.code} lang={option.code}>
+              {option.code === 'en' ? option.name : `${option.name} · ${option.englishName}`}
+            </option>
+          ))}
+        </select>
+        <span className="setting-description">{t('settings.appearance.language.description')}</span>
+        {localeInfo.reviewed ? null : (
+          <span className="setting-description" role="note">{t('settings.appearance.language.draftNotice')}</span>
+        )}
+      </div>
+      {/* Scraped-text translation */}
+      <div className="setting-item" style={{ gap: '0.75rem' }}>
+        <h3 style={{ margin: 0 }}>{t('settings.appearance.contentTranslation.title')}</h3>
+        <span className="setting-description">
+          {t('settings.appearance.contentTranslation.description')}
+        </span>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', marginTop: '0.25rem' }}>
+          <input
+            type="checkbox"
+            checked={preferences.translateContent}
+            onChange={(e) => updatePreferences({ translateContent: e.target.checked })}
+          />
+          <div>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{t('settings.appearance.contentTranslation.toggle')}</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--color-text-tertiary)' }}>
+              {t('settings.appearance.contentTranslation.toggleDescription')}
+            </div>
+          </div>
+        </label>
+      </div>
 
       {/* Theme Selection */}
       <div className="setting-item">
-        <label htmlFor="theme-select">Active Theme</label>
+        <label htmlFor="theme-select">{t('settings.appearance.theme.label')}</label>
         {canSwitchThemes ? (
           <select
             id="theme-select"
@@ -35,8 +80,8 @@ export function AppearanceSettingsSection() {
         )}
         <span className="setting-description">
           {canSwitchThemes
-            ? 'Switch the active WebUI theme at runtime. The selection is stored in this browser.'
-            : 'The current theme is registered and active. Additional themes will appear here automatically once they are added to the registry.'}
+            ? t('settings.appearance.theme.switchDescription')
+            : t('settings.appearance.theme.staticDescription')}
         </span>
         {theme.description ? (
           <span className="setting-description" style={{ fontStyle: 'italic', marginTop: '0.2rem' }}>
@@ -47,9 +92,9 @@ export function AppearanceSettingsSection() {
 
       {/* Interface Density */}
       <div className="setting-item" style={{ gap: '0.75rem' }}>
-        <h3 style={{ margin: 0 }}>Interface Density & Scale</h3>
+        <h3 style={{ margin: 0 }}>{t('settings.appearance.density.title')}</h3>
         <span className="setting-description">
-          Adjust component sizing and vertical spacing for compact monitors or dense telemetry workspaces.
+          {t('settings.appearance.density.description')}
         </span>
 
         <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', marginTop: '0.25rem' }}>
@@ -59,9 +104,9 @@ export function AppearanceSettingsSection() {
             onChange={(e) => updatePreferences({ compactMode: e.target.checked })}
           />
           <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Enable High-Density Compact Mode</div>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{t('settings.appearance.density.toggle')}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--color-text-tertiary)' }}>
-              Condenses tables, toolbars, and list item padding for dense data acquisition displays.
+              {t('settings.appearance.density.toggleDescription')}
             </div>
           </div>
         </label>
@@ -69,17 +114,19 @@ export function AppearanceSettingsSection() {
 
       {/* Telemetry Polling Frequency */}
       <div className="setting-item" style={{ gap: '0.75rem' }}>
-        <h3 style={{ margin: 0 }}>Telemetry Polling Rate</h3>
+        <h3 style={{ margin: 0 }}>{t('settings.appearance.polling.title')}</h3>
         <span className="setting-description">
-          Select how frequently live queue rates, worker metrics, and telemetry charts refresh from the active backend.
+          {t('settings.appearance.polling.description')}
         </span>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.65rem', marginTop: '0.25rem' }}>
-          {[
-            { rate: 1000, label: 'Real-Time (1s)', desc: 'Immediate updates; highest network activity' },
-            { rate: 3000, label: 'Balanced (3s)', desc: 'Recommended default; smooth monitoring' },
-            { rate: 10000, label: 'Relaxed (10s)', desc: 'Lowest overhead; ideal for background tabs' },
-          ].map(({ rate, label, desc }) => {
+          {([
+            { rate: 1000, option: 'realtime' },
+            { rate: 3000, option: 'balanced' },
+            { rate: 10000, option: 'relaxed' },
+          ] as const).map(({ rate, option }) => {
+            const label = t(`settings.appearance.polling.${option}.label`);
+            const desc = t(`settings.appearance.polling.${option}.description`);
             const isSelected = preferences.telemetryPollRate === rate;
             return (
               <button
@@ -114,24 +161,24 @@ export function AppearanceSettingsSection() {
 
       {/* Toast Notification Preferences */}
       <div className="setting-item" style={{ gap: '0.75rem' }}>
-        <h3 style={{ margin: 0 }}>Notifications & Alerts</h3>
+        <h3 style={{ margin: 0 }}>{t('settings.appearance.notifications.title')}</h3>
         <span className="setting-description">
-          Control toast notification durations and audible signals.
+          {t('settings.appearance.notifications.description')}
         </span>
 
         <div>
           <label htmlFor="toast-duration-select" style={{ display: 'block', marginBottom: '0.25rem' }}>
-            Toast Notification Duration
+            {t('settings.appearance.notifications.durationLabel')}
           </label>
           <select
             id="toast-duration-select"
             value={preferences.toastDuration}
             onChange={(e) => updatePreferences({ toastDuration: Number(e.target.value) })}
           >
-            <option value={2000}>Brief (2 seconds)</option>
-            <option value={4000}>Standard (4 seconds)</option>
-            <option value={8000}>Extended (8 seconds)</option>
-            <option value={15000}>Persistent (15 seconds)</option>
+            <option value={2000}>{t('settings.appearance.notifications.brief')}</option>
+            <option value={4000}>{t('settings.appearance.notifications.standard')}</option>
+            <option value={8000}>{t('settings.appearance.notifications.extended')}</option>
+            <option value={15000}>{t('settings.appearance.notifications.persistent')}</option>
           </select>
         </div>
 
@@ -142,9 +189,9 @@ export function AppearanceSettingsSection() {
             onChange={(e) => updatePreferences({ enableSoundCues: e.target.checked })}
           />
           <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Operational Audio Cues</div>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{t('settings.appearance.notifications.soundToggle')}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--color-text-tertiary)' }}>
-              Play subtle audio tones on completed job downloads or critical system warnings.
+              {t('settings.appearance.notifications.soundDescription')}
             </div>
           </div>
         </label>

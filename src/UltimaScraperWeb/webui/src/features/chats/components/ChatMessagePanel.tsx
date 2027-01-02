@@ -1,16 +1,19 @@
 import type { FormEvent, RefObject } from 'react';
 
 import type { ChatInfo, MediaItemInfo, MessageInfo } from '../../../api/types/chats';
-import { sanitizeHtmlWithSafeLinks } from '../../../utils/sanitize';
+import { sanitizeHtmlWithSafeLinks, stripHtml } from '../../../utils/sanitize';
 import { MediaCarousel } from '../../../components/MediaCarousel';
 import { LazyVideoPlayer } from '../../../components/LazyVideoPlayer';
 import { formatMessageTime, proxyMediaUrls } from '../lib/chatUtils';
 import { FavouriteButton } from '../../favourites/FavouriteButton';
+import { TranslatableText } from '../../content-translation/TranslatableText';
 
 interface ChatMessagePanelProps {
   selectedChat: ChatInfo | null;
   selectedSite: string;
-  effectiveSelectedAuthId: number | null;
+  chatAuthId: number | null;
+  /** "@acct" when there are several auths to send from, otherwise null. */
+  sendAsLabel: string | null;
   isMessageSyncing: boolean;
   chatMenuOpen: boolean;
   onToggleChatMenu: () => void;
@@ -49,7 +52,8 @@ interface ChatMessagePanelProps {
 export function ChatMessagePanel({
   selectedChat,
   selectedSite,
-  effectiveSelectedAuthId,
+  chatAuthId,
+  sendAsLabel,
   isMessageSyncing,
   chatMenuOpen,
   onToggleChatMenu,
@@ -159,12 +163,20 @@ export function ChatMessagePanel({
                   >
                     <div className="message-bubble">
                       {message.text ? (
-                        <div
-                          className="message-text"
-                          dangerouslySetInnerHTML={{
-                            __html: sanitizeHtmlWithSafeLinks(message.text),
-                          }}
-                        />
+                        <TranslatableText text={stripHtml(message.text)}>
+                          {(translated) =>
+                            translated !== null ? (
+                              <div className="message-text">{translated}</div>
+                            ) : (
+                              <div
+                                className="message-text"
+                                dangerouslySetInnerHTML={{
+                                  __html: sanitizeHtmlWithSafeLinks(message.text),
+                                }}
+                              />
+                            )
+                          }
+                        </TranslatableText>
                       ) : message.media_count > 0 ? null : (
                         <div className="message-text message-text-empty">(Empty message)</div>
                       )}
@@ -174,7 +186,7 @@ export function ChatMessagePanel({
                           media={proxyMediaUrls(
                             message.media,
                             selectedSite,
-                            effectiveSelectedAuthId,
+                            chatAuthId,
                           )}
                           price={message.price}
                           isOpened={message.is_opened}
@@ -213,6 +225,11 @@ export function ChatMessagePanel({
             <div ref={messagesEndRef} />
           </div>
 
+          {sendAsLabel && (
+            <div className="chat-send-as">
+              Sending as <strong>{sendAsLabel}</strong>
+            </div>
+          )}
           <form className="message-input-area" onSubmit={onSendMessage}>
             <input
               type="text"
@@ -294,6 +311,11 @@ export function ChatMessagePanel({
                 ? `Unlock this message for $${pendingBuyPrice.toFixed(2)}?`
                 : 'Unlock this message?'}
             </div>
+            {sendAsLabel && (
+              <div className="confirm-balance">
+                Paid by <strong>{sendAsLabel}</strong>
+              </div>
+            )}
             <div className="confirm-balance">
               {isAuthBalanceLoading
                 ? 'Balance: Loading...'

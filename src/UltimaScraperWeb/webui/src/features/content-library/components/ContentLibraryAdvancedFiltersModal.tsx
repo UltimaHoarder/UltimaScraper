@@ -2,14 +2,17 @@ import {
   ADVANCED_FILTER_OPTIONS,
   type AdvancedFilterKey,
   type AdvancedFilterMap,
+  type VideoDurationDraft,
 } from '../lib/contentLibraryUtils';
 
 interface ContentLibraryAdvancedFiltersModalProps {
   draftAdvancedFilters: AdvancedFilterMap;
+  draftVideoDuration: VideoDurationDraft;
   onApply: () => void;
   onClear: () => void;
   onClose: () => void;
   onFilterStateChange: (key: AdvancedFilterKey, value: 'none' | 'include' | 'exclude') => void;
+  onVideoDurationChange: (draft: VideoDurationDraft) => void;
 }
 
 const MEDIA_TYPES = [
@@ -20,10 +23,12 @@ const MEDIA_TYPES = [
 
 export function ContentLibraryAdvancedFiltersModal({
   draftAdvancedFilters,
+  draftVideoDuration,
   onApply,
   onClear,
   onClose,
   onFilterStateChange,
+  onVideoDurationChange,
 }: ContentLibraryAdvancedFiltersModalProps) {
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -56,6 +61,36 @@ export function ContentLibraryAdvancedFiltersModal({
                   </button>
                 );
               })}
+            </div>
+          </div>
+          <div className="content-library-filter-row">
+            <span className="content-library-filter-name">Video Length (minutes)</span>
+            <div className="price-range-inputs-inline">
+              <input
+                type="number"
+                aria-label="Minimum video length in minutes"
+                value={draftVideoDuration.min}
+                onChange={(event) =>
+                  onVideoDurationChange({ ...draftVideoDuration, min: event.target.value })
+                }
+                placeholder="Min"
+                min="0"
+                step="any"
+                className="price-range-input"
+              />
+              <span className="price-range-separator">to</span>
+              <input
+                type="number"
+                aria-label="Maximum video length in minutes"
+                value={draftVideoDuration.max}
+                onChange={(event) =>
+                  onVideoDurationChange({ ...draftVideoDuration, max: event.target.value })
+                }
+                placeholder="Max"
+                min="0"
+                step="any"
+                className="price-range-input"
+              />
             </div>
           </div>
           {ADVANCED_FILTER_OPTIONS.map((option) => {

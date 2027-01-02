@@ -1,0 +1,58 @@
+.jdm-runbook-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  margin: 0.6rem 0 0.2rem;
+}
+
+.jdm-runbook-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.42rem 1.8rem 0.42rem 0.55rem;
+  color: var(--color-text-primary, #e6edf3);
+  font-size: 0.74rem;
+  background: var(--color-bg-secondary, #161b22);
+  border: 1px solid var(--color-border-primary, #30363d);
+  border-radius: var(--radius-md, 6px);
+  text-overflow: ellipsis;
+}
+
+.jdm-runbook-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.jdm-runbook-search input:focus-visible {
+  outline: none;
+  border-color: rgb(239 183 104 / 0.6);
+  box-shadow: 0 0 0 2px rgb(239 183 104 / 0.18);
+}
+
+.jdm-runbook-search input[aria-busy='true'] {
+  border-style: dashed;
+}
+
+.jdm-runbook-search-clear {
+  position: absolute;
+  right: 0.3rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  color: var(--color-text-secondary, #8b949e);
+  font-size: 0.95rem;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.jdm-runbook-search-clear:hover,
+.jdm-runbook-search-clear:focus-visible {
+  color: var(--color-text-primary, #e6edf3);
+  background: rgb(255 255 255 / 0.06);
+}

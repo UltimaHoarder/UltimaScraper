@@ -3842,3 +3842,28 @@ describe('JobDiagnosticsReport', () => {
     });
   });
 });
+
+describe('the diagnostics download speed card', () => {
+  const MB = 1024 * 1024;
+
+  it('shows the total speed, the average and what has been written', () => {
+    render(
+      <JobDiagnosticsReport
+        telemetry={mockTelemetry}
+        isLiveJob
+        downloadRate={{ currentBps: 10 * MB, averageBps: 8 * MB, totalBytes: 2 * 1024 * MB, downloadingTasks: 3 }}
+      />,
+    );
+
+    const card = within(screen.getByTestId('download-speed'));
+    expect(card.getByText('Download speed')).toBeInTheDocument();
+    expect(card.getByText('10.0 MB/s')).toBeInTheDocument();
+    expect(card.getByText('3 tasks downloading')).toBeInTheDocument();
+    expect(card.getByText('avg 8.0 MB/s · 2.0 GB written')).toBeInTheDocument();
+  });
+
+  it('leaves the card out for jobs without downloads', () => {
+    render(<JobDiagnosticsReport telemetry={mockTelemetry} isLiveJob={false} />);
+    expect(screen.queryByTestId('download-speed')).not.toBeInTheDocument();
+  });
+});

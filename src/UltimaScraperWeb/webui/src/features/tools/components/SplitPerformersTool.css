@@ -87,6 +87,42 @@
   gap: 8px;
 }
 
+.split-site-folders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-primary);
+}
+
+.split-site-folders legend {
+  padding: 0 4px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.split-site-folders label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font: 12px var(--font-mono);
+}
+
+.split-site-folders p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11px;
+}
+
+.split-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 .split-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

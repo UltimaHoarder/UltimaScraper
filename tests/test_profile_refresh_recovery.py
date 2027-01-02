@@ -85,3 +85,30 @@ async def test_queue_timeout_keeps_waiting_for_same_job_instead_of_latching_fail
     assert submit.await_args_list[0].kwargs['idempotency_key'] == submit.await_args_list[1].kwargs['idempotency_key']
     persist.assert_awaited_once()
     assert users._profile_refresh_errors == {}
+
+
+@pytest.mark.parametrize('age, retried', [(3600, True), (5, False)])
+async def test_an_old_failure_is_tried_again_and_a_fresh_one_is_kept(monkeypatch, refresh_setup, age, retried):
+    site_db, persist = refresh_setup
+    finished_at = (datetime.now(UTC) - timedelta(seconds=age)).isoformat()
+    failed = SimpleNamespace(success=False, message='cannot import name', payload={'finished_at': finished_at})
+    completed = SimpleNamespace(success=True, message='done', payload={'lookups': {}})
+    submit = AsyncMock(side_effect=[failed, completed])
+    monkeypatch.setattr(users, 'get_backend_manager', lambda: SimpleNamespace(submit_worker_api_command=submit))
+    assert await users._run_profile_refresh('onlyfans', 123, site_db) is retried
+    identities = [call.kwargs['idempotency_key'] for call in submit.await_args_list]
+    assert len(identities) == (2 if retried else 1)
+    assert all(':retry:' in identity for identity in identities[1:])
+    assert (users._profile_refresh_errors == {}) is retried
+
+
+async def test_a_failed_command_says_when_it_finished():
+    manager = BackendManager.__new__(BackendManager)
+    prepare = AsyncMock(side_effect=lambda job, **kwargs: job)
+    manager._job_manager = SimpleNamespace(prepare_job=prepare, activate_job=AsyncMock())
+    manager._job_storage = SimpleNamespace(fetch_task=AsyncMock(return_value=SimpleNamespace(
+        state=TaskState.FAILED, completed_at='2026-12-25T10:14:49+00:00',
+        result=SimpleNamespace(success=False, message='failed', output={'error': 'x'}),
+    )))
+    result = await manager.submit_worker_api_command('onlyfans', 'refresh_profile', {}, None, guest=True)
+    assert result.payload == {'error': 'x', 'finished_at': '2026-12-25T10:14:49+00:00'}

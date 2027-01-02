@@ -8,6 +8,8 @@ export interface ChatUserInfo {
 export interface ChatInfo {
   id: number;
   user: ChatUserInfo;
+  /** The site user id of our auth in this conversation. */
+  auth_user_id?: number | null;
   last_message_text: string | null;
   last_message_at: string | null;
   unread_count: number;
@@ -15,13 +17,39 @@ export interface ChatInfo {
   pinned_count: number;
 }
 
+export type ChatFilterState = 'include' | 'exclude';
+
+/** Chat list filters; the backend applies them in SQL, so paging stays correct. */
+export interface ChatListFilters {
+  /** Partner username, display name or numeric id. */
+  search?: string;
+  unreadOnly?: boolean;
+  /** The chat has message media and all of it is downloaded. */
+  downloaded?: ChatFilterState;
+  /** The chat's auth has an active subscription to the partner. */
+  subscribed?: ChatFilterState;
+  /** The partner's subscription price; a missing price counts as free. */
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+export interface ChatListQuery extends ChatListFilters {
+  limit?: number;
+  offset?: number;
+}
+
 export interface ChatListResponse {
   success: boolean;
   chats: ChatInfo[];
+  /** Chats matching the filters across every page. */
   total: number;
+  has_more?: boolean;
+  next_offset?: number | null;
   source: 'db' | 'api';
   syncing: boolean;
   error: string | null;
+  /** Unread messages per auth, keyed by the auth's site user id. */
+  unread_by_auth?: Record<string, number>;
 }
 
 export interface MediaItemInfo {

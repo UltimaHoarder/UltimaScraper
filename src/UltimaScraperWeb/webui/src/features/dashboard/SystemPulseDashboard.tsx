@@ -31,6 +31,8 @@ import {
   type JobCompletionSample,
 } from './lib/dashboardUtils';
 import { chartPath } from './lib/dashboardChartUtils';
+import { formatNumber, getFormatLocale, t, useI18n } from '../../i18n/i18n';
+import { jobStatusLabel, workerStatusLabel } from '../../i18n/statusLabels';
 import './SystemPulseDashboard.css';
 
 const JobDetailsModal = lazy(() =>
@@ -83,6 +85,7 @@ const RANGE_DURATION: Record<PulseRange, number> = {
   '1 hour': 60 * 60 * 1000,
   '24 hours': 24 * 60 * 60 * 1000,
 };
+const RANGE_LABEL_KEYS = { '15 min': 'dashboard.ranges.m15', '1 hour': 'dashboard.ranges.h1', '24 hours': 'dashboard.ranges.h24' } as const;
 const SAVED_RANGE_KEY = 'usr_system_pulse_range';
 const HISTORY_RETENTION_MS = RANGE_DURATION['24 hours'];
 const HISTORY_STORAGE_KEY = 'usr_system_pulse_samples';
@@ -207,9 +210,6 @@ function jobProgress(job: Job): number {
   return clamp(((job.completed_tasks + job.failed_tasks) / job.task_count) * 100);
 }
 
-function labelJobStatus(status: Job['status']): string {
-  return status === 'pending' ? 'queued' : status;
-}
 
 function formatCompactRate(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0';
@@ -228,7 +228,7 @@ function formatPercent(value: number): string {
 function formatClock(value: string): string {
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return '—';
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getFormatLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   }).format(timestamp);
@@ -312,14 +312,15 @@ function mapWebSocketEvent(event: WebSocketEvent): PulseEvent | null {
     severity: eventSeverity(eventName, level),
     source,
     title: humanizeEventName(eventName),
-    detail: detail || 'Live backend event',
+    detail: detail || t('dashboard.events.liveEvent'),
   };
 }
 
 function proxyRegionName(proxy: NetworkProxy): string {
   const location = proxy.geolocation;
   if (location?.country && location.region) return `${location.country} · ${location.region}`;
-  return location?.country ?? location?.continent ?? 'Unresolved region';
+  // An empty name is shown as "Unresolved region" in the current language.
+  return location?.country ?? location?.continent ?? '';
 }
 
 function groupProxyRegions(proxies: NetworkProxy[]): ProxyRegion[] {
@@ -401,12 +402,13 @@ function EmptyState({ children }: { children: ReactNode }) {
 }
 
 function WorkerRow({ worker }: { worker: WorkerInfo }) {
+  const { t } = useI18n();
   const statusValue = worker.status === 'busy' ? 100 : 0;
   return (
     <Link to="/system" className="system-pulse__worker-row">
       <span>
         <b>{worker.worker_id}</b>
-        <small>{worker.current_job ?? 'No active job'}</small>
+        <small>{worker.current_job ?? t('dashboard.workers.noActiveJob')}</small>
       </span>
       <div>
         <i aria-hidden="true">
@@ -415,11 +417,11 @@ function WorkerRow({ worker }: { worker: WorkerInfo }) {
             style={{ width: `${statusValue}%` } as CSSProperties}
           />
         </i>
-        <small>{worker.status}</small>
+        <small>{workerStatusLabel(t, worker.status)}</small>
       </div>
       <strong>
-        {worker.jobs_completed.toLocaleString()}
-        <small>done</small>
+        {formatNumber(worker.jobs_completed)}
+        <small>{t('dashboard.workers.done')}</small>
       </strong>
     </Link>
   );
@@ -432,6 +434,9 @@ export interface DashboardPipelineProps {
   routes?: number;
   distributed?: boolean;
   redisConnected?: boolean;
+  /** Aggregate items/s and failure share (0..1), for the system schematic's flows. */
+  itemsPerSec?: number;
+  failureRate?: number;
 }
 
 /** Theme-supplied parts that switch the dashboard to its Atlas presentation. */
@@ -443,9 +448,10 @@ export interface AtlasDashboardParts {
 
 export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboardParts }) {
   const atlas = atlasParts !== undefined;
+  // Shadows the module `t`: this one changes with the language, so memos recompute.
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [range, setRange] = useState<PulseRange>(readSavedRange);
-  const [saved, setSaved] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [eventsPaused, setEventsPaused] = useState(false);
@@ -790,49 +796,50 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
 
   const metrics = useMemo<PulseMetric[]>(() => [
     {
-      label: 'Active jobs',
+      label: t('dashboard.metrics.activeJobs'),
       value: atlas && !hasJobs ? '--' : `${runningJobCount}`,
-      detail: `${runningTasks} ${runningTasks === 1 ? 'task' : 'tasks'}`,
+      detail: t('dashboard.metrics.tasks', { count: runningTasks }),
       tone: runningJobCount > 0 ? 'info' : 'neutral',
       samples: visibleRangeSamples.map((sample) => sample.activeJobs),
     },
     {
-      label: 'Queued jobs',
+      label: t('dashboard.metrics.queuedJobs'),
       value: atlas && !backendQuery.data && !jobsQuery.data ? '--' : `${queuedJobs}`,
-      detail: activeQueueType || 'pending',
+      detail: activeQueueType || t('dashboard.metrics.pending'),
       tone: queuedJobs > 0 ? 'warning' : 'accent',
       samples: visibleRangeSamples.map((sample) => sample.queuedJobs),
     },
     {
-      label: 'Items / sec',
+      label: t('dashboard.metrics.itemsPerSec'),
       value: atlas && !hasRateSources ? '--' : formatCompactRate(itemRate),
-      detail: 'aggregate',
+      detail: t('dashboard.metrics.aggregate'),
       tone: 'accent',
       samples: visibleRangeSamples.map((sample) => sample.itemRate),
     },
     {
-      label: 'Success rate',
+      label: t('dashboard.metrics.successRate'),
       value: atlas && !jobsQuery.data ? '--' : formatPercent(successRate),
-      detail: `${failedTasks.toLocaleString()} failed`,
+      detail: t('dashboard.metrics.failed', { count: failedTasks }),
       tone: successRate < 95 ? 'danger' : successRate < 99 ? 'warning' : 'accent',
       samples: visibleRangeSamples.map((sample) => sample.successRate),
     },
     {
-      label: 'Worker load',
+      label: t('dashboard.metrics.workerLoad'),
       value: workerCount > 0 ? formatPercent(workerLoad) : '—',
-      detail: `${activeWorkers}/${workerCount} busy`,
+      detail: t('dashboard.metrics.busyOf', { busy: activeWorkers, total: workerCount }),
       tone: workerCount === 0 ? 'warning' : workerLoad >= 90 ? 'warning' : 'info',
       samples: visibleRangeSamples.map((sample) => sample.workerLoad),
     },
     {
-      label: 'Write throughput',
+      label: t('dashboard.metrics.writeThroughput'),
       value: hasSystemStats ? formatBytesPerSecond(writeRate) : '—',
-      detail: hasSystemStats ? 'disk I/O' : 'pending',
+      detail: hasSystemStats ? t('dashboard.metrics.diskIo') : t('dashboard.metrics.pending'),
       tone: hasSystemStats ? 'accent' : 'neutral',
       samples: visibleRangeSamples.map((sample) => sample.writeRate),
     },
   ], [
     atlas,
+    t,
     hasJobs,
     hasRateSources,
     backendQuery.data,
@@ -886,11 +893,15 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
             timestamp: Number.isFinite(timestamp) ? timestamp : 0,
             severity,
             source: job.job_id,
-            title: `${job.job_name || job.job_id} ${labelJobStatus(job.status)}`,
-            detail: `${job.completed_tasks.toLocaleString()} completed · ${job.failed_tasks.toLocaleString()} failed · ${job.task_count.toLocaleString()} total`,
+            title: t('dashboard.events.jobTitle', { name: job.job_name || job.job_id, status: jobStatusLabel(t, job.status) }),
+            detail: t('dashboard.events.jobDetail', {
+              completed: job.completed_tasks,
+              failed: job.failed_tasks,
+              total: job.task_count,
+            }),
           };
         }),
-    [allJobs],
+    [allJobs, t],
   );
   const visibleEvents = useMemo(
     () => [...events, ...derivedJobEvents].sort((a, b) => b.timestamp - a.timestamp).slice(0, 4),
@@ -899,32 +910,33 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
 
   const attentionSignals = useMemo(() => {
     const signals: string[] = [];
-    if (queueQuery.data?.transitioning) signals.push('Queue transition');
+    if (queueQuery.data?.transitioning) signals.push(t('dashboard.signals.queueTransition'));
     if (
       backendQuery.data?.distributed_mode &&
       backendQuery.data.redis_connected === false
     ) {
-      signals.push('Redis disconnected');
+      signals.push(t('dashboard.signals.redisDisconnected'));
     }
     if (runningJobCount > 0 && backendQuery.data && workerCount === 0) {
-      signals.push('No workers online');
+      signals.push(t('dashboard.signals.noWorkers'));
     }
     if (healthQuery.data && !['healthy', 'ok'].includes(healthQuery.data.status.toLowerCase())) {
-      signals.push(`Backend ${healthQuery.data.status}`);
+      signals.push(t('dashboard.signals.backendStatus', { status: healthQuery.data.status }));
     }
     const failedJobs = allJobs.filter((job) => job.status === 'failed').length;
     if (failedJobs > 0) {
-      signals.push(`${failedJobs} failed ${failedJobs === 1 ? 'job' : 'jobs'}`);
+      signals.push(t('dashboard.signals.failedJobs', { count: failedJobs }));
     }
     if (queueQuery.isError || backendQuery.isError || jobsQuery.isError) {
-      signals.push('Dashboard source unavailable');
+      signals.push(t('dashboard.signals.dashboardUnavailable'));
     }
     if (atlas && (healthQuery.isError || activeTasksQuery.isError || proxiesQuery.isError)) {
-      signals.push('Telemetry source unavailable');
+      signals.push(t('dashboard.signals.telemetryUnavailable'));
     }
     return signals;
   }, [
     atlas,
+    t,
     healthQuery.isError,
     activeTasksQuery.isError,
     proxiesQuery.isError,
@@ -974,7 +986,7 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
   );
   const chartLabels = Array.from({ length: 5 }, (_, index) => {
     const timestamp = now - RANGE_DURATION[range] + (RANGE_DURATION[range] * index) / 4;
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',
       minute: '2-digit',
     }).format(timestamp);
@@ -982,12 +994,13 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
   const systemCpu = backendQuery.data?.system_stats?.cpu_percent;
   const systemMemory = backendQuery.data?.system_stats?.memory_percent;
 
-  const saveView = () => {
+  // The chosen range is remembered as soon as it is picked.
+  const chooseRange = (option: PulseRange) => {
+    setRange(option);
     try {
-      window.localStorage.setItem(SAVED_RANGE_KEY, range);
-      setSaved(true);
+      window.localStorage.setItem(SAVED_RANGE_KEY, option);
     } catch {
-      setSaved(false);
+      // Storage can be unavailable (private mode); the range still applies for this visit.
     }
   };
 
@@ -1008,53 +1021,43 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
       {atlasParts && <atlasParts.Overview />}
       <header className="system-pulse__topbar">
         <div className="system-pulse__title">
-          <span>{atlas ? '02 // SYSTEM STATUS' : 'Live system overview'}</span>
-          {atlas ? <h2 id="system-pulse-title">System telemetry</h2> : <h1 id="system-pulse-title">System pulse</h1>}
+          <span>{atlas ? t('dashboard.pulse.eyebrowAtlas') : t('dashboard.pulse.eyebrow')}</span>
+          {atlas ? <h2 id="system-pulse-title">{t('dashboard.pulse.titleAtlas')}</h2> : <h1 id="system-pulse-title">{t('dashboard.pulse.title')}</h1>}
           <small>
-            {wsConnected ? 'Live event stream' : 'Polling fallback'} ·{' '}
-            {updateAgeSeconds == null ? 'waiting for data' : `updated ${updateAgeSeconds}s ago`}
+            {wsConnected ? t('dashboard.pulse.liveStream') : t('dashboard.pulse.polling')} ·{' '}
+            {updateAgeSeconds == null ? t('dashboard.pulse.waiting') : t('dashboard.pulse.updated', { seconds: updateAgeSeconds })}
           </small>
         </div>
-        <div className="system-pulse__ranges" role="group" aria-label="Dashboard time range">
+        <div className="system-pulse__ranges" role="group" aria-label={t('dashboard.pulse.rangeLabel')}>
           {RANGE_OPTIONS.map((option) => (
             <button
               key={option}
               type="button"
               className={range === option ? 'is-active' : ''}
               aria-pressed={range === option}
-              onClick={() => {
-                setRange(option);
-                setSaved(false);
-              }}
+              onClick={() => chooseRange(option)}
             >
-              {option}
+              {t(RANGE_LABEL_KEYS[option])}
             </button>
           ))}
         </div>
         <div className="system-pulse__topbar-actions">
-          {atlas && <time className="atlas-live-clock" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now)}</time>}
           <StatusPill
             tone={attentionSignals.length > 0 ? 'warning' : atlas && !healthQuery.data ? 'neutral' : 'accent'}
             title={attentionSignals.join(' / ') || undefined}
           >
             {attentionSignals.length > 0
-              ? `${attentionSignals.length} active ${attentionSignals.length === 1 ? 'alert' : 'alerts'}`
-              : atlas && !healthQuery.data ? 'Awaiting health data' : 'Systems nominal'}
+              ? t('dashboard.pulse.alerts', { count: attentionSignals.length })
+              : atlas && !healthQuery.data ? t('dashboard.pulse.awaitingHealth') : t('dashboard.pulse.nominal')}
           </StatusPill>
-          <button type="button" className="system-pulse__save" onClick={saveView}>
-            {saved ? 'View saved' : 'Save view'}
-          </button>
-          <span className="system-pulse__save-feedback" role="status" aria-live="polite">
-            {saved ? `${range} is now the default range` : ''}
-          </span>
         </div>
       </header>
 
-      {atlas && attentionSignals.length > 0 && <aside className="atlas-incidents" aria-label="System attention signals">
-        <strong>ATTENTION</strong><span>{attentionSignals.join(' / ')}</span><Link to="/logs">System record →</Link>
+      {atlas && attentionSignals.length > 0 && <aside className="atlas-incidents" aria-label={t('dashboard.pulse.attentionLabel')}>
+        <strong>{t('dashboard.pulse.attention')}</strong><span>{attentionSignals.join(' / ')}</span><Link to="/logs">{t('dashboard.pulse.systemRecord')}</Link>
       </aside>}
 
-      <section className="system-pulse__kpis" aria-label="Live operational metrics">
+      <section className="system-pulse__kpis" aria-label={t('dashboard.pulse.kpisLabel')}>
         {metrics.map((metric) => (
           <article key={metric.label} className={`is-${metric.tone}`}>
             <header>
@@ -1070,12 +1073,12 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
       <div className="system-pulse__grid">
         <section className="system-pulse__panel system-pulse__throughput">
           <SectionHeading
-            eyebrow={`Processing throughput · ${range}`}
-            title="Scraping activity"
+            eyebrow={t('dashboard.throughput.eyebrow', { range: t(RANGE_LABEL_KEYS[range]) })}
+            title={t('dashboard.throughput.title')}
             aside={
-              <div className="system-pulse__legend" aria-label="Chart legend">
-                <span className="is-primary">Items/s</span>
-                <span className="is-error">Failure %</span>
+              <div className="system-pulse__legend" aria-label={t('dashboard.throughput.legend')}>
+                <span className="is-primary">{t('dashboard.throughput.itemsPerSecond')}</span>
+                <span className="is-error">{t('dashboard.throughput.failurePercent')}</span>
               </div>
             }
           />
@@ -1092,7 +1095,7 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
                 viewBox="0 0 640 180"
                 preserveAspectRatio="none"
                 role="img"
-                aria-label={`Items per second and failure rate over ${range}`}
+                aria-label={t('dashboard.throughput.chartLabel', { range: t(RANGE_LABEL_KEYS[range]) })}
               >
                 <defs>
                   <linearGradient id="system-pulse-area" x1="0" y1="0" x2="0" y2="1">
@@ -1110,8 +1113,8 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
               {rangeSamples.length < 2 && (
                 <p>
                   {itemRate > 0
-                    ? 'Building live history…'
-                    : 'No scraping activity in this window'}
+                    ? t('dashboard.throughput.building')
+                    : t('dashboard.throughput.noActivity')}
                 </p>
               )}
             </div>
@@ -1126,19 +1129,24 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
           routes={proxiesQuery.data?.length}
           distributed={backendQuery.data?.distributed_mode}
           redisConnected={backendQuery.data?.redis_connected}
+          itemsPerSec={itemRate}
+          failureRate={Math.max(0, 100 - successRate) / 100}
         />}
 
         <section
           className="system-pulse__panel system-pulse__jobs"
         >
           <SectionHeading
-            eyebrow={`${activeJobs.filter((job) => job.status === 'running').length} executing · ${queuedJobs} queued`}
-            title="Active jobs"
-            aside={<Link to="/jobs">View all →</Link>}
+            eyebrow={t('dashboard.jobs.eyebrow', {
+              running: activeJobs.filter((job) => job.status === 'running').length,
+              queued: queuedJobs,
+            })}
+            title={t('dashboard.jobs.title')}
+            aside={<Link to="/jobs">{t('dashboard.jobs.viewAll')}</Link>}
           />
           <div className="system-pulse__job-list">
             {activeJobs.length === 0 ? (
-              <EmptyState>No active jobs. The queue is clear.</EmptyState>
+              <EmptyState>{t('dashboard.jobs.empty')}</EmptyState>
             ) : (
               activeJobs.slice(0, 4).map((job) => {
                 const progress = jobProgress(job);
@@ -1154,7 +1162,7 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
                   >
                     <span className="system-pulse__job-topline">
                       <StatusPill tone={job.status === 'pending' ? 'warning' : 'info'}>
-                        {labelJobStatus(job.status)}
+                        {jobStatusLabel(t, job.status)}
                       </StatusPill>
                       <code>{job.job_id}</code>
                       <time dateTime={job.created_at}>
@@ -1163,12 +1171,12 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
                     </span>
                     <span className="system-pulse__job-title">
                       <b>{job.job_name || job.job_id}</b>
-                      <small>{job.site || job.job_type || 'General workload'}</small>
+                      <small>{job.site || job.job_type || t('dashboard.jobs.generalWorkload')}</small>
                     </span>
                     <span
                       className="system-pulse__meter"
                       role="progressbar"
-                      aria-label={`${job.job_name || job.job_id} progress`}
+                      aria-label={t('dashboard.jobs.progress', { name: job.job_name || job.job_id })}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={Math.round(progress)}
@@ -1177,9 +1185,9 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
                       <em>{Math.round(progress)}%</em>
                     </span>
                     <span className="system-pulse__job-meta">
-                      <small>{job.completed_tasks.toLocaleString()} completed</small>
-                      <small>{job.failed_tasks.toLocaleString()} failed</small>
-                      <small>{job.worker_id || 'Awaiting worker'}</small>
+                      <small>{t('dashboard.jobs.completed', { count: job.completed_tasks })}</small>
+                      <small>{t('dashboard.jobs.failed', { count: job.failed_tasks })}</small>
+                      <small>{job.worker_id || t('dashboard.jobs.awaitingWorker')}</small>
                     </span>
                   </button>
                 );
@@ -1190,18 +1198,20 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
 
         <section className="system-pulse__panel system-pulse__workers">
           <SectionHeading
-            eyebrow={`${activeWorkers} busy · ${Math.max(workerCount - activeWorkers, 0)} available`}
-            title={atlas ? 'Worker array' : 'Worker utilization'}
+            eyebrow={t('dashboard.workers.eyebrow', { busy: activeWorkers, available: Math.max(workerCount - activeWorkers, 0) })}
+            title={atlas ? t('dashboard.workers.titleAtlas') : t('dashboard.workers.title')}
             aside={
               <span>
-                CPU {systemCpu == null ? '—' : formatPercent(systemCpu)} · MEM{' '}
-                {systemMemory == null ? '—' : formatPercent(systemMemory)}
+                {t('dashboard.workers.usage', {
+                  cpu: systemCpu == null ? '—' : formatPercent(systemCpu),
+                  memory: systemMemory == null ? '—' : formatPercent(systemMemory),
+                })}
               </span>
             }
           />
           <div className="system-pulse__worker-list">
             {(backendQuery.data?.workers ?? []).length === 0 ? (
-              <EmptyState>No worker heartbeats are currently available.</EmptyState>
+              <EmptyState>{t('dashboard.workers.empty')}</EmptyState>
             ) : atlasParts ? <atlasParts.WorkerArray workers={backendQuery.data?.workers ?? []} /> : (
               (backendQuery.data?.workers ?? []).slice(0, 8).map((worker) => (
                 <WorkerRow key={worker.worker_id} worker={worker} />
@@ -1212,30 +1222,31 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
 
         <section className="system-pulse__panel system-pulse__network">
           <SectionHeading
-            eyebrow={`${(proxiesQuery.data ?? []).length} configured · ${totalProxyAssignments} assignments`}
-            title={atlas ? 'Route network / Proxies' : 'Proxy fabric'}
-            aside={atlas ? <Link to="/network">Manage proxies →</Link> : <span>{totalProxyCapacity.toLocaleString()} connection slots</span>}
+            eyebrow={t('dashboard.network.eyebrow', { routes: (proxiesQuery.data ?? []).length, assignments: totalProxyAssignments })}
+            title={atlas ? t('dashboard.network.titleAtlas') : t('dashboard.network.title')}
+            aside={atlas ? <Link to="/network">{t('dashboard.network.manage')}</Link> : <span>{t('dashboard.network.slots', { count: totalProxyCapacity })}</span>}
           />
           <div className="system-pulse__network-list">
             {proxiesQuery.isError ? (
-              <EmptyState>Proxy inventory is unavailable.</EmptyState>
+              <EmptyState>{t('dashboard.network.unavailable')}</EmptyState>
             ) : proxyRegions.length === 0 ? (
-              <EmptyState>No proxy routes are configured.</EmptyState>
+              <EmptyState>{t('dashboard.network.empty')}</EmptyState>
             ) : (
               proxyRegions.slice(0, 6).map((region) => {
                 const share = totalProxyCapacity > 0
                   ? (region.capacity / totalProxyCapacity) * 100
                   : (region.routes / Math.max(proxiesQuery.data?.length ?? 1, 1)) * 100;
+                const regionName = region.name || t('dashboard.network.unresolved');
                 return (
                   <div key={region.name}>
                     <span>
-                      <b>{region.name}</b>
-                      <small>{region.capacity.toLocaleString()} connection slots</small>
+                      <b>{regionName}</b>
+                      <small>{t('dashboard.network.slots', { count: region.capacity })}</small>
                     </span>
                     <span
                       className="system-pulse__proxy-meter"
                       role="progressbar"
-                      aria-label={`${region.name} share of proxy capacity`}
+                      aria-label={t('dashboard.network.share', { region: regionName })}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={Math.round(share)}
@@ -1255,22 +1266,22 @@ export function SystemPulseDashboard({ atlasParts }: { atlasParts?: AtlasDashboa
 
         <section className="system-pulse__panel system-pulse__events">
           <SectionHeading
-            eyebrow={eventsPaused ? 'Stream held at operator request' : 'Correlated system stream'}
-            title="Recent events"
+            eyebrow={eventsPaused ? t('dashboard.events.eyebrowPaused') : t('dashboard.events.eyebrow')}
+            title={t('dashboard.events.title')}
             aside={
               <button type="button" onClick={toggleEvents}>
-                {eventsPaused ? 'Resume' : 'Pause'}
+                {eventsPaused ? t('dashboard.events.resume') : t('dashboard.events.pause')}
               </button>
             }
           />
           <div className="system-pulse__event-list">
             {visibleEvents.length === 0 ? (
-              <EmptyState>Waiting for the first backend event.</EmptyState>
+              <EmptyState>{t('dashboard.events.empty')}</EmptyState>
             ) : (
               visibleEvents.map((event) => (
                 <article key={event.id}>
                   <time dateTime={new Date(event.timestamp).toISOString()}>
-                    {new Intl.DateTimeFormat(undefined, {
+                    {new Intl.DateTimeFormat(locale, {
                       hour: '2-digit',
                       minute: '2-digit',
                       second: '2-digit',

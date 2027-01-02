@@ -47,6 +47,10 @@ export interface BrowseContentLibraryOptions {
   order?: string;
   includeFlags?: string[];
   excludeFlags?: string[];
+  /** Shortest video length to match, in seconds. */
+  minDuration?: number;
+  /** Longest video length to match, in seconds. */
+  maxDuration?: number;
   page?: number;
   pageSize?: number;
   includeTotal?: boolean;

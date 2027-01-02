@@ -19,7 +19,7 @@ from ultima_scraper_backend.database import factory, task_admission
 from ultima_scraper_backend.job_system.handlers.scrape import content as scrape_content
 
 AUTH_ID = 900000001
-PERFORMER_ID = 900000001
+PERFORMER_ID = 900000102
 
 
 class _FakeSession:

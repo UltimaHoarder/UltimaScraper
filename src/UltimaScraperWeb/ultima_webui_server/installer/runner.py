@@ -49,6 +49,7 @@ from .probe import (
 from .render import (
     BACKEND_TLS_FILE,
     COMPOSE_DIR,
+    POSTGRES_16_SETTINGS,
     COMPOSE_FILES,
     DEFAULT_BACKEND_TLS_PORT,
     STORE_PORTS_FILE,
@@ -1078,6 +1079,8 @@ class Installer:
             await emit("step", "Pointing the deployment at the new images")
             # Only the image settings change; the generated secrets stay as they are.
             settings = {"USR_VERSION": spec.version, "USR_IMAGE": image_reference(spec).rsplit(":", 1)[0]}
+            if spec.components.postgres:
+                settings |= await _postgres_16_settings(target, spec.install_dir)
             try:
                 for key, value in settings.items():
                     await target.run(_set_env_command(env_file, key, value))
@@ -1667,6 +1670,18 @@ def _parse_env(content: str) -> dict[str, str]:
             key, value = stripped.split("=", 1)
             values[key.strip()] = value.strip().strip("'")
     return values
+
+
+async def _postgres_16_settings(target: Target, install_dir: str) -> dict[str, str]:
+    """What keeps an install whose archive PostgreSQL 16 wrote on 16.
+
+    Compose files from before PostgreSQL 18 don't name its volume, and 18 can't
+    open 16's files. An install that has these settings already, or runs 18, needs
+    nothing.
+    """
+    compose_file = shlex.quote(f"{install_dir}/docker-compose.yml")
+    runs_18 = await target.run(f"grep -q postgres18_data {compose_file}", check=False)
+    return {} if runs_18.exit_status == 0 else dict(POSTGRES_16_SETTINGS)
 
 
 def _set_env_command(env_file: str, key: str, value: str) -> str:

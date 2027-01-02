@@ -26,6 +26,7 @@ Navigate to **Content** in the primary navigation drawer to enter the media brow
 
 - **Performer Filter**: Restrict the view to one or more specific creators.
 - **Media Type Toggles**: Filter by **Photos**, **Videos**, **Audio Clips**, or **Text Posts**.
+- **Video Length**: Under **Filters**, set a shortest and longest length in minutes (`0.5` is 30 seconds). Leave either side empty for no limit. Posts and messages match when at least one of their videos is in the range; videos whose length isn't known are left out.
 - **Full-Text Caption Search**: Search through post bodies, message text, and image metadata.
 - **Date Range Picker**: Locate media captured within specific historical windows.
 
@@ -53,7 +54,7 @@ A card shows up to four media items. When a post or message has more than one, *
 
 Copy-protected (DRM) videos can't be streamed as an ordinary file. Your downloaded copy plays first; without one, the browser plays the protected stream with a licence the site gives your account. That needs Chrome, Edge or Firefox on a computer, opened over HTTPS or on `localhost`, and it fails if the site refuses the licence.
 
-A downloaded file that is known to be damaged is skipped, and played only when all three fail. The player then says where the damage starts. If nothing plays, it says why, for example that none of your accounts can open the video. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
+A downloaded file that is known to be damaged is skipped, and played only when all three fail. The player then says where the damage starts. If nothing plays, it says why: the post or message was probably deleted, none of your accounts has access, the site refused the account's login, or the site gave no reason. DRM video plays from the downloaded file first, because the site's copy is encrypted. The third step works for OnlyFans and Fansly.
 
 ### Choosing the quality
 

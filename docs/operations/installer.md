@@ -70,7 +70,7 @@ Every deployment configures a mode for each component:
 | **WebUI** | **Local target**: Defaults to `reuse` ("this WebUI"). Installing another WebUI on the same host requires explicit confirmation. **Remote target**: Defaults to `reuse` so the remote host is managed from this primary WebUI portal. |
 | **Overall** | At least one component must be `install`. Any `existing` store must pass pre-flight `check-service` verification (a 3-second TCP check run on the target) before the Install button is enabled. |
 
-An `existing` PostgreSQL must have pgvector installed, whether it runs natively, in another container or as a managed service. The bundled PostgreSQL includes it. See [PostgreSQL Requirements](docker.md#postgresql-requirements-pgvector).
+An `existing` PostgreSQL must be version 16 or newer and have pgvector installed, whether it runs natively, in another container or as a managed service. The bundled PostgreSQL includes it. See [PostgreSQL Requirements](docker.md#postgresql-requirements-pgvector).
 
 Detection offers a PostgreSQL or Redis on the host as `existing` only when the host can reach it: something listens on its port, or its container publishes the port. A container that keeps its port on its own network (another stack's bundled database) is listed as not reusable.
 

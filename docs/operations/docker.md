@@ -13,7 +13,7 @@ The Docker deployment breaks UltimaScraper down into focused, non-root, single-p
 | `webui` | WebUI Server | `21120` (host) | Serves the React interface, authenticates operators, proxies requests to backends, and coordinates remote installs over SSH. |
 | `backend` | API Control Plane | `8000` (internal) | Python 3.14 FastAPI service providing REST endpoints, WebSocket telemetry, and database orchestration. |
 | `worker` | Task Execution | None (worker) | Scalable scrape and download workers consuming tasks from Redis and writing through the leased database writer. |
-| `postgres` | Storage Engine | `5432` (internal) | PostgreSQL 16 with pgvector (`pgvector/pgvector:pg16`), maintaining authoritative state, media ledgers, and transaction queues. |
+| `postgres` | Storage Engine | `5432` (internal) | PostgreSQL 18 with pgvector (`pgvector/pgvector:pg18`), maintaining authoritative state, media ledgers, and transaction queues. |
 | `redis` | Message Broker | `6379` (internal) | Redis 7 managing distributed task queues, job locks, and pub/sub events. |
 
 ---
@@ -109,7 +109,7 @@ UltimaScraper needs PostgreSQL 16 or newer with these extensions:
 - `vector` ([pgvector](https://github.com/pgvector/pgvector))
 - `pg_trgm` and `uuid-ossp`, which ship with PostgreSQL itself
 
-The bundled `postgres` service uses `pgvector/pgvector:pg16`, the official pgvector build of PostgreSQL 16, so it already has all three. **Any other PostgreSQL needs pgvector installed, including a native server on the same host and a managed service.** The backend creates the extensions in the `public` schema when it connects. If its database user isn't allowed to create extensions, a superuser runs this once in the archive database:
+The bundled `postgres` service uses `pgvector/pgvector:pg18`, the official pgvector build of PostgreSQL 18, so it already has all three. **Any other PostgreSQL must be version 16 or newer and have pgvector installed, including a native server on the same host and a managed service.** The backend creates the extensions in the `public` schema when it connects. If its database user isn't allowed to create extensions, a superuser runs this once in the archive database:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
@@ -155,7 +155,7 @@ If you run an existing managed PostgreSQL cluster (e.g. AWS RDS, Crunchy Data, T
 UltimaScraper isolates application data, configuration, and media storage into dedicated volumes:
 
 - **Config Volume (`usr_config`)**: Stores generated administrator tokens, encryption keys, and instance identities. **Back this volume up**.
-- **Postgres Volume (`usr_postgres_data`)**: Holds all transactional database state.
+- **Postgres Volume (`postgres18_data`)**: Holds all transactional database state, mounted at `/var/lib/postgresql`. Installs from 10.0.0 and earlier keep their PostgreSQL 16 archive in `postgres_data`; see [Bundled PostgreSQL 16 and 18](upgrades.md#bundled-postgresql-16-and-18).
 - **Media Volume / Bind Mount**: Defined via `USR_STORAGE_PATH` (default `./data`), where scraped media and downloads are saved.
 
 ### Creating a Quick Backup

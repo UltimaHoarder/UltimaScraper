@@ -13,6 +13,12 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from .images import IMAGE_NAME
 
 COMPOSE_DIR = Path(__file__).resolve().parent / "compose"
+# The bundled database of 10.0.0 and earlier, for installs that still have its data.
+POSTGRES_16_SETTINGS = {
+    "POSTGRES_IMAGE": "pgvector/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a",
+    "POSTGRES_VOLUME": "postgres_data",
+    "POSTGRES_MOUNT": "/var/lib/postgresql/data",
+}
 COMPOSE_FILES = ("docker-compose.yml", "docker-compose.backend-port.yml")
 STORE_PORTS_FILE = "docker-compose.store-ports.yml"
 # Present only when the backend serves HTTPS for other machines.

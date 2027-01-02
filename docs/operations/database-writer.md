@@ -26,7 +26,7 @@ flowchart LR
         Batcher["Batch Aggregator & Deduplicator"]
     end
 
-    subgraph Database["PostgreSQL 16"]
+    subgraph Database["PostgreSQL 18"]
         Ledger[("Execution Ledger & State")]
     end
 

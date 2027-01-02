@@ -22,7 +22,7 @@ It does not need the source repository or sibling repositories.
    Leave `postgres` or `redis` out and set `ULTIMA_ARCHIVE_DATABASE_URL` or
    `REDIS_HOST` to use existing servers. An existing PostgreSQL must be
    version 16 or newer with the pgvector extension installed; the bundled
-   `postgres` service (`pgvector/pgvector:pg16`) already has it.
+   `postgres` service (`pgvector/pgvector:pg18`) already has it.
 
 The WebUI is available on port `8080` by default. On first start, opening it
 from the server's network goes straight to the setup wizard; from elsewhere,

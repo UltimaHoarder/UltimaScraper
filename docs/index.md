@@ -22,7 +22,7 @@ flowchart LR
 
 - **WebUI-First Operator Interface**: Built with React and Vite, the WebUI provides real-time job execution telemetry, interactive database inspection, remote host deployment, and account session management.
 - **FastAPI Control Plane**: Python 3.14 asynchronous backend providing an OpenAPI-documented REST and WebSocket surface. Hand-maintained endpoint tables are replaced by dynamic `/docs` and `/openapi.json` schemas.
-- **Authoritative PostgreSQL Storage**: PostgreSQL 16 is the single authoritative source of truth for all schemas, profiles, subscriptions, media archives, and execution ledgers. SQLite is accepted solely as a legacy migration adapter.
+- **Authoritative PostgreSQL Storage**: PostgreSQL 18 is the single authoritative source of truth for all schemas, profiles, subscriptions, media archives, and execution ledgers. SQLite is accepted solely as a legacy migration adapter.
 - **Redis Queueing & Live Events**: Redis coordinates distributed job locks, worker task assignment, live WebSocket telemetry broadcasts, and write-queue buffering.
 - **Strict Separation of Concerns**: API, Worker, and WebUI containers run as independent, non-root runtimes that scale horizontally across single-node or multi-node server clusters.
 

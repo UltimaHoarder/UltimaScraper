@@ -74,7 +74,7 @@ Open **`http://localhost:21120`**, create your password, and the **Setup Wizard*
 2. **Host**: install on this machine (**Local**) or on another one over SSH (**Remote**). The wizard checks the host's Docker Engine version, CPU architecture (`amd64` / `arm64`), whether it needs sudo, and whether PostgreSQL (`5432`) or Redis (`6379`) already listen there.
 3. **Components**: select what runs on the host:
    - **Backend & Worker**: install them here, or run workers on separate hosts.
-   - **PostgreSQL & Redis**: Choose **Install here** (a bundled container) or **Use existing** (an external database). An existing PostgreSQL must have [pgvector](../operations/docker.md#postgresql-requirements-pgvector) installed; the bundled one already does.
+   - **PostgreSQL & Redis**: Choose **Install here** (a bundled container) or **Use existing** (an external database). An existing PostgreSQL must be version 16 or newer and have [pgvector](../operations/docker.md#postgresql-requirements-pgvector) installed; the bundled one already does.
 4. **Connections**: for an existing PostgreSQL or Redis, the **Check** button tests that the host can reach it before anything is installed.
 5. **Review & Install**: shows a diagram of what the install adds, asks for a sudo password only if the host needs one, and streams the installation log.
 6. **Configure Backend**:

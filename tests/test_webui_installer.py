@@ -776,6 +776,47 @@ async def test_operations_keep_store_ports_published_on_store_only_hosts(
     assert STORE_PORTS_FILE not in runner_mod.compose_command("/srv/usr", "usr-nas", Components())
 
 
+@pytest.mark.parametrize("runs_18", [False, True])
+async def test_an_upgrade_keeps_a_postgres_16_archive_on_postgres_16(
+    runs_18: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ultima_webui_server.installer import runner as runner_mod
+
+    target = _local_host(
+        **{
+            "cat /home/deploy/ultimascraper/.usr-install.json": CommandResult(
+                0, '{"project": "usr-nas", "version": "10.0.0"}', ""
+            ),
+            "test -f": CommandResult(0, "", ""),
+            "grep -q postgres18_data": CommandResult(0 if runs_18 else 1, "", ""),
+        }
+    )
+    client = _signed_in(tmp_path)
+    installer = _local_installer(client, target, monkeypatch)
+    _deployment(
+        client,
+        kind="local",
+        components={"backend": False, "worker": False, "postgres": True, "redis": True, "webui": False},
+    )
+    await installer._upgrade(
+        installer.store.get_deployment("dep1"),
+        runner_mod.TargetIn(kind="local"),
+        runner_mod.OperationIn(action="upgrade", version="10.1.0", image_source="target"),
+        _ignore,
+    )
+
+    commands = [command for command, _ in target.commands]
+    pins = [command for command in commands if "POSTGRES_IMAGE=pgvector/pgvector:pg16" in command]
+    assert bool(pins) is not runs_18
+    assert any("POSTGRES_VOLUME=postgres_data" in command for command in commands) is not runs_18
+    assert any("POSTGRES_MOUNT=/var/lib/postgresql/data" in command for command in commands) is not runs_18
+    if pins:
+        # Read from the old Compose file, and set before the containers restart.
+        looked = next(i for i, command in enumerate(commands) if command.startswith("grep -q postgres18_data"))
+        started = next(i for i, command in enumerate(commands) if " up --detach" in command)
+        assert looked < commands.index(pins[0]) < started
+
+
 async def test_check_service_passes_the_host_as_an_argument_with_a_timeout() -> None:
     from ultima_webui_server.installer.probe import check_service
 

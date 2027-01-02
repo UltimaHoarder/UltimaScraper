@@ -34,7 +34,7 @@ graph TD
     end
 
     subgraph Storage_Layer["Authoritative Storage"]
-        PostgreSQL[("PostgreSQL 16\n(Ledger, Accounts, Media)")]
+        PostgreSQL[("PostgreSQL 18\n(Ledger, Accounts, Media)")]
         MediaStorage[("Media Target Directory\n(Local Disk, NFS, SMB)")]
     end
 
@@ -72,7 +72,7 @@ sequenceDiagram
     participant Worker as Worker Pool
     participant Storage as File Storage
     participant Writer as Leased DB Writer
-    participant PG as PostgreSQL 16
+    participant PG as PostgreSQL 18
 
     Operator->>WebUI: Click "Queue Scrape"
     WebUI->>API: POST /api/v1/jobs/submit

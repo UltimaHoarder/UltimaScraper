@@ -295,8 +295,10 @@ services:
       - usr
 
   postgres:
-    # PostgreSQL 16 with pgvector; UltimaScraper needs the vector extension.
-    image: pgvector/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
+    # PostgreSQL 18 with pgvector; UltimaScraper needs the vector extension.
+    # An install that still has a PostgreSQL 16 archive stays on 16 through the
+    # three POSTGRES_* settings below; see docs/operations/upgrades.md.
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18@sha256:c29f30688a9ad961691bdf0ec1650717cc132a5814619d80f80463d6e4c42e47}
     profiles: [postgres]
     restart: unless-stopped
     environment:
@@ -304,8 +306,28 @@ services:
       # The image refuses to start without a password.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-ultima_archive}
+      POSTGRES_IGNORE_OLD_DATA: ${POSTGRES_IGNORE_OLD_DATA:-}
+    # PostgreSQL 18 would start with an empty archive next to one that 16 wrote,
+    # so it stops instead and says what to do.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ "$${PG_MAJOR}" != 16 ] && [ -s /old-postgres16/PG_VERSION ] \
+          && [ -z "$$(find /var/lib/postgresql -name PG_VERSION -print -quit)" ] \
+          && [ -z "$${POSTGRES_IGNORE_OLD_DATA}" ]; then
+          echo "This install has a PostgreSQL 16 archive, which PostgreSQL $${PG_MAJOR} can't open." >&2
+          echo "Your data is untouched. Stay on 16 or move it: see 'Bundled PostgreSQL 16 and 18' in docs/operations/upgrades.md." >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - postgres
+    command: [postgres]
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18 keeps its data in a versioned folder under its path; 16
+      # uses postgres_data at /var/lib/postgresql/data.
+      - ${POSTGRES_VOLUME:-postgres18_data}:${POSTGRES_MOUNT:-/var/lib/postgresql}
+      - postgres_data:/old-postgres16:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
@@ -343,6 +365,7 @@ volumes:
   logs_data:
   webui_data:
   postgres_data:
+  postgres18_data:
   redis_data:
 
 networks:

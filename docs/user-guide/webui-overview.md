@@ -44,7 +44,8 @@ The sidebar groups the pages into five sections:
 
 **Network** holds your proxies: add, test and analyze them, import or edit many at once, and sort them into groups.
 Each proxy shows where it exits, its connection limit and the accounts that use it. **Download Limits** sets how many
-downloads run at once, overall and per domain. See [Proxies for an account](accounts-profiles.md#proxies-for-an-account) for spreading an
+downloads run at once, overall and per domain, and applies to downloads that are already running. **Replace Proxy Hosts**
+changes the address in many proxies at once, with a preview first. See [Proxies for an account](accounts-profiles.md#proxies-for-an-account) for spreading an
 account over several proxies.
 
 ![Network: proxies grouped into Residential and Datacenter, with their exit location and assigned accounts](../assets/screenshots/network.png)
@@ -54,6 +55,17 @@ mode, and version details. **System Fleet (Scraper Config)** opens each backend'
 and site scraping options.
 
 ![Settings: Security & Access, with the WebUI password and active sessions](../assets/screenshots/settings.png)
+
+### Language and translation
+
+**Settings → Appearance & UI → Language** shows the WebUI in English, Chinese (Simplified), Japanese, Hindi, Spanish,
+German or French. Until you choose one, it follows your browser. Settings, the Dashboard, Jobs and the navigation are
+translated; other pages are still in English. The translations are machine drafts.
+
+**Translate scraped text**, on the same tab, shows bios, captions and chat messages in your language, with the original
+one click away. Your browser does the translating, so the text isn't sent to a translation service, and nothing
+translated is saved. Chrome uses its built-in translator. Other browsers use a language model that the WebUI server
+downloads from Mozilla the first time a language is needed.
 
 ---
 

@@ -11,7 +11,7 @@ Always back up both the PostgreSQL database and the configuration volume before 
 
 ```bash
 # 1. Export database dump
-docker compose exec postgres pg_dump -U postgres ultima_archive > pre_upgrade_$(date +%Y%m%d_%H%M%S).sql
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > pre_upgrade_$(date +%Y%m%d_%H%M%S).sql
 
 # 2. Archive config volume
 docker run --rm -v ultimascraper_usr_config:/config -v $(pwd):/backup alpine \
@@ -22,10 +22,12 @@ docker run --rm -v ultimascraper_usr_config:/config -v $(pwd):/backup alpine \
 Edit `.env` to specify the new release tag:
 
 ```env
-USR_VERSION=0.2.0
+USR_VERSION=10.1.0
 ```
 
 ### 3. Pull and Apply
+Coming from 10.0.0 or earlier with the bundled PostgreSQL and your own Compose files? Do [Bundled PostgreSQL 16 and 18](#bundled-postgresql-16-and-18) first.
+
 Coming from a version where every service had its own image? Take `docker-compose.yml` from the new release too. Services then run the full image, except those your `.env` gives one with `USR_BACKEND_IMAGE`, `USR_WORKER_IMAGE` or `USR_WEBUI_IMAGE`; remove those lines to use the full image for everything. Installs made by the setup wizard get the new Compose files and the full image from **Upgrade**.
 
 Pull the new release image and recreate containers:
@@ -35,19 +37,55 @@ docker compose pull
 docker compose up -d
 ```
 
-### Bundled PostgreSQL image change (pgvector)
+### Bundled PostgreSQL 16 and 18
 
-The bundled `postgres` service changed from `postgres:16-alpine` to `pgvector/pgvector:pg16`. Both are PostgreSQL 16 and the new image reuses the existing `postgres_data` volume. On the first `docker compose up -d` after upgrading, the container is recreated on the new image.
+New installs run PostgreSQL 18. Installs from 10.0.0 and earlier have a PostgreSQL 16 archive, which 18 can't open, and they stay on 16. UltimaScraper works with both, so you don't have to move.
 
-The old image was built on Alpine and the new one on Debian, and the two sort text differently. Rebuild the indexes once after the switch, or text lookups and unique checks can miss rows:
+- **Installed with the setup wizard:** nothing to do. An upgrade from the WebUI keeps the install on PostgreSQL 16.
+- **Your own Compose files:** before you replace `docker-compose.yml` with the new one, add these lines to `.env`:
 
-```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "REINDEX DATABASE"'
-```
+  ```bash
+  POSTGRES_IMAGE=pgvector/pgvector:pg16
+  POSTGRES_VOLUME=postgres_data
+  POSTGRES_MOUNT=/var/lib/postgresql/data
+  ```
 
-On a large archive this takes a while and locks each table while its indexes rebuild, so stop the backend and workers first. Restoring a `pg_dump` into a fresh volume works too, and rebuilds every index.
+Without them, the `postgres` container doesn't start, and its log says it found a PostgreSQL 16 archive. Your data is untouched: add the lines and run `docker compose up -d` again.
 
-If you don't use the bundled PostgreSQL, install pgvector on your server before upgrading (see [PostgreSQL Requirements](docker.md#postgresql-requirements-pgvector)).
+#### Moving to PostgreSQL 18
+
+This is optional. It copies the archive into a new volume, `postgres18_data`, with a dump and a restore, and leaves the old `postgres_data` volume as it was. On a large archive it takes hours, and the dump needs free disk space.
+
+1. On the new release, still on PostgreSQL 16, stop everything that writes and take a dump:
+
+   ```bash
+   docker compose stop backend worker webui
+   docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > ultima_archive.dump
+   ```
+
+2. In `.env`, remove the three `POSTGRES_IMAGE`, `POSTGRES_VOLUME` and `POSTGRES_MOUNT` lines and add `POSTGRES_IGNORE_OLD_DATA=1`. Start only PostgreSQL, which creates an empty PostgreSQL 18 database:
+
+   ```bash
+   docker compose up -d postgres
+   ```
+
+   Don't start the backend yet. It would create a fresh schema that the restore then collides with.
+
+3. Restore the dump:
+
+   ```bash
+   docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < ultima_archive.dump
+   ```
+
+4. Remove `POSTGRES_IGNORE_OLD_DATA` from `.env` and start everything:
+
+   ```bash
+   docker compose up -d
+   ```
+
+To go back, put the three lines in `.env` again and run `docker compose up -d`. Keep the old `postgres_data` volume and the dump until you're sure the new database has everything.
+
+If you don't use the bundled PostgreSQL, your server needs PostgreSQL 16 or newer with pgvector installed (see [PostgreSQL Requirements](docker.md#postgresql-requirements-pgvector)).
 
 ---
 

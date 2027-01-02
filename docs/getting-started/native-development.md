@@ -25,12 +25,12 @@ A PostgreSQL you installed yourself needs the pgvector package for its major ver
 
 | Platform | Command |
 |---|---|
-| Debian / Ubuntu ([PGDG repository](https://wiki.postgresql.org/wiki/Apt)) | `sudo apt install postgresql-16-pgvector` |
-| Fedora / RHEL ([PGDG repository](https://www.postgresql.org/download/linux/redhat/)) | `sudo dnf install pgvector_16` |
+| Debian / Ubuntu ([PGDG repository](https://wiki.postgresql.org/wiki/Apt)) | `sudo apt install postgresql-18-pgvector` |
+| Fedora / RHEL ([PGDG repository](https://www.postgresql.org/download/linux/redhat/)) | `sudo dnf install pgvector_18` |
 | Arch Linux | `sudo pacman -S pgvector` |
 | macOS (Homebrew) | `brew install pgvector` |
 
-Change `16` to your server's major version. If your platform has no package, build it from [source](https://github.com/pgvector/pgvector#installation).
+Change `18` to your server's major version. If your platform has no package, build it from [source](https://github.com/pgvector/pgvector#installation).
 
 The backend creates the extension when it connects. If its database user isn't allowed to, run this once as a superuser in the archive database:
 

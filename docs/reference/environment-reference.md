@@ -38,6 +38,10 @@ The server must be PostgreSQL 16 or newer with pgvector installed (see [PostgreS
 | `POSTGRES_HOST` | `postgres` (or `127.0.0.1`) | Hostname or IP of the authoritative PostgreSQL server. |
 | `POSTGRES_PORT` | `5432` | TCP port of the PostgreSQL service. |
 | `POSTGRES_DB` | `ultima_archive` | Database name. |
+| `POSTGRES_IMAGE` | PostgreSQL 18 with pgvector | Image of the bundled database. |
+| `POSTGRES_VOLUME` | `postgres18_data` | Volume of the bundled database; `postgres_data` holds a PostgreSQL 16 archive. |
+| `POSTGRES_MOUNT` | `/var/lib/postgresql` | Where that volume is mounted; PostgreSQL 16 needs `/var/lib/postgresql/data`. |
+| `POSTGRES_IGNORE_OLD_DATA` | *(empty)* | Lets PostgreSQL 18 start empty next to a PostgreSQL 16 archive, for [moving to 18](../operations/upgrades.md#moving-to-postgresql-18). |
 | `POSTGRES_USER` | `postgres` | Database user account. |
 | `POSTGRES_PASSWORD` | *Required* | Database user password. |
 
